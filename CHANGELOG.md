@@ -2,6 +2,10 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.5.32 (12 December 2026)
+- **"Same route as last time" shows up sooner.** When a drive summary opens, the app used to read up to 60 of your older recorded drives from start to finish to find one on the same roads. Each recorded drive now keeps a small outline of its route beside it, made the first time it's needed, so the check reads those instead. The outline stays on your phone with the drive, isn't included in backups, and is deleted with the drive.
+- **Less work when the app opens.** It used to build all seven dashboard styles every time it opened, then hide the six you weren't using. Now it builds only the style you've chosen. Changing style works just as before.
+
 ## 2.5.31 (11 December 2026)
 - **New: Faster live data (optional).** A new switch under Diagnostics → Car and connection, off to start with. On newer cars that use CAN (most from 2008 on), the app then tells the adapter how many answers to expect, so it hands each one over without pausing to see if more are coming, and readings can update more often. If an answer ever comes back with fewer readings than the normal way gives, the app asks again the normal way at once, so you never lose a reading, and if your adapter doesn't handle it, the app stops using it by itself. Older cars aren't affected.
 - **Live data arrives sooner with most Bluetooth adapters and Wi-Fi adapters.** The app now picks up each answer from the adapter the moment it arrives, instead of checking for it every few thousandths of a second. Readings can update a little faster, and the phone does less work while it waits. (Bluetooth LE adapters, such as the Veepeak OBDCheck BLE+, already worked this way.)

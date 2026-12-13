@@ -104,18 +104,20 @@ internal fun MainActivity.fitHero() {
         val h = pageDashboard.height
         val below = findViewById<View>(R.id.topBar).height
         val max = if (landscape && h > 0) (h - below - dp(24f).toInt()).coerceAtLeast(dp(160f).toInt()) else Int.MAX_VALUE
-        roundel.maxSize = max
-        cockpitRing.maxSize = max
-        cyberHud.maxSize = max
-        retroDash.maxSize = max
-        rallyRev.maxSize = max
-        hairlineDial.maxSize = max
+        roundel?.maxSize = max
+        cockpitRing?.maxSize = max
+        cyberHud?.maxSize = max
+        retroDash?.maxSize = max
+        rallyRev?.maxSize = max
+        hairlineDial?.maxSize = max
         // Telemetry: the trace beside the numbers is as tall as they are.
-        trace.fixedHeight = if (landscape && dash == DashLayout.TELEMETRY) {
-            val numbers = findViewById<View>(R.id.layoutTelemetry)
-            val panel = findViewById<View>(R.id.telePanel)
-            if (numbers.height > 0) (numbers.height - dp(4f).toInt() - (panel.height - trace.height)).coerceIn(dp(56f).toInt(), dp(220f).toInt()) else null
-        } else null
+        trace?.let { trace ->
+            trace.fixedHeight = if (landscape && dash == DashLayout.TELEMETRY) {
+                val numbers = findViewById<View>(R.id.layoutTelemetry)
+                val panel = findViewById<View>(R.id.telePanel)
+                if (numbers.height > 0) (numbers.height - dp(4f).toInt() - (panel.height - trace.height)).coerceIn(dp(56f).toInt(), dp(220f).toInt()) else null
+            } else null
+        }
     }
     // Fit again once the new arrangement has been laid out.
     pageDashboard.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {

@@ -68,6 +68,9 @@ class Route private constructor(
         /** Largest fix error to use; worse fixes would draw spikes. */
         private const val MAX_ACCURACY_M = 50.0
 
+        /** A route from its points alone (no speeds), as [RouteOutline] keeps it. */
+        fun of(points: List<Pair<Double, Double>>): Route = Route(points)
+
         /** Several recordings' routes joined in order (a drive recorded in parts). */
         fun join(routes: List<Route>): Route = Route(routes.flatMap { it.points }, routes.flatMap { it.speeds })
 

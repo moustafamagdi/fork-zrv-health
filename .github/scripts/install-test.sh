@@ -1360,6 +1360,12 @@ if record_set on; then
     # Debug builds: keep both recordings, to see why their routes didn't match.
     for f in $(adb shell run-as $PKG ls files/logs 2>/dev/null | tr -d '\r' | grep csv); do adb exec-out run-as $PKG cat "files/logs/$f" > "$OUT/route-$f"; done
   fi
+  # Each drive's route outline is kept beside it, so the next summary needn't read the recordings again.
+  # (Debug builds only: a release build's files can't be listed.)
+  if adb shell run-as $PKG true > /dev/null 2>&1; then
+    OUTLINES=$(adb shell run-as $PKG ls files/logs 2>/dev/null | tr -d '\r' | grep -c '\.outline$')
+    if [ "${OUTLINES:-0}" -ge 2 ]; then log "route outlines: kept beside the drives ($OUTLINES)"; else log "route outlines: FAILED (${OUTLINES:-0} kept)"; FAIL=1; fi
+  fi
   for k in 1 2 3; do adb shell input swipe 540 1800 540 700 300; done; sleep 1; shot 8a4-same-route-lines
   tap_text "Done" > /dev/null || adb shell input keyevent KEYCODE_BACK; sleep 1
 else
@@ -1892,6 +1898,20 @@ else
   log "closed from Recents: FAILED (app didn't stop its work)"; FAIL=1
 fi
 adb shell input keyevent KEYCODE_HOME
+# Start-up time: open the app from cold five times (stopped first; Android's own measure, up to
+# its first frame) and log the middle one, with the app's own split of where a start's time went.
+STARTS=""
+for i in 1 2 3 4 5; do
+  adb shell am force-stop $PKG; sleep 2
+  T=$(timeout 60 adb shell am start -W -n $PKG/.MainActivity 2>/dev/null | tr -d '\r' | sed -n 's/^TotalTime: //p')
+  [ -n "$T" ] && STARTS="$STARTS $T"
+  sleep 5
+  adb logcat -d -s OBD2Startup:I 2>/dev/null | grep "screen built" | tail -1 >> "$OUT/startup.txt"
+done
+adb shell input keyevent KEYCODE_HOME; sleep 2
+MID=$(echo $STARTS | tr ' ' '\n' | sort -n | awk '{a[NR]=$1} END { if (NR) print a[int((NR+1)/2)] }')
+if [ -n "$MID" ]; then log "start-up: ${MID} ms (middle of${STARTS} ms)"; else log "start-up: not measured"; fi
+[ -s "$OUT/startup.txt" ] && log "start-up steps: $(tail -1 "$OUT/startup.txt" | sed 's/.*screen built/screen built/')"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then
   log "crashes: FOUND"; grep -A20 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"; exit 1

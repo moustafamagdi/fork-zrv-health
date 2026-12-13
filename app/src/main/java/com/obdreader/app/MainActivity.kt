@@ -130,22 +130,22 @@ open class MainActivity : AppCompatActivity() {
     internal lateinit var logText: TextView
     internal lateinit var logToggle: TextView
 
-    // The three dashboards; only the one the chosen style uses is shown.
+    // The seven dashboards: only the one the chosen style uses is built (each is a ViewStub until
+    // then), so the others' views stay null and every update to them is skipped.
     internal lateinit var dash: DashLayout
-    internal lateinit var roundel: RoundelView
-    internal lateinit var startLights: StartLightsView
-    internal lateinit var shiftLights: ShiftLightsView
-    internal lateinit var trace: TraceView
-    internal lateinit var gMeter: com.obdreader.app.ui.GMeterView
-    internal lateinit var teleRpm: TextView
-    internal lateinit var teleSpeed: TextView
-    internal lateinit var teleCoolant: TextView
-    internal lateinit var teleFuel: TextView
-    internal lateinit var cockpitRing: CockpitRingView
-    internal lateinit var cyberHud: CyberHudView
-    internal lateinit var retroDash: com.obdreader.app.ui.RetroDashView
-    internal lateinit var rallyRev: com.obdreader.app.ui.RallyRevView
-    internal lateinit var hairlineDial: com.obdreader.app.ui.HairlineDialView
+    /** The RPM dials' top value, from the chosen car's redline (see applyRedline). */
+    internal var rpmMax = 8000f
+    internal var roundel: RoundelView? = null
+    internal var startLights: StartLightsView? = null
+    internal var shiftLights: ShiftLightsView? = null
+    internal var trace: TraceView? = null
+    internal var gMeter: com.obdreader.app.ui.GMeterView? = null
+    internal var teleSpeedUnit: TextView? = null
+    internal var cockpitRing: CockpitRingView? = null
+    internal var cyberHud: CyberHudView? = null
+    internal var retroDash: com.obdreader.app.ui.RetroDashView? = null
+    internal var rallyRev: com.obdreader.app.ui.RallyRevView? = null
+    internal var hairlineDial: com.obdreader.app.ui.HairlineDialView? = null
     internal val retroChips = mutableMapOf<String, com.obdreader.app.ui.RetroChipView>()
     internal val rallyBlocks = mutableMapOf<String, com.obdreader.app.ui.RallyBlockView>()
     internal val hairlineRows = mutableMapOf<String, TowerRowView>()
@@ -153,8 +153,8 @@ open class MainActivity : AppCompatActivity() {
     internal val decals = mutableMapOf<String, DecalView>()
     internal val glass = mutableMapOf<String, SmoothText>()
     // Big text numbers that roll to each reading instead of jumping (the drawn dials do it themselves).
-    internal lateinit var teleRpmText: SmoothText
-    internal lateinit var teleSpeedText: SmoothText
+    internal var teleRpmText: SmoothText? = null
+    internal var teleSpeedText: SmoothText? = null
     /** The two telemetry readouts under the trace, by reading. */
     internal val teleTexts = mutableMapOf<String, SmoothText>()
     internal val teleLabels = mutableMapOf<String, String>()
@@ -323,7 +323,11 @@ open class MainActivity : AppCompatActivity() {
             if (adapter?.isEnabled == true) action?.invoke(adapter)
         }
 
+    /** How long each step of building the screen took, logged once per start (the test tour reads it). */
+    private val startSteps = StartSteps()
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        startSteps.begin()
         // Debug builds: the install test opens the app in a given style (demo_style=<id>), with day and night off.
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && savedInstanceState == null) {
             intent?.getStringExtra("demo_style")?.let { id ->
@@ -346,7 +350,9 @@ open class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = lightTheme
             isAppearanceLightNavigationBars = lightTheme
         }
+        startSteps.mark("theme")
         setContentView(R.layout.activity_main)
+        startSteps.mark("layout")
         findViewById<View>(R.id.root).applyTitleFonts()
         fadeFromLastStyle()
 
@@ -400,7 +406,9 @@ open class MainActivity : AppCompatActivity() {
         logText = findViewById(R.id.logText)
         logToggle = findViewById(R.id.logToggle)
 
+        startSteps.mark("views")
         setupDashboard()
+        startSteps.mark("dashboard")
         // After setupDashboard: Digital cockpit and Cyberpunk give the root their glow there.
         findViewById<com.obdreader.app.ui.StatusBarScrim>(R.id.statusScrim).backdropOf = findViewById(R.id.root)
         applyRedline()
@@ -433,10 +441,12 @@ open class MainActivity : AppCompatActivity() {
         // Once a day, a quiet look at GitHub for a newer release.
         lifecycleScope.launch { kotlinx.coroutines.delay(4000); checkForUpdate(manual = false) }
         // And about once a day in the background, so a new version is announced even when the app isn't open.
-        com.obdreader.app.session.UpdateCheckJob.schedule(applicationContext)
+        // (Asking Android's job list is a call to the system, so it's done off the screen's thread.)
+        lifecycleScope.launch(Dispatchers.IO) { com.obdreader.app.session.UpdateCheckJob.schedule(applicationContext) }
         findViewById<View>(R.id.themeButton).setOnClickListener { showThemePicker() }
         findViewById<View>(R.id.carSwitchButton).setOnClickListener { showCarSwitcher() }
         shrinkClockAmPm()
+        startSteps.mark("buttons")
         findViewById<View>(R.id.logShare).setOnClickListener {
             offerFile(Exports.adapterLog(this, ObdSession.fullLog(), ObdSession.state.value), "OBD2 Reader adapter log")
         }
@@ -518,13 +528,17 @@ open class MainActivity : AppCompatActivity() {
             background = panelBackground()
             setOnClickListener { runCarScan() }
         }
+        startSteps.mark("settings")
         setupDeeperChecks()
+        startSteps.mark("deeper checks")
         findViewById<View>(R.id.slotsRow).apply {
             background = panelBackground()
             setOnClickListener { showSlotPicker(slots.toMutableList()) }
         }
         setupGroups()
+        startSteps.mark("sections")
         setupGraphs()
+        startSteps.mark("graphs")
         setupScore()
         // Drawn again in another style while connected: the traces carry on from the last 30 seconds.
         seedDashTraces()
@@ -598,6 +612,8 @@ open class MainActivity : AppCompatActivity() {
 
         // Reconnect to the last adapter by itself when the app opens (if that's switched on).
         if (savedInstanceState == null) ObdSession.autoConnect(this)
+        startSteps.mark("rest")
+        startSteps.log()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
@@ -904,9 +920,9 @@ open class MainActivity : AppCompatActivity() {
             renderScore()
             if (s.phase == ObdSession.Phase.CONNECTING) {
                 if (lastPhase != ObdSession.Phase.WAITING) clearReadings()
-                startLights.start()
+                startLights?.start()
             } else {
-                startLights.out()
+                startLights?.out()
             }
             if (s.phase == ObdSession.Phase.WAITING) {
                 lastUnsupported = emptySet() // so "N/A" comes back when the car wakes up
@@ -915,14 +931,14 @@ open class MainActivity : AppCompatActivity() {
                 slots.forEach { setBigReading(it, null) }
             }
             // Lights out, then the rev ring sweeps: like a car's self-test when you turn the key.
-            if (s.isConnected && (lastPhase == ObdSession.Phase.CONNECTING || lastPhase == ObdSession.Phase.WAITING)) roundel.sweep()
+            if (s.isConnected && (lastPhase == ObdSession.Phase.CONNECTING || lastPhase == ObdSession.Phase.WAITING)) roundel?.sweep()
             if (!s.isConnected && s.phase != ObdSession.Phase.WAITING && s.phase != ObdSession.Phase.CONNECTING) {
                 // Disconnected: blank the gauges so old readings aren't mistaken for live ones.
                 // Codes and the VIN stay on screen until the next connection.
                 setRpm(null); setSpeed(null)
                 tiles.values.forEach { it.setValue(null) }
                 slots.forEach { setBigReading(it, null) }
-                trace.clear()
+                trace?.clear()
                 lastReadings = emptyMap()
                 lastUnsupported = emptySet()
                 lastVinChecked = false
@@ -939,11 +955,11 @@ open class MainActivity : AppCompatActivity() {
                 when (key) {
                     RPM_KEY -> {
                         setRpm(value?.toFloat())
-                        if (value == null && s.isConnected) teleRpmText.showText("N/A")
+                        if (value == null && s.isConnected) teleRpmText?.showText("N/A")
                     }
                     SPEED_KEY -> {
                         setSpeed(Units.value(key, value)?.toFloat())
-                        if (value == null && s.isConnected) { decals[SPEED_KEY]?.setUnsupported(); teleSpeedText.showText("N/A") }
+                        if (value == null && s.isConnected) { decals[SPEED_KEY]?.setUnsupported(); teleSpeedText?.showText("N/A") }
                     }
                     else -> {
                         val shown = Units.value(key, value) // °F where chosen
@@ -958,7 +974,7 @@ open class MainActivity : AppCompatActivity() {
                 }
             }
             if (s.readings[GForce.FORWARD_KEY] != lastReadings[GForce.FORWARD_KEY] || s.readings[GForce.SIDE_KEY] != lastReadings[GForce.SIDE_KEY]) {
-                gMeter.set(s.readings[GForce.FORWARD_KEY], s.readings[GForce.SIDE_KEY])
+                gMeter?.set(s.readings[GForce.FORWARD_KEY], s.readings[GForce.SIDE_KEY])
             }
             lastReadings = s.readings
         }
@@ -1172,8 +1188,8 @@ open class MainActivity : AppCompatActivity() {
         setRpm(null)
         setSpeed(null)
         slots.forEach { setBigReading(it, null) }
-        trace.clear()
-        roundel.checkEngine = false
+        trace?.clear()
+        roundel?.checkEngine = false
         vinText.setText(R.string.vin_unknown)
         vehicleText.setText(R.string.vehicle_unknown)
         vinRevealed = null

@@ -135,8 +135,9 @@ internal fun MainActivity.sendDriveCard(trip: TripSummary, card: com.obdreader.a
 /**
  * Same route as before? When [trip] was recorded with its route and an earlier recorded drive
  * followed the same roads the same way round, the summary shows how this one compared: time,
- * average speed, idling, top speed and score. Both routes are read from their own recordings
- * (the only place location is kept) and nothing new is saved.
+ * average speed, idling, top speed and score. Each recording's route and figures are worked out
+ * once and kept beside it as a small outline ([com.obdreader.app.obd.RouteOutline]), so older
+ * drives aren't read in full every time a summary opens.
  */
 internal fun MainActivity.addRouteComparison(body: LinearLayout, trip: TripSummary) {
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -146,20 +147,20 @@ internal fun MainActivity.addRouteComparison(body: LinearLayout, trip: TripSumma
             try {
                 val mineFiles = tripFiles(trip)
                 if (mineFiles.isEmpty()) return@withContext null
-                val mineLines = mineFiles.map { it.readLines() }
-                val mine = com.obdreader.app.obd.Route.join(mineLines.map { com.obdreader.app.obd.Route.parse(it) })
+                dropStrayOutlines()
+                val mineOutlines = mineFiles.map { routeOutline(it) }
+                val mine = com.obdreader.app.obd.Route.join(mineOutlines.map { it.route })
                 if (mine.isEmpty) return@withContext null
-                val mineStats = com.obdreader.app.obd.RouteCompare.Stats.join(mineLines.mapNotNull { com.obdreader.app.obd.RouteCompare.Stats.parse(it) })
+                val mineStats = com.obdreader.app.obd.RouteCompare.Stats.join(mineOutlines.mapNotNull { it.stats })
                 val history = tripHistory()
                 LogRecorder.saved(this@addRouteComparison).asSequence()
                     // A very long recording (hours) isn't read just to compare routes.
                     .filter { it !in mineFiles && (fileStart(it) ?: Long.MAX_VALUE) < trip.startedAt && it.length() <= COMPARE_MAX_BYTES }
                     .take(60)
                     .mapNotNull { f ->
-                        val lines = f.readLines()
-                        val route = com.obdreader.app.obd.Route.parse(lines)
-                        if (!com.obdreader.app.obd.RouteCompare.sameRoute(mine, route)) return@mapNotNull null
-                        val stats = com.obdreader.app.obd.RouteCompare.Stats.parse(lines) ?: return@mapNotNull null
+                        val outline = routeOutline(f)
+                        if (!com.obdreader.app.obd.RouteCompare.sameRoute(mine, outline.route)) return@mapNotNull null
+                        val stats = outline.stats ?: return@mapNotNull null
                         val start = fileStart(f) ?: f.lastModified()
                         // The scores belong to whole drives: only compared when each recording covered its drive.
                         fun score(t: TripSummary?, st: com.obdreader.app.obd.RouteCompare.Stats) =
@@ -221,6 +222,35 @@ internal fun MainActivity.routeFor(trip: TripSummary): com.obdreader.app.obd.Rou
 internal fun MainActivity.fileStart(f: java.io.File): Long? = try {
     java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).parse(f.nameWithoutExtension.removePrefix("OBD2Reader_"))?.time
 } catch (e: Exception) { null }
+/**
+ * The route and figures of the recording [f], from the outline kept beside it when that's up to
+ * date, else read from the recording and kept for next time (not for a drive still recording).
+ */
+internal fun MainActivity.routeOutline(f: java.io.File): com.obdreader.app.obd.RouteOutline.Outline {
+    val side = java.io.File(f.parentFile, com.obdreader.app.obd.RouteOutline.nameFor(f.name))
+    val length = f.length(); val modified = f.lastModified()
+    if (side.isFile && side.length() <= OUTLINE_MAX_BYTES) {
+        try { com.obdreader.app.obd.RouteOutline.decode(side.readText(), length, modified)?.let { return it } } catch (e: java.io.IOException) { }
+    }
+    val outline = com.obdreader.app.obd.RouteOutline.of(f.readLines())
+    if (LogRecorder.active.value?.file != f) {
+        com.obdreader.app.obd.RouteOutline.encode(outline, length, modified)?.let { text ->
+            try { side.writeText(text) } catch (e: java.io.IOException) { side.delete() }
+            // Deleted while it was being read: no outline is left behind for it.
+            if (!f.exists()) side.delete()
+        }
+    }
+    return outline
+}
+/** Deletes outlines whose recording is gone (deleted some other way), so no route is left behind. */
+internal fun MainActivity.dropStrayOutlines() {
+    val folder = LogRecorder.folder(this)
+    folder.listFiles { f -> f.extension == com.obdreader.app.obd.RouteOutline.EXTENSION }?.forEach { o ->
+        if (!java.io.File(folder, o.nameWithoutExtension + ".csv").exists()) o.delete()
+    }
+}
+/** An outline bigger than this isn't one the app wrote ([com.obdreader.app.obd.RouteOutline.MAX_POINTS] points). */
+private const val OUTLINE_MAX_BYTES = 2L * 1024 * 1024
 /** The recordings made during [trip], in order. */
 internal fun MainActivity.tripFiles(trip: TripSummary): List<java.io.File> = LogRecorder.saved(this)
     .filter { f -> val start = fileStart(f) ?: return@filter false; start <= trip.endedAt && f.lastModified() >= trip.startedAt }

@@ -22,6 +22,8 @@ import com.obdreader.app.obd.Units
 import com.obdreader.app.session.LiveHistory
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.ui.Channels
+import com.obdreader.app.ui.CockpitRingView
+import com.obdreader.app.ui.CyberHudView
 import com.obdreader.app.ui.CyberChipView
 import com.obdreader.app.ui.DashLayout
 import com.obdreader.app.ui.DecalView
@@ -45,13 +47,17 @@ import kotlin.math.roundToInt
 internal fun MainActivity.setupDashboard() {
     dash = dashLayout()
     val livery = dash == DashLayout.LIVERY
-    findViewById<View>(R.id.layoutLivery).visibility = if (livery) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutTelemetry).visibility = if (dash == DashLayout.TELEMETRY) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutCockpit).visibility = if (dash == DashLayout.COCKPIT) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutCyberpunk).visibility = if (dash == DashLayout.CYBERPUNK) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutRetro).visibility = if (dash == DashLayout.RETRO) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutRally).visibility = if (dash == DashLayout.RALLY) View.VISIBLE else View.GONE
-    findViewById<View>(R.id.layoutHairline).visibility = if (dash == DashLayout.HAIRLINE) View.VISIBLE else View.GONE
+    // Only the chosen style's layout is built: the other six stay ViewStubs, which cost next to
+    // nothing. (Changing style draws the whole screen again, so a stub is never needed later.)
+    findViewById<android.view.ViewStub>(when (dash) {
+        DashLayout.LIVERY -> R.id.layoutLiveryStub
+        DashLayout.TELEMETRY -> R.id.layoutTelemetryStub
+        DashLayout.COCKPIT -> R.id.layoutCockpitStub
+        DashLayout.CYBERPUNK -> R.id.layoutCyberpunkStub
+        DashLayout.RETRO -> R.id.layoutRetroStub
+        DashLayout.RALLY -> R.id.layoutRallyStub
+        DashLayout.HAIRLINE -> R.id.layoutHairlineStub
+    }).inflate()
     // Livery stripes run across the top of each page; the title sits below them.
     listOf(R.id.stripesDash, R.id.stripesDiag, R.id.stripesGraphs).forEach { findViewById<LiveryStripesView>(it).visibility = if (livery) View.VISIBLE else View.GONE }
     if (livery) {
@@ -81,27 +87,64 @@ internal fun MainActivity.setupDashboard() {
     vinText.setTextColor(vinDecal.inkColor)
     findViewById<TextView>(R.id.vinLabel).setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(vinDecal.inkColor, 180))
 
+    when (dash) {
+        DashLayout.LIVERY -> buildLivery()
+        DashLayout.TELEMETRY -> buildTelemetry()
+        DashLayout.COCKPIT -> buildCockpit()
+        DashLayout.CYBERPUNK -> buildCyberpunk()
+        DashLayout.RETRO -> buildRetro()
+        DashLayout.RALLY -> buildRally()
+        DashLayout.HAIRLINE -> buildHairline()
+    }
+
+    // The live-data list: everything except the readings the dashboard already shows big.
+    val shownBig = setOf(RPM_KEY, SPEED_KEY, slots[0], slots[1])
+    Pids.dashboard.filter { it.hex !in shownBig }.forEach { p ->
+        val r = readout(p.hex)
+        addTile(p.hex, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(p.hex, themeColor(R.attr.obdStripe1)))))
+    }
+    if (Boost.KEY !in shownBig) readout(Boost.KEY).let { r ->
+        addTile(Boost.KEY, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(Boost.KEY, themeColor(R.attr.obdStripe1)))))
+    }
+    if (VOLTAGE_KEY !in shownBig) addTile(VOLTAGE_KEY, TowerRowView(this, "Battery", "V", 11.0, 15.0, 15.0, 1, onPanels(Channels.forKey(VOLTAGE_KEY, themeColor(R.attr.obdStripe1)))))
+    // G-force from the phone, at the end of the list.
+    GForce.KEYS.filter { it !in shownBig }.forEach { k ->
+        val r = readout(k)
+        addTile(k, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(k, themeColor(R.attr.obdStripe1)))))
+    }
+}
+
+/** Livery: the race-number roundel, start lights and the speed, coolant and fuel decals. */
+private fun MainActivity.buildLivery() {
     roundel = findViewById(R.id.rpmRoundel)
     startLights = findViewById(R.id.startLights)
+    fun pid(n: Int) = Pids.dashboard.first { it.number == n }
+    val speed = pid(Pids.SPEED)
+    fun decal(holder: Int, key: String, r: Readout, wide: Boolean) {
+        val d = DecalView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, wide)
+        findViewById<FrameLayout>(holder).addView(d)
+        decals[key] = d
+    }
+    decal(R.id.decalSpeed, SPEED_KEY, Readout(SPEED_KEY, "Speed", Units.speedUnit, speed.decimals, 0.0, Units.speed(240.0), null), true)
+    decal(R.id.decalCoolant, slots[0], readout(slots[0]), false)
+    decal(R.id.decalFuel, slots[1], readout(slots[1]), false)
+}
+/** Race telemetry: shift lights, the big rpm and speed, the 30-second trace and two readouts. */
+private fun MainActivity.buildTelemetry() {
     shiftLights = findViewById(R.id.shiftLights)
-    trace = findViewById(R.id.teleTrace)
-    gMeter = findViewById(R.id.teleGMeter)
+    val trace = findViewById<com.obdreader.app.ui.TraceView>(R.id.teleTrace)
+    this.trace = trace
+    val gMeter = findViewById<com.obdreader.app.ui.GMeterView>(R.id.teleGMeter)
+    this.gMeter = gMeter
     gMeter.follow = trace
     gMeter.legend = findViewById(R.id.teleLegend)
-    teleRpm = findViewById(R.id.teleRpm)
-    teleSpeed = findViewById(R.id.teleSpeed)
-    (teleRpm as FitTextView).sample = "8,888"
-    (teleSpeed as FitTextView).sample = "888"
-    (findViewById<View>(R.id.teleCoolant) as FitTextView).sample = "Coolant     888 °C"
-    teleCoolant = findViewById(R.id.teleCoolant)
-    teleFuel = findViewById(R.id.teleFuel)
-    cockpitRing = findViewById(R.id.cockpitRing)
-    cyberHud = findViewById(R.id.cyberHud)
-    retroDash = findViewById(R.id.retroDash)
-    rallyRev = findViewById(R.id.rallyRev)
-    hairlineDial = findViewById(R.id.hairlineDial)
-    retroDash.speedUnit = Units.speedUnit
-    hairlineDial.speedUnit = Units.speedUnit
+    val teleRpm = findViewById<FitTextView>(R.id.teleRpm)
+    val teleSpeed = findViewById<FitTextView>(R.id.teleSpeed)
+    teleRpm.sample = "8,888"
+    teleSpeed.sample = "888"
+    val teleCoolant = findViewById<FitTextView>(R.id.teleCoolant)
+    val teleFuel = findViewById<FitTextView>(R.id.teleFuel)
+    teleCoolant.sample = "Coolant     888 °C"
     val blank = getString(R.string.dash)
     teleRpmText = SmoothText(teleRpm, blank, settle = 2f) { String.format(Locale.US, "%,d", ((it / 10f).roundToInt() * 10)) }
     teleSpeedText = SmoothText(teleSpeed, blank) { it.roundToInt().toString() }
@@ -109,9 +152,9 @@ internal fun MainActivity.setupDashboard() {
     listOf(teleCoolant to slots[0], teleFuel to slots[1]).forEach { (view, key) ->
         val r = readout(key)
         val gap = if (r.label.length > 8) "   " else "     "
-        (view as FitTextView).sample = "${r.label}${gap}888.8 ${r.unit}"
+        view.sample = "${r.label}${gap}888.8 ${r.unit}"
         teleLabels[key] = "${r.label}$gap"
-        if (key == VOLTAGE_KEY) (view as FitTextView).sample = "Battery · charging weakly 88.8 ${r.unit}"
+        if (key == VOLTAGE_KEY) view.sample = "Battery · charging weakly 88.8 ${r.unit}"
         teleTexts[key] = SmoothText(view, "${r.label}$gap$blank ${r.unit}", settle = if (r.decimals > 0) 0.01f else 0.05f) {
             "${teleLabels[key].orEmpty()}${String.format(Locale.US, "%.${r.decimals}f", it)} ${r.unit}"
         }
@@ -121,31 +164,20 @@ internal fun MainActivity.setupDashboard() {
     findViewById<View>(R.id.telePanel).background = panelBackground()
     teleCoolant.background = panelBackground()
     teleFuel.background = panelBackground()
-    findViewById<TextView>(R.id.teleLegend).text = android.text.SpannableStringBuilder().apply {
+    findViewById<TextView>(R.id.teleLegend).text = SpannableStringBuilder().apply {
         fun key(label: String, colour: Int) {
             val start = length
             append("■ ")
-            setSpan(android.text.style.ForegroundColorSpan(colour), start, length, 0)
+            setSpan(ForegroundColorSpan(colour), start, length, 0)
             append(label).append("   ")
         }
         key("rpm", Channels.RPM); key(Units.speedUnit, Channels.SPEED); key("throttle", Channels.THROTTLE); append("Last\u00A030\u00A0s") // non-breaking spaces: it wraps as one piece
     }
-
-    fun pid(n: Int) = Pids.dashboard.first { it.number == n }
-    val speed = pid(Pids.SPEED)
-    fun decal(holder: Int, key: String, r: Readout, wide: Boolean) {
-        val d = DecalView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, wide)
-        findViewById<android.widget.FrameLayout>(holder).addView(d)
-        decals[key] = d
-    }
-    decal(R.id.decalSpeed, SPEED_KEY, Readout(SPEED_KEY, "Speed", Units.speedUnit, speed.decimals, 0.0, Units.speed(240.0), null), true)
-    cockpitRing.speedMax = Units.speed(240.0).toFloat(); cockpitRing.speedUnit = Units.speedUnit
-    cyberHud.speedUnit = Units.speedUnit
-    findViewById<TextView>(R.id.teleSpeedUnit).text = Units.speedUnit
-    decal(R.id.decalCoolant, slots[0], readout(slots[0]), false)
-    decal(R.id.decalFuel, slots[1], readout(slots[1]), false)
-
-    // Cockpit glass panels: the three chosen readings (coolant, fuel and battery to start with).
+    teleSpeedUnit = findViewById<TextView>(R.id.teleSpeedUnit).apply { text = Units.speedUnit }
+}
+/** Digital cockpit: the glowing ring and glass panels for the three chosen readings. */
+private fun MainActivity.buildCockpit() {
+    cockpitRing = findViewById<CockpitRingView>(R.id.cockpitRing).apply { speedMax = Units.speed(240.0).toFloat(); speedUnit = Units.speedUnit }
     val row = findViewById<LinearLayout>(R.id.glassRow)
     slots.map { readout(it) }.forEachIndexed { i, r ->
         val key = r.key; val label = r.label; val unit = r.unit
@@ -181,8 +213,10 @@ internal fun MainActivity.setupDashboard() {
             String.format(Locale.US, "%.${r.decimals}f", it)
         }
     }
-
-    // Cyberpunk neon readouts: coolant, fuel and battery.
+}
+/** Cyberpunk: the neon heads-up display and glowing readouts. */
+private fun MainActivity.buildCyberpunk() {
+    cyberHud = findViewById<CyberHudView>(R.id.cyberHud).apply { speedUnit = Units.speedUnit }
     val cyberRow = findViewById<LinearLayout>(R.id.cyberRow)
     slots.map { readout(it) }.map { r ->
         CyberChipView(this, r.label, r.unit, r.decimals, r.min.toFloat(), r.max.toFloat(), r.warn?.toFloat()) to r.key
@@ -190,15 +224,20 @@ internal fun MainActivity.setupDashboard() {
         cyberRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8f).toInt() })
         cyberChips[key] = chip
     }
-
-    // Retro digital: three glowing readouts with segment bars.
+}
+/** Retro digital: the 80s digital dash, then three glowing readouts with segment bars. */
+private fun MainActivity.buildRetro() {
+    retroDash = findViewById<com.obdreader.app.ui.RetroDashView>(R.id.retroDash).apply { speedUnit = Units.speedUnit }
     val retroRow = findViewById<LinearLayout>(R.id.retroRow)
     slots.map { readout(it) }.forEachIndexed { i, r ->
         val chip = com.obdreader.app.ui.RetroChipView(this, r.label, r.unit, r.decimals, r.min.toFloat(), r.max.toFloat(), r.warn?.toFloat())
         retroRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8f).toInt() })
         retroChips[r.key] = chip
     }
-    // Rally stage: speed in a black frame and the first reading on an orange block, the other two in a strip.
+}
+/** Rally stage: speed in a black frame and the first reading on an orange block, the other two in a strip. */
+private fun MainActivity.buildRally() {
+    rallyRev = findViewById(R.id.rallyRev)
     val rallyRow = findViewById<LinearLayout>(R.id.rallyBlocks)
     val speedBlock = com.obdreader.app.ui.RallyBlockView(this, "Speed", Units.speedUnit, 0, null, com.obdreader.app.ui.RallyBlockView.Style.OUTLINE)
     rallyRow.addView(speedBlock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
@@ -214,28 +253,15 @@ internal fun MainActivity.setupDashboard() {
         strip.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         rallyBlocks[r.key] = b
     }
-    // Hairline: the three chosen readings as a quiet list under the dial.
+}
+/** Hairline: the dial, then the three chosen readings as a quiet list under it. */
+private fun MainActivity.buildHairline() {
+    hairlineDial = findViewById<com.obdreader.app.ui.HairlineDialView>(R.id.hairlineDial).apply { speedUnit = Units.speedUnit }
     val hairList = findViewById<LinearLayout>(R.id.hairlineList)
     slots.map { readout(it) }.forEach { r ->
         val row = TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, themeColor(R.attr.obdStripe1))
         hairList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hairlineRows[r.key] = row
-    }
-
-    // The live-data list: everything except the readings the dashboard already shows big.
-    val shownBig = setOf(RPM_KEY, SPEED_KEY, slots[0], slots[1])
-    Pids.dashboard.filter { it.hex !in shownBig }.forEach { p ->
-        val r = readout(p.hex)
-        addTile(p.hex, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(p.hex, themeColor(R.attr.obdStripe1)))))
-    }
-    if (Boost.KEY !in shownBig) readout(Boost.KEY).let { r ->
-        addTile(Boost.KEY, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(Boost.KEY, themeColor(R.attr.obdStripe1)))))
-    }
-    if (VOLTAGE_KEY !in shownBig) addTile(VOLTAGE_KEY, TowerRowView(this, "Battery", "V", 11.0, 15.0, 15.0, 1, onPanels(Channels.forKey(VOLTAGE_KEY, themeColor(R.attr.obdStripe1)))))
-    // G-force from the phone, at the end of the list.
-    GForce.KEYS.filter { it !in shownBig }.forEach { k ->
-        val r = readout(k)
-        addTile(k, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(k, themeColor(R.attr.obdStripe1)))))
     }
 }
 /**
@@ -253,45 +279,45 @@ internal fun MainActivity.seedDashTraces() {
     }
     val rpm = points(RPM_KEY).map { it?.toFloat() }
     val speed = points(SPEED_KEY).map { v -> Units.value(SPEED_KEY, v)?.toFloat() }
-    trace.seed(rpm, speed, points(THROTTLE_KEY).map { it?.toFloat() })
+    trace?.seed(rpm, speed, points(THROTTLE_KEY).map { it?.toFloat() })
     // The trace takes the speed from the last speed reading shown. A screen drawn again has none
     // until the next one arrives, which drew a drop to zero in the middle of the carried-on trace.
     if (lastSpeed == null) lastSpeed = speed.lastOrNull()
-    cyberHud.seed(com.obdreader.app.obd.TraceSeed.latestRun(rpm))
+    cyberHud?.seed(com.obdreader.app.obd.TraceSeed.latestRun(rpm))
     tiles.forEach { (key, tile) -> tile.seedTrace(com.obdreader.app.obd.TraceSeed.latestRun(points(key).map { Units.value(key, it) })) }
 }
 internal fun MainActivity.setRpm(value: Float?) {
     lastRpm = value
-    roundel.setValue(value)
-    shiftLights.setRpm(value, redline)
-    teleRpmText.set(value)
-    cockpitRing.set(lastSpeed, value)
-    cyberHud.set(lastSpeed, value)
-    retroDash.set(lastSpeed, value)
-    rallyRev.setValue(value)
-    hairlineDial.set(lastSpeed, value)
+    roundel?.setValue(value)
+    shiftLights?.setRpm(value, redline)
+    teleRpmText?.set(value)
+    cockpitRing?.set(lastSpeed, value)
+    cyberHud?.set(lastSpeed, value)
+    retroDash?.set(lastSpeed, value)
+    rallyRev?.setValue(value)
+    hairlineDial?.set(lastSpeed, value)
     if (ObdSession.state.value.isConnected) {
-        trace.push(value, lastSpeed, ObdSession.state.value.readings[THROTTLE_KEY]?.toFloat())
-        cyberHud.push(value)
+        trace?.push(value, lastSpeed, ObdSession.state.value.readings[THROTTLE_KEY]?.toFloat())
+        cyberHud?.push(value)
     } else if (value == null) {
-        cyberHud.push(null)
+        cyberHud?.push(null)
     }
 }
 internal fun MainActivity.setSpeed(value: Float?) {
     lastSpeed = value
     decals[SPEED_KEY]?.setValue(value?.toDouble())
-    teleSpeedText.set(value)
-    cockpitRing.set(value, lastRpm)
-    cyberHud.set(value, lastRpm)
-    retroDash.set(value, lastRpm)
+    teleSpeedText?.set(value)
+    cockpitRing?.set(value, lastRpm)
+    cyberHud?.set(value, lastRpm)
+    retroDash?.set(value, lastRpm)
     rallyBlocks[SPEED_KEY]?.setValue(value?.toDouble())
-    hairlineDial.set(value, lastRpm)
+    hairlineDial?.set(value, lastRpm)
 }
 /** G-force: while the phone learns how it sits in its mount, the readings say so instead of a blank. */
 internal fun MainActivity.showMotionStatus(status: com.obdreader.app.session.PhoneMotion.Status) {
     val learning = status == com.obdreader.app.session.PhoneMotion.Status.LEARNING
     GForce.KEYS.forEach { k -> tiles[k]?.labelOverride = if (learning) readout(k).label + " · " + getString(R.string.g_learning).lowercase(Locale.getDefault()) else null }
-    gMeter.mode = when (status) {
+    gMeter?.mode = when (status) {
         com.obdreader.app.session.PhoneMotion.Status.OFF -> com.obdreader.app.ui.GMeterView.Mode.OFF
         com.obdreader.app.session.PhoneMotion.Status.LEARNING -> com.obdreader.app.ui.GMeterView.Mode.LEARNING
         com.obdreader.app.session.PhoneMotion.Status.NO_SENSOR -> com.obdreader.app.ui.GMeterView.Mode.NO_SENSOR
@@ -302,12 +328,12 @@ internal fun MainActivity.showMotionStatus(status: com.obdreader.app.session.Pho
 internal fun MainActivity.showTopSpeed(top: Double?) {
     val t = top?.let { Units.speed(it) }
     decals[SPEED_KEY]?.top = t
-    cockpitRing.top = t?.toFloat()
-    cyberHud.top = t?.toFloat()
-    retroDash.top = t?.toFloat()
-    hairlineDial.top = t?.toFloat()
+    cockpitRing?.top = t?.toFloat()
+    cyberHud?.top = t?.toFloat()
+    retroDash?.top = t?.toFloat()
+    hairlineDial?.top = t?.toFloat()
     rallyBlocks[SPEED_KEY]?.note = t?.let { "Top ${it.roundToInt()}" }
-    findViewById<TextView>(R.id.teleSpeedUnit).setIfChanged(t?.let { "${Units.speedUnit} · top ${it.roundToInt()}" } ?: Units.speedUnit)
+    teleSpeedUnit?.setIfChanged(t?.let { "${Units.speedUnit} · top ${it.roundToInt()}" } ?: Units.speedUnit)
 }
 /** Shows the estimated charging status beside the battery voltage, wherever the battery is shown. */
 internal fun MainActivity.showCharging(state: ChargingStatus.State?) {

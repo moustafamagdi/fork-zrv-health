@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Two pages (Dashboard and Diagnostics) above a bottom bar. The Dashboard holds all three
-     layouts (livery, telemetry and cockpit); MainActivity shows the one the chosen style uses. -->
+<!-- Three pages (Dashboard, Graphs and Diagnostics) above a bottom bar. The Dashboard holds the
+     seven style layouts as ViewStubs (layout/dash_*.xml); MainActivity builds only the one the
+     chosen style uses. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
@@ -126,316 +127,60 @@
                     </LinearLayout>
 
                     <!-- Livery: race-number roundel, start lights and decals -->
-                    <LinearLayout
-                        android:id="@+id/layoutLivery"
+                    <ViewStub
+                        android:id="@+id/layoutLiveryStub"
+                        android:inflatedId="@+id/layoutLivery"
+                        android:layout="@layout/dash_livery"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <com.obdreader.app.ui.RoundelView
-                            android:id="@+id/rpmRoundel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp" />
-
-                        <com.obdreader.app.ui.StartLightsView
-                            android:id="@+id/startLights"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" />
-
-                        <FrameLayout
-                            android:id="@+id/decalSpeed"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:orientation="horizontal">
-
-                            <FrameLayout
-                                android:id="@+id/decalCoolant"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="5dp"
-                                android:layout_weight="1" />
-
-                            <FrameLayout
-                                android:id="@+id/decalFuel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="5dp"
-                                android:layout_weight="1" />
-                        </LinearLayout>
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Race telemetry: shift lights, big numbers and a 30-second trace -->
-                    <LinearLayout
-                        android:id="@+id/layoutTelemetry"
+                    <ViewStub
+                        android:id="@+id/layoutTelemetryStub"
+                        android:inflatedId="@+id/layoutTelemetry"
+                        android:layout="@layout/dash_telemetry"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.ShiftLightsView
-                            android:id="@+id/shiftLights"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:id="@+id/teleRpmBar"
-                                android:layout_width="3dp"
-                                android:layout_height="match_parent" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1.25"
-                                android:orientation="vertical"
-                                android:paddingStart="12dp">
-
-                                <TextView style="@style/ObdSectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/engine_speed" android:textSize="12sp" />
-                                <com.obdreader.app.ui.FitTextView
-                                    android:id="@+id/teleRpm"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="?attr/obdTitleFont"
-                android:tag="@string/tag_title_font"
-                                    android:fontFeatureSettings="tnum"
-                                    android:includeFontPadding="false"
-                                    android:text="@string/dash"
-                                    android:textColor="?attr/obdTextPrimary"
-                                    android:textSize="66sp" />
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/unit_rpm" android:textColor="?attr/obdTextSecondary" android:textSize="13sp" />
-                            </LinearLayout>
-
-                            <View
-                                android:id="@+id/teleSpeedBar"
-                                android:layout_width="3dp"
-                                android:layout_height="match_parent"
-                                android:layout_marginStart="12dp" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:paddingStart="12dp">
-
-                                <TextView style="@style/ObdSectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/speed" android:textSize="12sp" />
-                                <com.obdreader.app.ui.FitTextView
-                                    android:id="@+id/teleSpeed"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="?attr/obdTitleFont"
-                android:tag="@string/tag_title_font"
-                                    android:fontFeatureSettings="tnum"
-                                    android:includeFontPadding="false"
-                                    android:text="@string/dash"
-                                    android:textColor="?attr/obdTextPrimary"
-                                    android:textSize="66sp" />
-                                <TextView android:id="@+id/teleSpeedUnit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/unit_kmh" android:textColor="?attr/obdTextSecondary" android:textSize="13sp" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/telePanel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal">
-
-                                <!-- The trace with its legend underneath -->
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <com.obdreader.app.ui.TraceView
-                                        android:id="@+id/teleTrace"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content" />
-
-                                    <TextView
-                                        android:id="@+id/teleLegend"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="6dp"
-                                        android:textColor="?attr/obdTextSecondary"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-
-                                <!-- G-force from the phone's motion sensor: its circle beside the trace, as tall as
-                                     it and centred on it; its reading underneath, on the legend's line -->
-                                <com.obdreader.app.ui.GMeterView
-                                    android:id="@+id/teleGMeter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="match_parent"
-                                    android:layout_marginStart="10dp" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <com.obdreader.app.ui.FitTextView
-                                android:id="@+id/teleCoolant"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:layout_weight="1"
-                                android:padding="12dp"
-                                android:textColor="?attr/obdTextPrimary"
-                                android:textSize="14sp" />
-
-                            <com.obdreader.app.ui.FitTextView
-                                android:id="@+id/teleFuel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="4dp"
-                                android:layout_weight="1"
-                                android:padding="12dp"
-                                android:textColor="?attr/obdTextPrimary"
-                                android:textSize="14sp" />
-                        </LinearLayout>
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Digital cockpit: glowing ring and glass panels -->
-                    <LinearLayout
-                        android:id="@+id/layoutCockpit"
+                    <ViewStub
+                        android:id="@+id/layoutCockpitStub"
+                        android:inflatedId="@+id/layoutCockpit"
+                        android:layout="@layout/dash_cockpit"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.CockpitRingView
-                            android:id="@+id/cockpitRing"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:id="@+id/glassRow"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:orientation="horizontal" />
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Cyberpunk: a neon heads-up display and glowing readouts -->
-                    <LinearLayout
-                        android:id="@+id/layoutCyberpunk"
+                    <ViewStub
+                        android:id="@+id/layoutCyberpunkStub"
+                        android:inflatedId="@+id/layoutCyberpunk"
+                        android:layout="@layout/dash_cyberpunk"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.CyberHudView
-                            android:id="@+id/cyberHud"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:id="@+id/cyberRow"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal" />
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Retro digital: the 80s digital dash, then three glowing readouts -->
-                    <LinearLayout
-                        android:id="@+id/layoutRetro"
+                    <ViewStub
+                        android:id="@+id/layoutRetroStub"
+                        android:inflatedId="@+id/layoutRetro"
+                        android:layout="@layout/dash_retro"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.RetroDashView
-                            android:id="@+id/retroDash"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:id="@+id/retroRow"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal" />
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Rally stage: the rev board, speed and the first reading as blocks, then a strip -->
-                    <LinearLayout
-                        android:id="@+id/layoutRally"
+                    <ViewStub
+                        android:id="@+id/layoutRallyStub"
+                        android:inflatedId="@+id/layoutRally"
+                        android:layout="@layout/dash_rally"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.RallyRevView
-                            android:id="@+id/rallyRev"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:id="@+id/rallyBlocks"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:orientation="horizontal" />
-
-                        <LinearLayout
-                            android:id="@+id/rallyStrip"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:orientation="horizontal" />
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Hairline: the watch-face dial, then the readings as a quiet list -->
-                    <LinearLayout
-                        android:id="@+id/layoutHairline"
+                    <ViewStub
+                        android:id="@+id/layoutHairlineStub"
+                        android:inflatedId="@+id/layoutHairline"
+                        android:layout="@layout/dash_hairline"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.obdreader.app.ui.HairlineDialView
-                            android:id="@+id/hairlineDial"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp" />
-
-                        <LinearLayout
-                            android:id="@+id/hairlineList"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="vertical" />
-                    </LinearLayout>
+                        android:layout_height="wrap_content" />
 
                     <!-- Connect, shared by every layout -->
                     <LinearLayout

@@ -57,16 +57,17 @@ internal fun MainActivity.applyRedline() {
     val max = VehicleCatalog.dialMax(redline).toFloat()
     this.redline = (redline ?: 6500).toFloat()
     DriveScorer.setRedline(this.redline)
-    roundel.max = max
-    roundel.warnAt = this.redline
-    cockpitRing.rpmMax = max
-    cockpitRing.warnAt = this.redline
-    cyberHud.rpmMax = max
-    cyberHud.warnAt = this.redline
-    retroDash.rpmMax = max; retroDash.warnAt = this.redline
-    rallyRev.max = max; rallyRev.warnAt = this.redline
-    hairlineDial.rpmMax = max; hairlineDial.warnAt = this.redline
-    trace.rpmMax = max
+    rpmMax = max
+    roundel?.max = max
+    roundel?.warnAt = this.redline
+    cockpitRing?.rpmMax = max
+    cockpitRing?.warnAt = this.redline
+    cyberHud?.rpmMax = max
+    cyberHud?.warnAt = this.redline
+    retroDash?.rpmMax = max; retroDash?.warnAt = this.redline
+    rallyRev?.max = max; rallyRev?.warnAt = this.redline
+    hairlineDial?.rpmMax = max; hairlineDial?.warnAt = this.redline
+    trace?.rpmMax = max
 }
 internal fun MainActivity.updateCarSetting() {
     val car = savedCar()

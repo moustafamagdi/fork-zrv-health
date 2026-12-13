@@ -96,6 +96,8 @@ internal fun MainActivity.showDriveActions(file: java.io.File) {
                     .setMessage(R.string.saved_drive_delete_text)
                     .setPositiveButton(R.string.history_delete) { _, _ ->
                         file.delete()
+                        // Its route outline for "same route" goes with it.
+                        java.io.File(file.parentFile, com.obdreader.app.obd.RouteOutline.nameFor(file.name)).delete()
                         toast(getString(R.string.saved_drive_deleted))
                     }
                     .setNegativeButton(android.R.string.cancel, null).show()
@@ -184,7 +186,7 @@ internal fun MainActivity.makeOverlay(file: java.io.File, drive: DriveTrack, bac
     val started = android.os.SystemClock.elapsedRealtime()
     overlayJob = lifecycleScope.launch {
         try {
-            OverlayExporter.export(this@makeOverlay, drive, out, background, size, redline, roundel.max) { f ->
+            OverlayExporter.export(this@makeOverlay, drive, out, background, size, redline, rpmMax) { f ->
                 progress.progress = (f * 1000).toInt()
                 val spent = (android.os.SystemClock.elapsedRealtime() - started) / 1000.0
                 val left = if (f > 0.02f) (spent / f * (1 - f)).toInt() else null

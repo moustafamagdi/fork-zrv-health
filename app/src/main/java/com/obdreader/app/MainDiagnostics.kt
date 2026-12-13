@@ -58,7 +58,7 @@ internal fun MainActivity.renderCodes(codes: ObdSession.Codes) {
     lastCodes = codes // the code cards read the freeze frame from here
     dtcContainer.removeAllViews()
     setCodeBadge(codes.total)
-    roundel.checkEngine = codes.stored.isNotEmpty()
+    roundel?.checkEngine = codes.stored.isNotEmpty()
     if (codes.total == 0) {
         setDtcStatus("No trouble codes", "The engine computer has no stored or pending faults.", MilBannerView.State.OK)
     } else {
