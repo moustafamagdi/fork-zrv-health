@@ -105,7 +105,7 @@ object VinDecoder {
             "Proton" to listOf("PL1"),
             "Lada" to listOf("XTA"),
             "Chery" to listOf("LVV"),
-            "Geely" to listOf("L6T"),
+            "Geely" to listOf("L6T", "LB3", "Y4K"),
         ).forEach { (make, codes) -> codes.forEach { put(it, make) } }
         listOf("WDB", "WDC", "WDD", "WDF", "WD3", "WD4", "4JG", "55S", "W1K", "W1N", "W1V").forEach { put(it, MERCEDES) }
     }
