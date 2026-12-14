@@ -50,9 +50,16 @@ internal fun MainActivity.applyOrientation() {
         // takes no height from the dashboard below (the dial and tiles fit as before).
         val topBar = findViewById<ViewGroup>(R.id.topBar)
         val strip = findViewById<View>(R.id.compassStrip)
+        // The app name keeps its natural width (so it stays the clock's size) and the strip takes the rest.
+        // Its width is measured at full size rather than wrap_content, which autosizing text doesn't handle well.
+        val title = findViewById<android.widget.TextView>(R.id.titleDashboard)
+        val nameWidth = android.text.TextPaint(title.paint).apply { textSize = resources.getDimension(R.dimen.top_bar_title) }
+            .measureText(title.text.toString()).let { kotlin.math.ceil(it).toInt() } + title.paddingStart + title.paddingEnd + dp(4f).toInt()
+        moved += Triple(title, topBar, topBar.indexOfChild(title) to title.layoutParams)
+        title.layoutParams = LinearLayout.LayoutParams(nameWidth, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
         moved += Triple(strip, content, content.indexOfChild(strip) to strip.layoutParams)
         content.removeView(strip)
-        topBar.addView(strip, 1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f).apply {
+        topBar.addView(strip, 1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(12f).toInt(); marginEnd = dp(12f).toInt()
         })
         val row = row()
