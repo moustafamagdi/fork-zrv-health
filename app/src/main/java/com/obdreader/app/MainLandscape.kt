@@ -46,13 +46,21 @@ internal fun MainActivity.applyOrientation() {
     fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also { landRows += it }
     fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     if (land) {
+        // The compass strip goes into the title row, between the app name and the clock, so it
+        // takes no height from the dashboard below (the dial and tiles fit as before).
+        val topBar = findViewById<ViewGroup>(R.id.topBar)
+        val strip = findViewById<View>(R.id.compassStrip)
+        moved += Triple(strip, content, content.indexOfChild(strip) to strip.layoutParams)
+        content.removeView(strip)
+        topBar.addView(strip, 1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f).apply {
+            marginStart = dp(12f).toInt(); marginEnd = dp(12f).toInt()
+        })
         val row = row()
         val left = column().apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         val right = column()
         row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(20f).toInt() })
-        // Under the title and the compass strip, which stay across the full width.
-        content.addView(row, content.indexOfChild(findViewById(R.id.compassStrip)) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(row, content.indexOfChild(topBar) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         landRow = row
 
         val active = findViewById<ViewGroup>(when (dash) {
@@ -103,8 +111,9 @@ internal fun MainActivity.fitHero() {
     fun fit() {
         val h = pageDashboard.height
         val strip = findViewById<View>(R.id.compassStrip)
+        // Upright the strip sits under the title; sideways it's inside the title row, already counted.
         val below = findViewById<View>(R.id.topBar).height +
-            if (strip.visibility == View.VISIBLE) (strip.layoutParams as ViewGroup.MarginLayoutParams).let { strip.height + it.topMargin + it.bottomMargin } else 0
+            if (strip.visibility == View.VISIBLE && strip.parent !== findViewById<View>(R.id.topBar)) (strip.layoutParams as ViewGroup.MarginLayoutParams).let { strip.height + it.topMargin + it.bottomMargin } else 0
         val max = if (landscape && h > 0) (h - below - dp(24f).toInt()).coerceAtLeast(dp(160f).toInt()) else Int.MAX_VALUE
         roundel?.maxSize = max
         cockpitRing?.maxSize = max
