@@ -59,6 +59,7 @@
     <string name="car_make">Manufacturer</string>
     <string name="car_year">Year</string>
     <string name="car_model">Model</string>
+    <string name="car_model_sold_as">%1$s (sold as %2$s)</string>
     <string name="car_model_help">Start typing, e.g. Corolla, CX-5 or Civic. Leave blank if it\'s not listed.</string>
     <string name="car_likely">Most likely protocol</string>
     <string name="car_fallback">If this doesn\'t work, the app still tries every other protocol.</string>
