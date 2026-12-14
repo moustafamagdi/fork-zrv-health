@@ -5,4 +5,6 @@
     <exclude domain="file" path="logs/" />
     <exclude domain="file" path="crash/" />
     <exclude domain="root" path="cache/" />
+    <!-- Whether this phone's recorded drives save their route: asked again on a new phone. -->
+    <exclude domain="sharedpref" path="obd_reader_route.xml" />
 </full-backup-content>

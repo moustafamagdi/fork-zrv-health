@@ -43,10 +43,25 @@ internal fun MainActivity.applyOrientation() {
     landRow = null
 
     val content = findViewById<LinearLayout>(R.id.content)
-    val topBar = findViewById<View>(R.id.topBar)
     fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also { landRows += it }
     fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     if (land) {
+        // The compass strip goes into the title row, between the app name and the clock, so it
+        // takes no height from the dashboard below (the dial and tiles fit as before).
+        val topBar = findViewById<ViewGroup>(R.id.topBar)
+        val strip = findViewById<View>(R.id.compassStrip)
+        // The app name keeps its natural width (so it stays the clock's size) and the strip takes the rest.
+        // Its width is measured at full size rather than wrap_content, which autosizing text doesn't handle well.
+        val title = findViewById<android.widget.TextView>(R.id.titleDashboard)
+        val nameWidth = android.text.TextPaint(title.paint).apply { textSize = resources.getDimension(R.dimen.top_bar_title) }
+            .measureText(title.text.toString()).let { kotlin.math.ceil(it).toInt() } + title.paddingStart + title.paddingEnd + dp(4f).toInt()
+        moved += Triple(title, topBar, topBar.indexOfChild(title) to title.layoutParams)
+        title.layoutParams = LinearLayout.LayoutParams(nameWidth, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
+        moved += Triple(strip, content, content.indexOfChild(strip) to strip.layoutParams)
+        content.removeView(strip)
+        topBar.addView(strip, 1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(12f).toInt(); marginEnd = dp(12f).toInt()
+        })
         val row = row()
         val left = column().apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         val right = column()
@@ -102,7 +117,10 @@ internal fun MainActivity.applyOrientation() {
 internal fun MainActivity.fitHero() {
     fun fit() {
         val h = pageDashboard.height
-        val below = findViewById<View>(R.id.topBar).height
+        val strip = findViewById<View>(R.id.compassStrip)
+        // Upright the strip sits under the title; sideways it's inside the title row, already counted.
+        val below = findViewById<View>(R.id.topBar).height +
+            if (strip.visibility == View.VISIBLE && strip.parent !== findViewById<View>(R.id.topBar)) (strip.layoutParams as ViewGroup.MarginLayoutParams).let { strip.height + it.topMargin + it.bottomMargin } else 0
         val max = if (landscape && h > 0) (h - below - dp(24f).toInt()).coerceAtLeast(dp(160f).toInt()) else Int.MAX_VALUE
         roundel?.maxSize = max
         cockpitRing?.maxSize = max

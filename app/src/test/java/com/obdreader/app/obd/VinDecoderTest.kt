@@ -21,6 +21,14 @@ class VinDecoderTest {
     }
 
     @Test
+    fun geelyPrefixes() {
+        // L6T and LB3 are Geely's Chinese plants; Y4K is Geely's Belarus plant (BelGee).
+        for (wmi in listOf("L6T", "LB3", "Y4K")) assertEquals(wmi, "Geely", VinDecoder.decode(wmi + "AB3F21NL123456").make)
+        assertEquals("Geely", VinDecoder.sampleVin("Geely", 2022).let { VinDecoder.decode(it).make })
+        assertEquals("L6T", VinDecoder.sampleVin("Geely", 2022).take(3))
+    }
+
+    @Test
     fun hondaAndMazdaMakes() {
         assertEquals("Honda", VinDecoder.decode("JHMGE88409S123456").make)
         assertEquals("Honda", VinDecoder.decode("MRHGE8840AP123456").make)

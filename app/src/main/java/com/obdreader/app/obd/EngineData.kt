@@ -901,7 +901,7 @@ Chery | Tiggo (to 2016) | 2.0 I4 2005-2016 6000; 2.4 I4 2005-2012 6000; 1.6 I4 2
 Chery | Tiggo 4 / Tiggo 4 Pro | 1.5 I4 2017-2026 6000; 1.5 turbo 2017-2026 6000
 Chery | Tiggo 7 / Tiggo 7 Pro | 1.5 turbo 2016-2026 6000; 1.6 turbo 2019-2026 6000; 1.5 turbo plug-in hybrid 2023-2026 6000 H
 Chery | Tiggo 8 / Tiggo 8 Pro | 1.5 turbo 2018-2026 6000; 1.6 turbo 2019-2026 6000; 2.0 turbo 2020-2026 6000
-Geely | Atlas / Boyue | 2.0 I4 2016-2022 6000; 2.4 I4 2016-2022 6000; 1.8 turbo 2016-2022 6000; 1.5 turbo 2023-2026 6000
+Geely | Atlas / Boyue | 2.0 I4 2016-2022 6000; 2.4 I4 2016-2022 6000; 1.8 turbo 2016-2022 6000; 1.5 turbo 2019-2026 6000; 2.0 turbo 2022-2026 6000
 Geely | CK / MK | 1.5 I4 2005-2016 6000
 Geely | Coolray / Binyue | 1.5 turbo 2018-2026 6000
 Geely | Emgrand | 1.5 I4 2009-2026 6000; 1.8 I4 2009-2016 6000

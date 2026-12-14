@@ -18,6 +18,9 @@ object DemoTestHooks {
 
     /** A speed in km/h the demo car holds, so three-digit speeds can be checked in every style. */
     @Volatile var fixedSpeed: Int? = null
+
+    /** The compass strip shows "No heading" (no compass, no GPS), so the tour can picture that look. */
+    @Volatile var noHeading = false
 }
 
 class DemoTransport(

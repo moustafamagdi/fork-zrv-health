@@ -59,6 +59,7 @@
     <string name="car_make">Manufacturer</string>
     <string name="car_year">Year</string>
     <string name="car_model">Model</string>
+    <string name="car_model_sold_as">%1$s (sold as %2$s)</string>
     <string name="car_model_help">Start typing, e.g. Corolla, CX-5 or Civic. Leave blank if it\'s not listed.</string>
     <string name="car_likely">Most likely protocol</string>
     <string name="car_fallback">If this doesn\'t work, the app still tries every other protocol.</string>
@@ -97,7 +98,7 @@
     <string name="help_battery_title">Battery status</string>
     <string name="help_battery_body">Beside the battery voltage, the app shows whether the battery looks like it\'s charging. Standard OBD2 has no battery-current (amps) reading, so this is an estimate from the voltage and engine speed, marked (est.).\n\nEngine running: 13.2 V or more is charging; 12.8 to 13.2 V is charging weakly (normal on cars with smart charging, which lower the voltage while cruising); under 12.8 V is not charging; over 15.2 V is overcharging. Engine off: under 12.2 V means the battery is low.\n\nScan what your car reports, on this tab, shows whether your car offers any battery readings of its own.</string>
     <string name="help_location_title">Your location</string>
-    <string name="help_location_body">Your location is never sent to the developer or anyone else. It\'s only saved when you record a drive and choose Save route, and then only on your phone, in that drive\'s CSV file. The app only uses it to draw the outline of your route on the drive\'s share card, and the card shows just that outline: no map, street names or coordinates. Delete the drive and its route goes with it. Positions come from your phone\'s own location service, the same one maps apps use, so your phone\'s Location settings apply as usual.</string>
+    <string name="help_location_body">Your location is never sent to the developer or anyone else. It\'s only saved when you record a drive and choose Save route, and then only on your phone, in that drive\'s CSV file. The app only uses it to draw the outline of your route on the drive\'s share card, and the card shows just that outline: no map, street names or coordinates. Delete the drive and its route goes with it. If you let the compass strip use location, GPS turns the strip while you\'re moving, and those positions aren\'t saved at all. Positions come from your phone\'s own location service, the same one maps apps use, so your phone\'s Location settings apply as usual.</string>
     <string name="help_safety_title">Read-only</string>
     <string name="help_safety_body">OBD2 Reader only reads from your car. It never clears trouble codes, turns off the check-engine light or changes any setting, and it blocks any command that could. After a repair, a workshop scan tool can clear the codes.</string>
     <string name="help_version">OBD2 Reader %1$s</string>
@@ -133,6 +134,9 @@
     <string name="route_message">The app can save where you drove with this recording, so you can map it in other software and see its outline on your drive card. Your location goes only into this drive\'s file on your phone, and only while it records. It\'s never sent to the developer or anyone else, and the app only uses it to draw your route\'s outline on the share card. You can delete the drive any time.</string>
     <string name="route_yes">Save route</string>
     <string name="route_no">Record without</string>
+    <string name="route_setting">Save routes of recorded drives</string>
+    <string name="route_setting_denied">Location wasn\'t allowed, so recorded drives don\'t save their route.</string>
+    <string name="route_setting_help">Keeps the route you drove with each recorded drive, only on your phone, in that drive\'s file. Off until you choose Save route when you record. A change applies from your next recording. It doesn\'t affect the compass strip.</string>
     <string name="saved_drives">Saved drives</string>
     <string name="share_report">Save or share code report</string>
     <string name="save_or_share">Save or share</string>
@@ -227,6 +231,19 @@
     <string name="market">Where your car was sold</string>
     <string name="pip">Picture-in-picture</string>
     <string name="pip_help">Off to start with. Once on, while you\'re connected, leaving the app keeps your readings in a small floating window over your other apps, like a video. Drag it anywhere; tap it for controls.</string>
+    <string name="compass_strip">Compass strip</string>
+    <string name="compass_strip_help">On to start with. A thin strip across the top of the Dashboard showing which way you\'re heading. Tap the strip for more. Your location isn\'t saved.</string>
+    <string name="compass_phone_tag">Phone compass</string>
+    <string name="compass_none_tag">No heading</string>
+    <string name="compass_none_spoken">Compass: no heading yet</string>
+    <string name="compass_title">Compass</string>
+    <string name="compass_about">While you\'re moving, the strip follows GPS: it\'s steady and isn\'t thrown off by the car. When you stop, GPS can\'t tell which way the car faces, so the phone\'s own compass takes over, marked Phone compass. The car\'s metal and electrics can pull a phone\'s compass a few degrees off.</string>
+    <string name="compass_no_sensor">This phone has no compass, so the strip shows a heading only while you\'re moving, from GPS.</string>
+    <string name="compass_gps_on">Location is allowed, so GPS is used while you\'re moving. Your location isn\'t saved or sent anywhere: each position only turns the strip, and it stops when you leave the Dashboard.</string>
+    <string name="compass_gps_off">Without location, the strip uses only the phone\'s compass. Allow location so GPS can take over while you\'re moving. Your location isn\'t saved or sent anywhere: each position only turns the strip. Allowing it doesn\'t save routes of recorded drives; that\'s still asked when you record.</string>
+    <string name="compass_allow">Allow location</string>
+    <string name="compass_show">Show the compass strip</string>
+    <string name="compass_denied">Location wasn\'t allowed, so the strip uses the phone\'s compass. You can allow it in the phone\'s Settings, under Apps.</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_help">The colour of the app\'s icon on your home screen and in the app list.</string>
     <string name="custom_title">Custom readings</string>
@@ -310,7 +327,7 @@
     <string name="day_night_now_night">Now: night style.</string>
     <string name="day_night_next_day">Day style from %1$s.</string>
     <string name="day_night_next_night">Night style from %1$s.</string>
-    <string name="day_night_rough">Worked out from your time zone, so it can be up to an hour out. Once the app may use location (it asks when you record a drive\'s route), it\'s exact.</string>
+    <string name="day_night_rough">Worked out from your time zone, so it can be up to an hour out. Once the app may use location (it asks when you record a drive\'s route, or you allow it for the compass strip), it\'s exact.</string>
     <string name="day_night_phone_dark">The phone\'s dark theme is on.</string>
     <string name="day_night_phone_light">The phone\'s dark theme is off.</string>
     <string name="day_night_light_dark">It\'s dark around the phone.</string>

@@ -137,7 +137,8 @@ internal fun MainActivity.showCarPicker(firstRun: Boolean = false, prefill: Vehi
 
     fun carNow() = VehicleCatalog.Car(
         make, year,
-        modelInput.text?.toString()?.trim()?.ifEmpty { null },
+        // Another name the model is sold under ("Azkarra") is saved as the car list's name for it.
+        modelInput.text?.toString()?.trim()?.ifEmpty { null }?.let { VehicleCatalog.listedModel(make, it) ?: it },
         engineInput.text?.toString()?.trim()?.ifEmpty { null },
     )
 
@@ -159,7 +160,7 @@ internal fun MainActivity.showCarPicker(firstRun: Boolean = false, prefill: Vehi
 
     fun refreshModels() {
         val names = VehicleCatalog.models(make, year).map { it.name }
-        modelInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, names))
+        modelInput.setAdapter(ModelAdapter(this, make, names))
     }
 
     fun refreshResult() {
@@ -444,4 +445,43 @@ internal fun MainActivity.addDtcRow(code: String, pending: Boolean) {
     dtcContainer.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = dp(8f).toInt()
     })
+}
+
+/**
+ * The model list in the car choice: filters by any word of a model's name, as a plain list does,
+ * and also by the other names it's sold under, so typing "Azkarra" shows "Atlas / Boyue (sold as
+ * Azkarra)". Picking a row always puts the car list's own name in the box.
+ */
+internal class ModelAdapter(context: android.content.Context, private val make: String, private val names: List<String>) :
+    ArrayAdapter<ModelAdapter.Row>(context, android.R.layout.simple_list_item_1, names.map { ModelAdapter.Row(it, it) }.toMutableList()) {
+
+    /** A row: the model's [name] (what goes in the box) and the [label] shown in the list. */
+    class Row(val name: String, val label: String) {
+        override fun toString() = name
+    }
+
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+        super.getView(position, convertView, parent).also { (it as? TextView)?.text = getItem(position)?.label }
+
+    override fun getFilter(): android.widget.Filter = object : android.widget.Filter() {
+        override fun performFiltering(constraint: CharSequence?): FilterResults {
+            val q = constraint?.toString().orEmpty()
+            val rows = names.mapNotNull { n ->
+                VehicleCatalog.modelMatch(make, n, q)?.let { other ->
+                    Row(n, if (other.isEmpty()) n else context.getString(R.string.car_model_sold_as, n, other))
+                }
+            }
+            return FilterResults().apply { values = rows; count = rows.size }
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
+            setNotifyOnChange(false)
+            clear()
+            addAll((results?.values as? List<Row>).orEmpty())
+            notifyDataSetChanged()
+        }
+
+        override fun convertResultToString(resultValue: Any?): CharSequence = (resultValue as? Row)?.name ?: ""
+    }
 }

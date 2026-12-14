@@ -814,6 +814,36 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
 .rt-chip .lcd em { color: var(--track); text-shadow: none; font-style: italic; }
 .rt-chip .lcd.na > * { font: 700 22px var(--ui); font-stretch: 75%; font-style: normal; color: var(--fg-2); text-shadow: none; }
 .rt-chip .lcd.na em { display: none; }
+/* ===== Compass strip (mirrors CompassStripView): a thin heading tape under the Dashboard's title ===== */
+.cs { display: block; width: 100%; position: relative; height: 22px; margin: 8px 0 0; padding: 0; border: 0; overflow: hidden; border-radius: min(var(--r), 6px); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--ui); cursor: pointer; color: inherit; }
+.cs[hidden] { display: none; }
+.cs-tape { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); transition: opacity .5s; }
+.cs-reel { position: absolute; left: 0; top: 0; bottom: 0; will-change: transform; }
+.cs-reel i { position: absolute; bottom: 1px; width: 1px; height: 4px; background: var(--fg-2); opacity: .55; }
+.cs-reel i.m { height: 7px; opacity: .8; }
+.cs-reel b { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 12px; line-height: 1; font-weight: 600; color: var(--fg); white-space: nowrap; }
+.cs-reel b.n { color: var(--ring); }
+.cs-reel b.ic { color: var(--fg-2); font-size: 10px; font-weight: 500; }
+.cs-mark { position: absolute; left: 50%; top: 1px; bottom: 1px; width: 0; transition: opacity .5s; }
+.cs-mark::before { content: ""; position: absolute; left: -4px; top: 0; border: 4px solid transparent; border-top: 5px solid var(--ring); border-bottom: 0; }
+.cs-mark::after { content: ""; position: absolute; left: -1px; bottom: 0; height: 6px; width: 2px; background: var(--ring); }
+.cs-tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 500; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--panel-2); color: var(--fg-2); white-space: nowrap; pointer-events: none; }
+.cs.none .cs-tape, .cs.none .cs-mark { opacity: .4; }
+#csAllow { background: var(--accent); color: var(--on-accent); }
+.phone[data-layout="telemetry"] .cs { border-radius: 2px; }
+.phone[data-layout="telemetry"] .cs-reel b:not(.ic) { font-size: 13px; }
+.phone[data-layout="cockpit"] .cs { border-radius: 999px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.phone[data-layout="cockpit"] .cs-mark::before { filter: drop-shadow(0 0 4px var(--ring)); }
+.phone[data-layout="cockpit"] .cs-tag { right: 8px; }
+.phone[data-layout="hairline"] .cs { background: none; border-radius: 0; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
+.phone[data-layout="hairline"] .cs-mark::after { width: 1px; left: -.5px; }
+.phone[data-layout="rally"] .cs { background: none; border-radius: 0; box-shadow: inset 0 2px 0 var(--s2), inset 0 -2px 0 var(--s2); }
+.phone[data-layout="rally"] .cs-reel b { font-stretch: 125%; font-weight: 850; font-style: italic; font-size: 11px; }
+.phone[data-layout="rally"] .cs-reel b.ic { font-size: 10px; }
+.phone[data-layout="rally"] .cs-reel i { bottom: 2px; }
+.phone[data-layout="rally"] .cs-mark { top: 2px; bottom: 2px; }
+.phone[data-layout="rally"] .cs-tag { background: var(--s2); color: var(--base); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .cs-tape, .cs-mark { transition: none; } }
 </style>
 
 <p class="note"><b>Live preview of the Android app, its Android Auto screen, its home-screen widget and its picture-in-picture window.</b> Every button works. Connections run against the same simulated car as the app's demo mode, because a browser can't reach a real adapter.</p>
@@ -943,6 +973,14 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
         <div class="setting" id="pipRow">
           <div class="r"><span style="flex:1">Picture-in-picture</span><button class="switch" id="pipSwitch" role="switch" aria-checked="false" aria-label="Picture-in-picture"><i></i></button></div>
           <div class="h">Off to start with. Once on, while you're connected, leaving the app keeps your readings in a small floating window over your other apps, like a video. Drag it anywhere; tap it for controls.</div>
+        </div>
+        <div class="setting" id="compassRow">
+          <div class="r"><span style="flex:1">Compass strip</span><button class="switch" id="compassSwitch" role="switch" aria-checked="true" aria-label="Compass strip"><i></i></button></div>
+          <div class="h">On to start with. A thin strip across the top of the Dashboard showing which way you're heading. Tap the strip for more. Your location isn't saved.</div>
+        </div>
+        <div class="setting" id="routeRow">
+          <div class="r"><span style="flex:1">Save routes of recorded drives</span><button class="switch" id="routeSwitch" role="switch" aria-checked="false" aria-label="Save routes of recorded drives"><i></i></button></div>
+          <div class="h">Keeps the route you drove with each recorded drive, only on your phone, in that drive's file. Off until you choose Save route when you record. A change applies from your next recording. It doesn't affect the compass strip.</div>
         </div>
         <div class="setting log">
           <div class="r"><button id="logToggle" aria-expanded="false" class="log-t">Adapter log</button><button class="link-btn" id="logShare">Save or share</button><button class="link-btn" id="logLabel">Show</button></div>
@@ -1746,7 +1784,7 @@ const HELP = [
   ["Android Auto", "Android Auto only lists car apps like this one when they were installed from Google Play. OBD2 Reader isn't on Google Play, so it doesn't appear in Android Auto's app list. Google leaves apps like this out of Android Auto's \"Unknown sources\" developer setting, so turning that on doesn't help, on any phone or Android version.\n\nEverything else works as usual: the Dashboard, Graphs, Diagnostics, the home-screen widget and picture-in-picture.\n\nAny app on Google Play with this name isn't ours. Only install OBD2 Reader from github.com/zakwakian/obd2-reader."],
   ["What codes it reads", "OBD2 Reader reads the trouble codes the engine computer, and on many cars the automatic transmission, report through the OBD2 port. It doesn't read other systems such as ABS, airbags or body electrics; those need the maker's tool or a scanner made for your make.\n\nNearly all generic codes (P0, P2, P34, U0 and U3) are explained, with causes and what to check. The few that aren't are named by the system they belong to. Manufacturer-specific codes (such as P1 codes) are marked as such, with where to look them up for your make, because their meaning differs between brands. A few Ford and Lincoln codes use Ford's own definitions, for the model years Ford's documents cover."],
   ["Battery status", "Beside the battery voltage, the app shows whether the battery looks like it's charging. Standard OBD2 has no battery-current (amps) reading, so this is an estimate from the voltage and engine speed, marked (est.).\n\nEngine running: 13.2 V or more is charging; 12.8 to 13.2 V is charging weakly (normal on cars with smart charging, which lower the voltage while cruising); under 12.8 V is not charging; over 15.2 V is overcharging. Engine off: under 12.2 V means the battery is low.\n\nScan what your car reports, on this tab, shows whether your car offers any battery readings of its own."],
-  ["Your location", "Your location is never sent to the developer or anyone else. It's only saved when you record a drive and choose Save route, and then only on your phone, in that drive's CSV file. The app only uses it to draw the outline of your route on the drive's share card, and the card shows just that outline: no map, street names or coordinates. Delete the drive and its route goes with it."],
+  ["Your location", "Your location is never sent to the developer or anyone else. It's only saved when you record a drive and choose Save route, and then only on your phone, in that drive's CSV file. The app only uses it to draw the outline of your route on the drive's share card, and the card shows just that outline: no map, street names or coordinates. Delete the drive and its route goes with it. If you let the compass strip use location, GPS turns the strip while you're moving, and those positions aren't saved at all."],
   ["Read-only", "OBD2 Reader only reads from your car. It never clears trouble codes, turns off the check-engine light or changes any setting, and it blocks any command that could. After a repair, a workshop scan tool can clear the codes."],
 ];
 function showHelp() {
@@ -4136,9 +4174,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const top 
   const found = {};
   const byId = id => id in found ? found[id] : (found[id] = id === "log" ? logRow : $(id));
   const GROUPS = [
-    ["car", "Car and connection", ["carRow", "marketRow", "protocolRow", "reconnectRow", "log"]],
+    ["car", "Car and connection", ["carRow", "marketRow", "protocolRow", "reconnectRow", "routeRow", "log"]],
     ["checks", "Deeper checks", ["scanRow", "readinessRow", "testsRow", "modulesRow", "enhancedRow", "customRow", "alertsRow"]],
-    ["display", "Display and readings", ["unitsRow", "slotsRow", "widgetRow", "autoRow", "pipRow", "appIconRow"]],
+    ["display", "Display and readings", ["unitsRow", "slotsRow", "widgetRow", "autoRow", "pipRow", "compassRow", "appIconRow"]],
     ["help", "Help and feedback", ["helpRow", "reportRow", "ideaRow", "updatesRow"]],
   ];
   const heading = [...list.parentElement.querySelectorAll(".h2")].find(h => h.textContent.trim() === "Connection");
@@ -4905,6 +4943,67 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const top 
   $("evRow").onclick = () => {
     if (state !== "connected") { toast("Connect to your car first."); return; }
     petrol(); $("evSim").onclick = () => { closeOverlay(); electric(); };
+  };
+})();
+/* The compass strip under the Dashboard's title (mirrors CompassStripView, HeadingFeed and MainCompass.kt).
+   Moving: GPS's direction of travel. Stopped: the phone's compass, tagged "Phone compass". The demo car
+   drives a made-up winding road, as in the app; the preview has no real compass, so stopped it wanders a little. */
+(function () {
+  const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], SPAN = 130;
+  const wrap = d => ((d % 360) + 360) % 360, diff = (a, b) => ((b - a + 540) % 360) - 180;
+  const point = d => POINTS[Math.round(wrap(d) / 45) % 8];
+  const NAMES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+  $("pageDash").querySelector(".topbar").insertAdjacentHTML("afterend",
+    `<button class="cs" id="cs" aria-label="Compass: no heading yet"><span class="cs-tape"><span class="cs-reel" id="csReel"></span></span><span class="cs-mark" aria-hidden="true"></span><span class="cs-tag" id="csTag" aria-hidden="true">Phone compass</span></button>`);
+  const cs = $("cs"), reel = $("csReel"), tag = $("csTag");
+  let on = true, located = false;
+  try { on = localStorage.getItem("compass") !== "0"; located = localStorage.getItem("compassLoc") === "1"; } catch (e) {}
+  let k = 2.5;
+  function build() {
+    const w = cs.clientWidth || 328; k = w / SPAN;
+    let h = "";
+    for (let d = -180; d <= 540; d += 5) {
+      const m = wrap(d), x = ((d + 180) * k).toFixed(1);
+      if (m % 90 === 0) h += `<b style="left:${x}px"${m === 0 ? ' class="n"' : ""}>${POINTS[m / 45]}</b>`;
+      else if (m % 45 === 0) h += `<b class="ic" style="left:${x}px">${POINTS[m / 45]}</b>`;
+      else h += `<i${m % 15 === 0 ? ' class="m"' : ""} style="left:${x}px"></i>`;
+    }
+    reel.innerHTML = h;
+  }
+  new ResizeObserver(build).observe(cs); build();
+  function show(v) {
+    on = v; cs.hidden = !on; $("compassSwitch").setAttribute("aria-checked", on);
+    try { localStorage.setItem("compass", on ? "1" : "0"); } catch (e) {}
+  }
+  show(on);
+  $("compassSwitch").onclick = () => show(!on);
+  let shown = null, still = 47, last = performance.now(), spokenAs = "";
+  function frame(now) {
+    const t = now / 1000, dt = Math.min(100, now - last); last = now;
+    const connected = state === "connected" && !ignOff, kmh = live["0D"];
+    const moving = connected && kmh != null && kmh >= 7.2;
+    // Demo car: the same made-up road as the app's (HeadingFeed.publish). Stopped: the last heading, by the phone's compass.
+    const target = connected ? wrap(t * 4 + 35 * Math.sin(t / 6)) : wrap(still + 1.5 * Math.sin(t * 0.9) + 0.6 * Math.sin(t * 2.3));
+    if (connected) still = target;
+    shown = shown == null ? target : wrap(shown + diff(shown, target) * (1 - Math.exp(-dt / 250)));
+    reel.style.transform = `translateX(${(cs.clientWidth / 2 - (shown + 180) * k).toFixed(1)}px)`;
+    tag.hidden = moving;
+    const spoken = `Heading ${NAMES[Math.round(wrap(shown) / 45) % 8]}, ${Math.round(wrap(shown)) % 360} degrees` + (moving ? "" : ", by the phone's compass");
+    if (point(shown) + moving !== spokenAs) { spokenAs = point(shown) + moving; cs.setAttribute("aria-label", spoken); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  { let r = false; try { r = localStorage.getItem("routeYes") === "1"; } catch (e) {}
+    $("routeSwitch").setAttribute("aria-checked", r);
+    $("routeSwitch").onclick = () => { r = !r; $("routeSwitch").setAttribute("aria-checked", r); try { localStorage.setItem("routeYes", r ? "1" : "0"); } catch (e) {} }; }
+  cs.onclick = () => {
+    const s = overlay(`<div class="handle"></div><h2>Compass</h2><p>While you're moving, the strip follows GPS: it's steady and isn't thrown off by the car. When you stop, GPS can't tell which way the car faces, so the phone's own compass takes over, marked Phone compass. The car's metal and electrics can pull a phone's compass a few degrees off.</p>` +
+      (located ? `<p>Location is allowed, so GPS is used while you're moving. Your location isn't saved or sent anywhere: each position only turns the strip, and it stops when you leave the Dashboard.</p>`
+        : `<p>Without location, the strip uses only the phone's compass. Allow location so GPS can take over while you're moving. Your location isn't saved or sent anywhere: each position only turns the strip. Allowing it doesn't save routes of recorded drives; that's still asked when you record.</p><div class="sheet-actions"><button class="primary" id="csAllow">Allow location</button></div>`) +
+      `<div class="setting"><div class="r"><span style="flex:1">Show the compass strip</span><button class="switch" id="csShow" role="switch" aria-checked="${on}" aria-label="Show the compass strip"><i></i></button></div></div>`, { sheet: true });
+    const allow = s.querySelector("#csAllow");
+    if (allow) allow.onclick = () => { located = true; try { localStorage.setItem("compassLoc", "1"); } catch (e) {} closeOverlay(); };
+    s.querySelector("#csShow").onclick = () => { show(!on); closeOverlay(); };
   };
 })();
 window.carReady = true;

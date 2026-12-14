@@ -944,12 +944,57 @@ object VehicleCatalog {
             .filter { q.isEmpty() || it.name.lowercase(Locale.US).contains(q) }
     }
 
+    /**
+     * Other names a model is sold under, by (make, model name), so typing the name on the badge
+     * finds it in the car list. Only names that are the same car under the same make's badge:
+     * rebadges sold under another make (Proton X70, Proton X50) are listed under that make.
+     */
+    private val ALSO_SOLD_AS: Map<Pair<String, String>, List<String>> = mapOf(
+        // Boyue Pro (2019) is the Azkarra and Atlas Pro abroad; Boyue X replaced it; Boyue L and
+        // Boyue Cool (exported as the Cityray) followed in 2022 and 2023. Emgrand X7 Sport is South America's name.
+        ("Geely" to "Atlas / Boyue") to listOf("Azkarra", "Atlas Pro", "Boyue Pro", "Boyue X", "Boyue L", "Boyue Cool", "Cityray", "Emgrand X7 Sport"),
+        ("Geely" to "Coolray / Binyue") to listOf("Binyue Cool", "Binyue L"),
+    )
+
+    /** The other names [model] of [make] is sold under; empty for most models. */
+    fun alsoSoldAs(make: String, model: String): List<String> = ALSO_SOLD_AS[make to model].orEmpty()
+
+    private fun plain(s: String) = s.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+
+    /**
+     * The car list's name for what was typed as the model: the name itself, or the model one of
+     * its other names belongs to ("Azkarra" is "Atlas / Boyue"). Null when it's neither.
+     */
+    fun listedModel(make: String, typed: String?): String? {
+        val t = typed?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val models = MAKES.firstOrNull { it.name == make }?.models.orEmpty()
+        models.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { return it.name }
+        val p = plain(t)
+        return models.firstOrNull { m -> alsoSoldAs(make, m.name).any { plain(it) == p } }?.name
+    }
+
+    /**
+     * True if [query] (what's typed in the model box) finds [model]: a word of its name or of one
+     * of its other names starts with it, as the plain list does. Returns the other name it was
+     * found by, or "" when the name itself matched; null when it doesn't match.
+     */
+    fun modelMatch(make: String, model: String, query: String): String? {
+        val q = query.trim().lowercase(Locale.US)
+        if (q.isEmpty()) return ""
+        fun hit(name: String): Boolean {
+            val n = name.lowercase(Locale.US)
+            return n.startsWith(q) || n.split(' ', '/', '-').any { it.isNotEmpty() && it.startsWith(q) }
+        }
+        if (hit(model)) return ""
+        return alsoSoldAs(make, model).firstOrNull { hit(it) }
+    }
+
     private fun isCommodoreFamily(model: String) =
         listOf("commodore", "calais", "ute", "statesman", "monaro").any { model.startsWith(it) }
 
-    /** Engines offered for [model] of [make] in [year]. Empty when the catalogue has no engine data. */
+    /** Engines offered for [model] (its name or another name it's sold under) of [make] in [year]. Empty when the catalogue has no engine data. */
     fun engines(make: String, year: Int, model: String?): List<Engine> {
-        val m = model?.trim()?.lowercase(Locale.US) ?: return emptyList()
+        val m = listedModel(make, model)?.lowercase(Locale.US) ?: return emptyList()
         return MAKES.firstOrNull { it.name == make }?.models
             ?.firstOrNull { it.name.lowercase(Locale.US) == m }?.engines.orEmpty()
             .filter { year in it.from..it.to }

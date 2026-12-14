@@ -535,6 +535,15 @@ for STYLE in "Endurance" "Kerb" "Pit lane" "Drift" "Apex" "British racing" "Race
     adb shell input swipe 540 1700 540 900 400; sleep 1; shot 7p-trip-gforce-pitlane
   fi
   close_trip || true   # close the trip summary if that drive was long enough for one
+  # 2.5.33: the compass strip stopped, in a dark and a light style: "Phone compass" (or "No heading"
+  # if this emulator has no compass), then "No heading" forced (debug builds only).
+  if [ $PASS = normal ] && { [ "${LAST_SET:-}" = "Race telemetry" ] || [ "${LAST_SET:-}" = "Digital cockpit day" ]; }; then
+    PREV=$(echo "$LAST_SET" | tr ' A-Z' '-a-z')
+    scroll_top; sleep 3; shot "5s-$PREV-compass-stopped"
+    adb shell am start -n $PKG/.HomeActivity --ez compass_none true > /dev/null 2>&1; sleep 3; scroll_top; shot "5s-$PREV-compass-none"
+    adb shell am start -n $PKG/.HomeActivity --ez compass_none false > /dev/null 2>&1; sleep 2
+    alive && log "compass stopped: shots taken after $LAST_SET" || { log "compass stopped: FAILED (app stopped)"; FAIL=1; }
+  fi
   tap_text "Style" || { log "style $STYLE: FAILED (no Style button)"; FAIL=1; continue; }
   sleep 1
   for i in 1 2 3 4 5 6; do tap_text "$STYLE" && { LAST_SET="$STYLE"; break; }; adb shell input swipe 540 1800 540 700 300; sleep 1; done
@@ -543,6 +552,21 @@ for STYLE in "Endurance" "Kerb" "Pit lane" "Drift" "Apex" "British racing" "Race
   adb shell input swipe 540 900 540 1700 300   # back to the top
   sleep 8
   shot "5-$SLUG"
+  # 2.5.33: the compass strip under the title (the demo car drives a made-up winding road). Only a
+  # view list that was read and lacks the strip (or has it at no size) counts as a failure.
+  if [ $PASS = normal ]; then
+    if app_views "$OUT/views-compass.txt"; then
+      if grep 'app:id/compassStrip}' "$OUT/views-compass.txt" | grep -vq ' 0,0-0,0 '; then log "compass strip: shown on $STYLE"
+      else log "compass strip: FAILED (not shown on $STYLE)"; FAIL=1; fi
+    else log "compass strip: view list not readable on $STYLE (screenshot only)"; fi
+    # Tapping the strip opens its sheet: what it shows, location for GPS, and a way to hide it.
+    if [ "$STYLE" = "Race telemetry" ] || [ "$STYLE" = "Hairline day" ]; then
+      XY=$(view_center compassStrip)
+      if [ -n "$XY" ]; then adb shell input tap $XY; sleep 2; shot "5k-$SLUG-compass-sheet"; adb shell input keyevent KEYCODE_BACK; sleep 2
+        alive && log "compass sheet: opened on $STYLE" || { log "compass sheet: FAILED (app stopped)"; FAIL=1; }
+      else log "compass sheet: strip not found on $STYLE (skipped)"; fi
+    fi
+  fi
   # Race telemetry: the g-meter stands beside the trace (the demo car's g-force needs no mount).
   if [ $PASS = normal ] && [ "$STYLE" = "Race telemetry" ]; then
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui-gmeter.xml"
@@ -609,6 +633,10 @@ PY
     adb shell settings put system font_scale 1.0; sleep 5
     diag_top; sleep 1; shot 5t4-telemetry-diagnostics
     adb shell input swipe 540 1500 540 800 300; sleep 1; shot 5t5-telemetry-diagnostics-rows
+    # 2.5.33: "Save routes of recorded drives" in Car and connection, and the section's summary line.
+    diag_top; sleep 1
+    if find_scrolled "Save routes of recorded drives" "$OUT/ui-route.xml"; then shot 5t6-telemetry-route-setting; log "route setting: shown in Car and connection"
+    else log "route setting: FAILED (row not found)"; FAIL=1; fi
     tap_tab Dashboard; sleep 2; scroll_top; sleep 3
   fi
   # The light day looks of the glass and neon layouts: their Graphs and Diagnostics tabs too (2.5.28).
@@ -1276,6 +1304,13 @@ adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null
 adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
 adb shell settings put secure location_mode 3 2>/dev/null
 adb emu geo fix 151.2093 -33.8688 > /dev/null 2>&1
+# 2.5.33: location alone no longer saves routes (the compass strip can use it too), so "Save routes
+# of recorded drives" is switched on first, in Diagnostics → Car and connection.
+diag_top; sleep 1
+if tap_scrolled "Save routes of recorded drives"; then sleep 2
+  adb logcat -d -s OBD2Route:I | grep -q "save routes: on" && log "route setting: switched on" || { log "route setting: FAILED (not switched on)"; FAIL=1; }
+else log "route setting: FAILED (row not found)"; FAIL=1; fi
+tap_tab Dashboard; sleep 2; scroll_top
 # Hold the start while Record is tapped, so the recording's first position is the start itself
 # (newer Android passes on no position until it changes, and the app would estimate the start).
 gps_hold 151.2093 -33.8688

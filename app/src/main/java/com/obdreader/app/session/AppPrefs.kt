@@ -53,6 +53,21 @@ object AppPrefs {
     const val RECORD_REPLIES = "record_replies"
     /** How the phone sits in its mount (two directions in the phone's own axes, for g-force), kept for the next drive. Not in the app's own backup file (it's this phone's); Android's device backup carries it like the other settings, which is harmless. */
     const val GFORCE_MOUNT = "gforce_mount"
+    /** The compass strip across the top of the Dashboard: on unless the user turns it off. */
+    const val COMPASS_STRIP = "compass_strip"
+    /**
+     * The user chose "Save route" for recorded drives. Kept apart from the location permission, which
+     * the compass strip can ask for too: allowing location for the strip doesn't start saving routes.
+     * This phone's own choice: it's kept in its own file ([ROUTE_FILE]), which neither the app's backup
+     * file nor Android's backup or move to a new phone carries (res/xml/backup_rules.xml and
+     * data_extraction_rules.xml), so a new phone asks again.
+     */
+    const val ROUTE_YES = "route_yes"
+    const val ROUTE_FILE = "obd_reader_route"
+
+    /** Where [ROUTE_YES] is kept. */
+    fun route(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(ROUTE_FILE, Context.MODE_PRIVATE)
 
     const val TYPE_CLASSIC = "classic"
     const val TYPE_BLE = "ble"
@@ -67,6 +82,8 @@ object AppPrefs {
     fun autoReconnect(prefs: SharedPreferences): Boolean = prefs.getBoolean(AUTO_RECONNECT, true)
 
     fun fasterLiveData(prefs: SharedPreferences): Boolean = prefs.getBoolean(FASTER_LIVE_DATA, false)
+
+    fun compassStrip(prefs: SharedPreferences): Boolean = prefs.getBoolean(COMPASS_STRIP, true)
 
     fun recordReplies(prefs: SharedPreferences): Boolean = prefs.getBoolean(RECORD_REPLIES, false)
 
