@@ -132,6 +132,8 @@ object HeadingFeed {
 
     private fun publish() {
         val now = SystemClock.elapsedRealtime()
+        // Debug builds' tour only (set from an intent extra that release builds ignore).
+        if (com.obdreader.app.obd.DemoTestHooks.noHeading) { _reading.value = HeadingTracker.Reading(null, HeadingTracker.Source.NONE); return }
         demoKmh?.let { kmh ->
             // The demo car "drives" a gentle winding road, slowly turning through every direction.
             val t = now / 1000.0

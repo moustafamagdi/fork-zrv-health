@@ -845,6 +845,10 @@ open class MainActivity : AppCompatActivity() {
                 com.obdreader.app.obd.DemoTestHooks.fixedSpeed = intent.getIntExtra("demo_speed", 0).takeIf { it > 0 }
                 intent.removeExtra("demo_speed")
             }
+            if (intent?.hasExtra("compass_none") == true) {
+                com.obdreader.app.obd.DemoTestHooks.noHeading = intent.getBooleanExtra("compass_none", false)
+                intent.removeExtra("compass_none")
+            }
         }
         if (intent?.getBooleanExtra(com.obdreader.app.session.Alerts.EXTRA_SHOW_CODES, false) != true) return
         intent.removeExtra(com.obdreader.app.session.Alerts.EXTRA_SHOW_CODES)

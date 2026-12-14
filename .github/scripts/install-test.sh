@@ -535,6 +535,15 @@ for STYLE in "Endurance" "Kerb" "Pit lane" "Drift" "Apex" "British racing" "Race
     adb shell input swipe 540 1700 540 900 400; sleep 1; shot 7p-trip-gforce-pitlane
   fi
   close_trip || true   # close the trip summary if that drive was long enough for one
+  # 2.5.33: the compass strip stopped, in a dark and a light style: "Phone compass" (or "No heading"
+  # if this emulator has no compass), then "No heading" forced (debug builds only).
+  if [ $PASS = normal ] && { [ "${LAST_SET:-}" = "Race telemetry" ] || [ "${LAST_SET:-}" = "Digital cockpit day" ]; }; then
+    PREV=$(echo "$LAST_SET" | tr ' A-Z' '-a-z')
+    scroll_top; sleep 3; shot "5s-$PREV-compass-stopped"
+    adb shell am start -n $PKG/.HomeActivity --ez compass_none true > /dev/null 2>&1; sleep 3; scroll_top; shot "5s-$PREV-compass-none"
+    adb shell am start -n $PKG/.HomeActivity --ez compass_none false > /dev/null 2>&1; sleep 2
+    alive && log "compass stopped: shots taken after $LAST_SET" || { log "compass stopped: FAILED (app stopped)"; FAIL=1; }
+  fi
   tap_text "Style" || { log "style $STYLE: FAILED (no Style button)"; FAIL=1; continue; }
   sleep 1
   for i in 1 2 3 4 5 6; do tap_text "$STYLE" && { LAST_SET="$STYLE"; break; }; adb shell input swipe 540 1800 540 700 300; sleep 1; done
