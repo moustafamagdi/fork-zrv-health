@@ -43,7 +43,6 @@ internal fun MainActivity.applyOrientation() {
     landRow = null
 
     val content = findViewById<LinearLayout>(R.id.content)
-    val topBar = findViewById<View>(R.id.topBar)
     fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also { landRows += it }
     fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     if (land) {
@@ -52,7 +51,8 @@ internal fun MainActivity.applyOrientation() {
         val right = column()
         row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(20f).toInt() })
-        content.addView(row, content.indexOfChild(topBar) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Under the title and the compass strip, which stay across the full width.
+        content.addView(row, content.indexOfChild(findViewById(R.id.compassStrip)) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         landRow = row
 
         val active = findViewById<ViewGroup>(when (dash) {
@@ -102,7 +102,9 @@ internal fun MainActivity.applyOrientation() {
 internal fun MainActivity.fitHero() {
     fun fit() {
         val h = pageDashboard.height
-        val below = findViewById<View>(R.id.topBar).height
+        val strip = findViewById<View>(R.id.compassStrip)
+        val below = findViewById<View>(R.id.topBar).height +
+            if (strip.visibility == View.VISIBLE) strip.height + (strip.layoutParams as ViewGroup.MarginLayoutParams).topMargin else 0
         val max = if (landscape && h > 0) (h - below - dp(24f).toInt()).coerceAtLeast(dp(160f).toInt()) else Int.MAX_VALUE
         roundel?.maxSize = max
         cockpitRing?.maxSize = max

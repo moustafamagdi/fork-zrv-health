@@ -126,6 +126,14 @@
                             app:tint="?attr/obdTextSecondary" />
                     </LinearLayout>
 
+                    <!-- The compass strip: which way the car is heading (GPS while moving, the phone's
+                         compass when stopped). Hidden when it's turned off in Display and readings. -->
+                    <com.obdreader.app.ui.CompassStripView
+                        android:id="@+id/compassStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" />
+
                     <!-- Livery: race-number roundel, start lights and decals -->
                     <ViewStub
                         android:id="@+id/layoutLiveryStub"
@@ -1032,6 +1040,39 @@
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/pipSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/compassRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/archivo_medium" android:text="@string/compass_strip" android:textColor="?attr/obdTextPrimary" android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/compass_strip_help"
+                                android:textColor="?attr/obdTextSecondary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/compassSwitch"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp" />

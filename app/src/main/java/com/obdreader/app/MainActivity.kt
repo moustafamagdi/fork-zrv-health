@@ -264,6 +264,17 @@ open class MainActivity : AppCompatActivity() {
             beginRecording(withLocation = fine)
         }
 
+    /** Location for the compass strip: asked only from the strip's sheet. It doesn't turn on saving routes. */
+    internal val compassPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val allowed = result.values.any { it }
+            android.util.Log.i("OBD2Compass", "location: ${if (allowed) "allowed" else "not allowed"}")
+            if (allowed) updateCompassFeed() else toast(getString(R.string.compass_denied))
+        }
+
+    /** This screen in [com.obdreader.app.session.HeadingFeed.want], by its own name. */
+    internal val compassOwner = "phone@" + System.identityHashCode(this)
+
     /** Asked once, so the connection notification (with its Disconnect button) can show. */
     internal val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -339,6 +350,9 @@ open class MainActivity : AppCompatActivity() {
         shownStyle = com.obdreader.app.ui.StyleClock.styleId(this)
         setTheme(AppThemes.byId(shownStyle).style)
         AppPrefs.applyUnits(prefs)
+        // Once, from 2.5.33: location given for routes before the compass strip could ask for it too
+        // means "Save route" was chosen, so those drives carry on saving their routes as before.
+        if (!prefs.contains(AppPrefs.ROUTE_YES)) prefs.edit().putBoolean(AppPrefs.ROUTE_YES, com.obdreader.app.session.LocationFeed.permitted(this)).apply()
         super.onCreate(savedInstanceState)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.
@@ -413,6 +427,7 @@ open class MainActivity : AppCompatActivity() {
         findViewById<com.obdreader.app.ui.StatusBarScrim>(R.id.statusScrim).backdropOf = findViewById(R.id.root)
         applyRedline()
         applyOrientation()
+        setupCompass()
 
         connectBtn.display = true
         connectBtn.setTextSizeSp(19f)
@@ -869,6 +884,7 @@ open class MainActivity : AppCompatActivity() {
             pipView?.visibility = View.GONE
             main.visibility = View.VISIBLE
         }
+        updateCompassFeed()
     }
 
     /** Closing the floating window is minimising, not closing the app: the connection carries on (the notification has Disconnect). */
@@ -876,6 +892,7 @@ open class MainActivity : AppCompatActivity() {
         if (isInPictureInPictureMode) com.obdreader.app.session.AppClose.keepConnectionUntil = System.currentTimeMillis() + 5_000
         // Off screen (the floating window counts as on screen until it's closed): live data eases off.
         ObdSession.watching(watcher, false)
+        updateCompassFeed(onScreen = false)
         super.onStop()
     }
 
@@ -885,6 +902,7 @@ open class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         ObdSession.watching(watcher, true)
+        updateCompassFeed(onScreen = true)
     }
 
     internal lateinit var pipStatus: TextView
@@ -1231,6 +1249,7 @@ open class MainActivity : AppCompatActivity() {
         }
         updateFocus()
         graphStrips.forEach { it.invalidate() }
+        updateCompassFeed()
     }
 
     /** Shows the number of trouble codes on the Diagnostics tab, so they're visible from the Dashboard. */

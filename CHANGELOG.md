@@ -2,6 +2,10 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.5.33 (14 December 2026)
+- **New: a compass strip on the Dashboard.** A thin strip under the title shows which way you're heading, with N, NE, E and so on sliding past as you turn. While you're moving it follows GPS, which is steady and isn't thrown off by the car. When you stop, GPS can't tell which way the car faces, so the phone's own compass takes over, and the strip says Phone compass. Tap the strip to let it use GPS or to hide it, or turn it off under Diagnostics → Display and readings → Compass strip. It works in every style.
+- **Your location still isn't saved.** The compass strip only uses your position to know which way you're going, while the Dashboard is on screen. Nothing is kept or sent anywhere. Letting the strip use location doesn't start saving the routes of recorded drives: the app still asks about that when you record, as before.
+
 ## 2.5.32 (12 December 2026)
 - **"Same route as last time" shows up sooner.** When a drive summary opens, the app used to read up to 60 of your older recorded drives from start to finish to find one on the same roads. Each recorded drive now keeps a small outline of its route beside it, made the first time it's needed, so the check reads those instead. The outline stays on your phone with the drive, isn't included in backups, and is deleted with the drive.
 - **Less work when the app opens.** It used to build all seven dashboard styles every time it opened, then hide the six you weren't using. Now it builds only the style you've chosen. Changing style works just as before.

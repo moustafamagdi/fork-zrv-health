@@ -159,12 +159,16 @@ internal fun MainActivity.connectBluetooth() {
  * this drive's file (for a map in other software and the outline on the drive card).
  */
 internal fun MainActivity.startRecording() {
-    if (com.obdreader.app.session.LocationFeed.permitted(this)) { beginRecording(withLocation = true); return }
+    // "Save route" is its own choice: location allowed for the compass strip doesn't save routes.
+    val permitted = com.obdreader.app.session.LocationFeed.permitted(this)
+    if (permitted && prefs.getBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, false)) { beginRecording(withLocation = true); return }
     MaterialAlertDialogBuilder(this)
         .setTitle(R.string.route_title)
         .setMessage(R.string.route_message)
         .setPositiveButton(R.string.route_yes) { _, _ ->
-            routePermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            prefs.edit().putBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, true).apply()
+            if (permitted) beginRecording(withLocation = true)
+            else routePermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
         .setNegativeButton(R.string.route_no) { _, _ -> beginRecording(withLocation = false) }
         .show()
