@@ -633,6 +633,10 @@ PY
     adb shell settings put system font_scale 1.0; sleep 5
     diag_top; sleep 1; shot 5t4-telemetry-diagnostics
     adb shell input swipe 540 1500 540 800 300; sleep 1; shot 5t5-telemetry-diagnostics-rows
+    # 2.5.33: "Save routes of recorded drives" in Car and connection, and the section's summary line.
+    diag_top; sleep 1
+    if find_scrolled "Save routes of recorded drives" "$OUT/ui-route.xml"; then shot 5t6-telemetry-route-setting; log "route setting: shown in Car and connection"
+    else log "route setting: FAILED (row not found)"; FAIL=1; fi
     tap_tab Dashboard; sleep 2; scroll_top; sleep 3
   fi
   # The light day looks of the glass and neon layouts: their Graphs and Diagnostics tabs too (2.5.28).

@@ -136,7 +136,7 @@
     <string name="route_no">Record without</string>
     <string name="route_setting">Save routes of recorded drives</string>
     <string name="route_setting_denied">Location wasn\'t allowed, so recorded drives don\'t save their route.</string>
-    <string name="route_setting_help">Off until you choose Save route when you record a drive. When on, each drive you record keeps the route you drove, only on your phone, in that drive\'s file. Turning it off doesn\'t change GPS on the compass strip.</string>
+    <string name="route_setting_help">Keeps the route you drove with each recorded drive, only on your phone, in that drive\'s file. Off until you choose Save route when you record. A change applies from your next recording. It doesn\'t affect the compass strip.</string>
     <string name="saved_drives">Saved drives</string>
     <string name="share_report">Save or share code report</string>
     <string name="save_or_share">Save or share</string>
