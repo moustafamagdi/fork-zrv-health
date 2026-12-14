@@ -1304,6 +1304,13 @@ adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null
 adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
 adb shell settings put secure location_mode 3 2>/dev/null
 adb emu geo fix 151.2093 -33.8688 > /dev/null 2>&1
+# 2.5.33: location alone no longer saves routes (the compass strip can use it too), so "Save routes
+# of recorded drives" is switched on first, in Diagnostics → Car and connection.
+diag_top; sleep 1
+if tap_scrolled "Save routes of recorded drives"; then sleep 2
+  adb logcat -d -s OBD2Route:I | grep -q "save routes: on" && log "route setting: switched on" || { log "route setting: FAILED (not switched on)"; FAIL=1; }
+else log "route setting: FAILED (row not found)"; FAIL=1; fi
+tap_tab Dashboard; sleep 2; scroll_top
 # Hold the start while Record is tapped, so the recording's first position is the start itself
 # (newer Android passes on no position until it changes, and the app would estimate the start).
 gps_hold 151.2093 -33.8688

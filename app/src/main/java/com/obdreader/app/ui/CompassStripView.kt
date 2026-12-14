@@ -92,6 +92,10 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
     fun set(reading: HeadingTracker.Reading) {
         val d = reading.degrees
         val changed = source != reading.source || (d == null) != (target == null)
+        // A heading that hasn't really moved (a still phone's compass) draws nothing new, so the
+        // screen can rest instead of being drawn again five times a second.
+        val old = target
+        if (!changed && (d == null || (old != null && abs(Heading.diff(old, d)) < MIN_STEP))) return
         source = reading.source
         target = d
         if (d != null && (!hasShown || !isShown)) { shown = d; hasShown = true }
@@ -246,6 +250,8 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
         const val SPAN = 130.0
         /** How much of each end fades out. */
         const val FADE = 0.16f
+        /** Smaller changes than this (in degrees) aren't drawn: under a third of a pixel. */
+        const val MIN_STEP = 0.2
         /** How quickly the tape catches up with a new heading. */
         const val EASE_MS = 250f
     }
