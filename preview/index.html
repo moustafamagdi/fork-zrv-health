@@ -978,6 +978,10 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
           <div class="r"><span style="flex:1">Compass strip</span><button class="switch" id="compassSwitch" role="switch" aria-checked="true" aria-label="Compass strip"><i></i></button></div>
           <div class="h">On to start with. A thin strip across the top of the Dashboard showing which way you're heading. Tap the strip for more. Your location isn't saved.</div>
         </div>
+        <div class="setting" id="routeRow">
+          <div class="r"><span style="flex:1">Save routes of recorded drives</span><button class="switch" id="routeSwitch" role="switch" aria-checked="false" aria-label="Save routes of recorded drives"><i></i></button></div>
+          <div class="h">Off until you choose Save route when you record a drive. When on, each drive you record keeps the route you drove, only on your phone, in that drive's file. Turning it off doesn't change GPS on the compass strip.</div>
+        </div>
         <div class="setting log">
           <div class="r"><button id="logToggle" aria-expanded="false" class="log-t">Adapter log</button><button class="link-btn" id="logShare">Save or share</button><button class="link-btn" id="logLabel">Show</button></div>
           <pre id="log" hidden></pre>
@@ -4170,7 +4174,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const top 
   const found = {};
   const byId = id => id in found ? found[id] : (found[id] = id === "log" ? logRow : $(id));
   const GROUPS = [
-    ["car", "Car and connection", ["carRow", "marketRow", "protocolRow", "reconnectRow", "log"]],
+    ["car", "Car and connection", ["carRow", "marketRow", "protocolRow", "reconnectRow", "routeRow", "log"]],
     ["checks", "Deeper checks", ["scanRow", "readinessRow", "testsRow", "modulesRow", "enhancedRow", "customRow", "alertsRow"]],
     ["display", "Display and readings", ["unitsRow", "slotsRow", "widgetRow", "autoRow", "pipRow", "compassRow", "appIconRow"]],
     ["help", "Help and feedback", ["helpRow", "reportRow", "ideaRow", "updatesRow"]],
@@ -4989,6 +4993,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const top 
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  { let r = false; try { r = localStorage.getItem("routeYes") === "1"; } catch (e) {}
+    $("routeSwitch").setAttribute("aria-checked", r);
+    $("routeSwitch").onclick = () => { r = !r; $("routeSwitch").setAttribute("aria-checked", r); try { localStorage.setItem("routeYes", r ? "1" : "0"); } catch (e) {} }; }
   cs.onclick = () => {
     const s = overlay(`<div class="handle"></div><h2>Compass</h2><p>While you're moving, the strip follows GPS: it's steady and isn't thrown off by the car. When you stop, GPS can't tell which way the car faces, so the phone's own compass takes over, marked Phone compass. The car's metal and electrics can pull a phone's compass a few degrees off.</p>` +
       (located ? `<p>Location is allowed, so GPS is used while you're moving. Your location isn't saved or sent anywhere: each position only turns the strip, and it stops when you leave the Dashboard.</p>`

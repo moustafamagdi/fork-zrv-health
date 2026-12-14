@@ -78,3 +78,35 @@ internal fun MainActivity.showCompassSheet() {
         }
     }
 }
+
+/**
+ * Diagnostics → Car and connection → Save routes of recorded drives: the "Save route" choice made
+ * when recording, shown and changed here. On only while location is allowed too. Turning it on asks
+ * for location if needed; turning it off doesn't touch the permission, so the compass keeps GPS.
+ */
+internal fun MainActivity.setupRouteSetting() {
+    val switch = findViewById<MaterialSwitch>(R.id.routeSwitch)
+    showRouteSetting()
+    switch.setOnCheckedChangeListener { _, on ->
+        if (on == routeSaving()) return@setOnCheckedChangeListener
+        if (!on) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, false).apply()
+        else if (HeadingFeed.permitted(this)) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, true).apply()
+        else { routeSettingLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return@setOnCheckedChangeListener }
+        android.util.Log.i("OBD2Route", "save routes: ${if (on) "on" else "off"}")
+    }
+    findViewById<View>(R.id.routeRow).apply {
+        background = panelBackground()
+        setOnClickListener { switch.toggle() }
+        readAsSwitch(switch)
+    }
+}
+
+/** Whether recordings save their route now: chosen, and location allowed. */
+internal fun MainActivity.routeSaving(): Boolean =
+    AppPrefs.route(this).getBoolean(AppPrefs.ROUTE_YES, false) && HeadingFeed.permitted(this)
+
+internal fun MainActivity.showRouteSetting() {
+    val switch = findViewById<MaterialSwitch>(R.id.routeSwitch) ?: return
+    val on = routeSaving()
+    if (switch.isChecked != on) switch.isChecked = on
+}

@@ -274,6 +274,15 @@ open class MainActivity : AppCompatActivity() {
             if (allowed) updateCompassFeed() else toast(getString(R.string.compass_denied))
         }
 
+    /** Location for "Save routes of recorded drives" turned on in Diagnostics: on only once it's allowed. */
+    internal val routeSettingLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+            AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, fine).apply()
+            if (!fine) toast(getString(R.string.route_setting_denied))
+            showRouteSetting()
+        }
+
     /** This screen in [com.obdreader.app.session.HeadingFeed.want], by its own name. */
     internal val compassOwner = "phone@" + System.identityHashCode(this)
 
@@ -355,9 +364,14 @@ open class MainActivity : AppCompatActivity() {
         // Once, from 2.5.33: on Android 12 and newer, location was only ever asked for a drive's route,
         // so having it means "Save route" was chosen, and those drives carry on saving their routes.
         // Older phones also ask for location to find Bluetooth adapters, so it says nothing about
-        // routes there: they're asked "Save the route too?" at their next recording.
-        if (!AppPrefs.route(this).contains(AppPrefs.ROUTE_YES)) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES,
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && com.obdreader.app.session.LocationFeed.permitted(this)).apply()
+        // routes there: they're asked "Save the route too?" at their next recording. Only an update
+        // of an earlier version counts: a new install (or one restored on a new phone, which can bring
+        // back the location permission given for the compass alone) always asks.
+        if (!AppPrefs.route(this).contains(AppPrefs.ROUTE_YES)) {
+            val updated = try { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime < it.lastUpdateTime } } catch (e: Exception) { false }
+            AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES,
+                updated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && com.obdreader.app.session.LocationFeed.permitted(this)).apply()
+        }
         super.onCreate(savedInstanceState)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.
@@ -433,6 +447,7 @@ open class MainActivity : AppCompatActivity() {
         applyRedline()
         applyOrientation()
         setupCompass()
+        setupRouteSetting()
 
         connectBtn.display = true
         connectBtn.setTextSizeSp(19f)
@@ -1156,6 +1171,7 @@ open class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startStyleWatch()
+        showRouteSetting() // location may have been turned off in the phone's settings meanwhile
         updateCarSwitch() // the adapter shown for the chosen car may have changed while connecting
         showBatteryNight() // the overnight readings may have moved on while the app was away
         Updater.showPrompt = { confirm -> showInstallPrompt(confirm) }
