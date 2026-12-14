@@ -161,16 +161,20 @@ internal fun MainActivity.connectBluetooth() {
 internal fun MainActivity.startRecording() {
     // "Save route" is its own choice: location allowed for the compass strip doesn't save routes.
     val permitted = com.obdreader.app.session.LocationFeed.permitted(this)
-    if (permitted && prefs.getBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, false)) { beginRecording(withLocation = true); return }
+    if (permitted && com.obdreader.app.session.AppPrefs.route(this).getBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, false)) { beginRecording(withLocation = true); return }
     MaterialAlertDialogBuilder(this)
         .setTitle(R.string.route_title)
         .setMessage(R.string.route_message)
         .setPositiveButton(R.string.route_yes) { _, _ ->
-            prefs.edit().putBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, true).apply()
-            if (permitted) beginRecording(withLocation = true)
+            // Kept as a yes only once location is allowed (here, or in the permission's answer).
+            if (permitted) { com.obdreader.app.session.AppPrefs.route(this).edit().putBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, true).apply(); beginRecording(withLocation = true) }
             else routePermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
-        .setNegativeButton(R.string.route_no) { _, _ -> beginRecording(withLocation = false) }
+        .setNegativeButton(R.string.route_no) { _, _ ->
+            // A no replaces any earlier yes, so allowing location for the compass strip later doesn't save routes.
+            com.obdreader.app.session.AppPrefs.route(this).edit().putBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, false).apply()
+            beginRecording(withLocation = false)
+        }
         .show()
 }
 internal fun MainActivity.beginRecording(withLocation: Boolean) {

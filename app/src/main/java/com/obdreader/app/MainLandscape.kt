@@ -104,7 +104,7 @@ internal fun MainActivity.fitHero() {
         val h = pageDashboard.height
         val strip = findViewById<View>(R.id.compassStrip)
         val below = findViewById<View>(R.id.topBar).height +
-            if (strip.visibility == View.VISIBLE) strip.height + (strip.layoutParams as ViewGroup.MarginLayoutParams).topMargin else 0
+            if (strip.visibility == View.VISIBLE) (strip.layoutParams as ViewGroup.MarginLayoutParams).let { strip.height + it.topMargin + it.bottomMargin } else 0
         val max = if (landscape && h > 0) (h - below - dp(24f).toInt()).coerceAtLeast(dp(160f).toInt()) else Int.MAX_VALUE
         roundel?.maxSize = max
         cockpitRing?.maxSize = max

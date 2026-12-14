@@ -127,12 +127,15 @@
                     </LinearLayout>
 
                     <!-- The compass strip: which way the car is heading (GPS while moving, the phone's
-                         compass when stopped). Hidden when it's turned off in Display and readings. -->
+                         compass when stopped). Hidden when it's turned off in Display and readings.
+                         Drawn 22dp tall in a 44dp view (to touch); the margins take back the extra 11dp
+                         above and below, so it sits 8dp under the title bar. -->
                     <com.obdreader.app.ui.CompassStripView
                         android:id="@+id/compassStrip"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" />
+                        android:layout_marginTop="-3dp"
+                        android:layout_marginBottom="-11dp" />
 
                     <!-- Livery: race-number roundel, start lights and decals -->
                     <ViewStub

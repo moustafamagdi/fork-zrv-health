@@ -260,6 +260,8 @@ open class MainActivity : AppCompatActivity() {
     internal val routePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+            // "Save route" counts only once location is allowed, so allowing it later for the compass strip doesn't save routes.
+            AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, fine).apply()
             if (!fine) toast("Recording without the route")
             beginRecording(withLocation = fine)
         }
@@ -350,9 +352,12 @@ open class MainActivity : AppCompatActivity() {
         shownStyle = com.obdreader.app.ui.StyleClock.styleId(this)
         setTheme(AppThemes.byId(shownStyle).style)
         AppPrefs.applyUnits(prefs)
-        // Once, from 2.5.33: location given for routes before the compass strip could ask for it too
-        // means "Save route" was chosen, so those drives carry on saving their routes as before.
-        if (!prefs.contains(AppPrefs.ROUTE_YES)) prefs.edit().putBoolean(AppPrefs.ROUTE_YES, com.obdreader.app.session.LocationFeed.permitted(this)).apply()
+        // Once, from 2.5.33: on Android 12 and newer, location was only ever asked for a drive's route,
+        // so having it means "Save route" was chosen, and those drives carry on saving their routes.
+        // Older phones also ask for location to find Bluetooth adapters, so it says nothing about
+        // routes there: they're asked "Save the route too?" at their next recording.
+        if (!AppPrefs.route(this).contains(AppPrefs.ROUTE_YES)) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES,
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && com.obdreader.app.session.LocationFeed.permitted(this)).apply()
         super.onCreate(savedInstanceState)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.

@@ -229,7 +229,7 @@
     <string name="pip">Picture-in-picture</string>
     <string name="pip_help">Off to start with. Once on, while you\'re connected, leaving the app keeps your readings in a small floating window over your other apps, like a video. Drag it anywhere; tap it for controls.</string>
     <string name="compass_strip">Compass strip</string>
-    <string name="compass_strip_help">On to start with. A thin strip across the top of the Dashboard showing which way you\'re heading: by GPS while you\'re moving, and by the phone\'s compass when you\'re stopped. Tap the strip for more. Your location isn\'t saved.</string>
+    <string name="compass_strip_help">On to start with. A thin strip across the top of the Dashboard showing which way you\'re heading. Tap the strip for more. Your location isn\'t saved.</string>
     <string name="compass_phone_tag">Phone compass</string>
     <string name="compass_none_tag">No heading</string>
     <string name="compass_none_spoken">Compass: no heading yet</string>

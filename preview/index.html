@@ -827,8 +827,9 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
 .cs-mark { position: absolute; left: 50%; top: 1px; bottom: 1px; width: 0; transition: opacity .5s; }
 .cs-mark::before { content: ""; position: absolute; left: -4px; top: 0; border: 4px solid transparent; border-top: 5px solid var(--ring); border-bottom: 0; }
 .cs-mark::after { content: ""; position: absolute; left: -1px; bottom: 0; height: 6px; width: 2px; background: var(--ring); }
-.cs-tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 500; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--panel-2); color: var(--fg-2); white-space: nowrap; pointer-events: none; }
+.cs-tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 500; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--panel-2); color: var(--fg-2); white-space: nowrap; pointer-events: none; }
 .cs.none .cs-tape, .cs.none .cs-mark { opacity: .4; }
+#csAllow { background: var(--accent); color: var(--on-accent); }
 .phone[data-layout="telemetry"] .cs { border-radius: 2px; }
 .phone[data-layout="telemetry"] .cs-reel b:not(.ic) { font-size: 13px; }
 .phone[data-layout="cockpit"] .cs { border-radius: 999px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
@@ -975,7 +976,7 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
         </div>
         <div class="setting" id="compassRow">
           <div class="r"><span style="flex:1">Compass strip</span><button class="switch" id="compassSwitch" role="switch" aria-checked="true" aria-label="Compass strip"><i></i></button></div>
-          <div class="h">On to start with. A thin strip across the top of the Dashboard showing which way you're heading: by GPS while you're moving, and by the phone's compass when you're stopped. Tap the strip for more. Your location isn't saved.</div>
+          <div class="h">On to start with. A thin strip across the top of the Dashboard showing which way you're heading. Tap the strip for more. Your location isn't saved.</div>
         </div>
         <div class="setting log">
           <div class="r"><button id="logToggle" aria-expanded="false" class="log-t">Adapter log</button><button class="link-btn" id="logShare">Save or share</button><button class="link-btn" id="logLabel">Show</button></div>

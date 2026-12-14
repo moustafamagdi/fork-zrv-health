@@ -62,7 +62,7 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
     private val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = if (layout == DashLayout.RALLY) context.displayTypeface() else context.uiTypeface(500)
         textAlign = Paint.Align.CENTER
-        textSize = sp(10f)
+        textSize = sp(11f) // words to read: at least 11sp
     }
     private val rally = layout == DashLayout.RALLY
     private val phoneTag = context.getString(R.string.compass_phone_tag).let { if (rally) it.uppercase() else it }
@@ -107,7 +107,8 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(HEIGHT_DP).roundToInt())
+        // Drawn 22dp tall, but 44dp to touch: the layout pulls the extra in with negative margins.
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(TOUCH_DP).roundToInt())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -125,7 +126,9 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
         }
         lastFrame = now
 
-        val w = width.toFloat(); val h = height.toFloat()
+        val w = width.toFloat(); val h = dp(HEIGHT_DP)
+        canvas.save()
+        canvas.translate(0f, (height - h) / 2f)
         drawPanel(canvas, w, h)
         val dim = if (t == null) 0.4f else 1f
         val perDeg = w / SPAN
@@ -170,6 +173,7 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
         canvas.drawRect(cx - half, h - inset() - dp(6f), cx + half, h - inset(), marker)
 
         drawTag(canvas, w, h)
+        canvas.restore()
         if (settling) postInvalidateOnAnimation()
     }
 
@@ -215,7 +219,7 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
         tagText.color = tagInk
         val pad = dp(6f)
         val tw = tagText.measureText(label) + pad * 2
-        val th = min(h - dp(6f), dp(16f))
+        val th = min(h - dp(4f), dp(17f))
         val right = w - dp(if (layout == DashLayout.COCKPIT) 8f else 4f)
         box.set(right - tw, (h - th) / 2f, right, (h + th) / 2f)
         panel.style = Paint.Style.FILL; panel.color = tagBack
@@ -236,6 +240,8 @@ class CompassStripView @JvmOverloads constructor(context: Context, attrs: Attrib
     companion object {
         /** Thin: about a third of the title bar. */
         const val HEIGHT_DP = 22f
+        /** The height to touch (the app's 44dp minimum), with the strip drawn in its middle. */
+        const val TOUCH_DP = 44f
         /** Degrees across the strip's width. */
         const val SPAN = 130.0
         /** How much of each end fades out. */
