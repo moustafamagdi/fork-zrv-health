@@ -40,7 +40,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 - **Boost:** how far the intake pressure is above the outside air on turbo and supercharged cars, with vacuum below zero.
 - **Rev dial fitted to your engine:** the dial ends just above your engine's redline.
 - **Top speed this drive:** shown beside the speed, ignoring single glitched readings.
-- **Throttle from 0 to 100 %:** the app learns your car's closed-throttle reading, so it reads 0 % with your foot off.
+- **Throttle Body:** how far the throttle body is open, in %, as the car reports it.
 - **Battery charging status:** whether the battery looks like it's charging, charging weakly, not charging or overcharging (an estimate from the voltage).
 - **Readings past their limit turn red.**
 - **N/A, never a guess:** a reading your car doesn't report says N/A everywhere.
@@ -56,7 +56,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 
 - **22 styles across 10 layouts,** chosen from the palette button on the Dashboard. The style carries through the whole app, Android Auto, the widget, drive cards and video overlays.
 - **Classic liveries:** seven colourways of one racing layout: Asphalt, Endurance, Kerb, Pit lane, Drift, Apex and British racing.
-- **Race telemetry:** shift lights, big numbers, a g-meter and a 30-second trace of revs, speed and throttle.
+- **Race telemetry:** shift lights, big numbers, a g-meter and a 30-second trace of revs, speed and throttle body.
 - **Digital cockpit:** one big speed in a glowing ring with glass panels.
 - **Cyberpunk:** a neon heads-up display.
 - **Retro digital:** an 80s digital dash with real seven-segment numbers.
