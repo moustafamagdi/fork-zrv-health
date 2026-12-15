@@ -440,7 +440,7 @@ internal fun MainActivity.updateFocus() {
         // The Dashboard's moving readings, in one request per cycle (six is a CAN car's limit),
         // so the dials update as often as the graphs do.
         // An extra reading picked for a readout joins them, since it isn't otherwise read every turn.
-        // So does a maker reading (Subaru's CVT fluid temperature), which is only read while it's on screen.
+        // So does a maker reading (Subaru's transmission temperature), which is only read while it's on screen.
         pageDashboard.visibility == View.VISIBLE -> DASHBOARD_FOCUS + slots.filter { k -> Pids.extra.any { it.hex == k } || k in com.obdreader.app.obd.MakerLive.KEYS }
         else -> emptySet()
     }

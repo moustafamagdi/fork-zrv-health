@@ -6,9 +6,9 @@ import org.junit.Test
 
 class MakerLiveTest {
 
-    @Test fun subaruGetsItsCvtTemperatureWithEveryNumberInOrder() {
+    @Test fun subaruGetsItsTransmissionTemperatureWithEveryNumberInOrder() {
         val live = MakerLive.forCar("Subaru", "Outback", 2016)
-        assertEquals(listOf(MakerLive.SUBARU_CVT_TEMP), live.map { it.first.key })
+        assertEquals(listOf(MakerLive.SUBARU_TRANS_TEMP), live.map { it.first.key })
         val tries = live.single().second
         // Best known first: the transmission computer at 7E1 (2013-2022 CVT cars), then at 7A3 (newer ones).
         assertEquals(listOf("7E1 2210D2", "7E1 221017", "7A3 2210D2", "7A3 221017"), tries.map { "${it.header} ${it.request}" })
@@ -27,7 +27,7 @@ class MakerLiveTest {
     }
 
     @Test fun itIsATemperatureInTheEngineGroup() {
-        val k = MakerLive.SUBARU_CVT_TEMP
+        val k = MakerLive.SUBARU_TRANS_TEMP
         assertTrue(Units.isTemperature(k))
         assertEquals(ReadingGroups.Group.ENGINE, ReadingGroups.of(k))
         // Every live maker reading's numbers are real Enhanced diagnostics readings.

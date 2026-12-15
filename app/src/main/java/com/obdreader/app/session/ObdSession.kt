@@ -358,7 +358,7 @@ object ObdSession {
         standIns.forEach { appendLog("= Using ${it.note}") }
         standInFor = standIns.associate { it.pid.hex to it.forHex }
         misses.clear()
-        // Maker readings this car can graph or show in a readout (Subaru's CVT fluid temperature).
+        // Maker readings this car can graph or show in a readout (Subaru's transmission temperature).
         makerTries = com.obdreader.app.obd.MakerLive.forCar(carMake(appContext), carModel(appContext), carYear(appContext)).associate { (l, tries) -> l.key to tries }
         makerFound.clear(); makerProbes.clear(); makerLastMs.clear()
         chargingWatch.reset()
@@ -1036,7 +1036,7 @@ object ObdSession {
 
             // Counted before missed replies are held back, so the ignition-off check sees every request.
             val asked = values.size
-            // Maker readings on screen (Subaru's CVT fluid temperature), every couple of seconds. They're
+            // Maker readings on screen (Subaru's transmission temperature), every couple of seconds. They're
             // left out of the ignition-off check, like the extra readings: a car may never answer them.
             values.putAll(readMakerLive(focused))
             // Stand-in readings take the place of the dashboard reading they stand in for.
