@@ -2,7 +2,7 @@
 
 A free Android app for cheap ELM327 OBD2 adapters. It shows live engine data, explains your trouble codes in plain English and scores your driving. It also has an Android Auto screen, but Android Auto only shows apps installed from Google Play, and OBD2 Reader isn't on Google Play ([why](#android-auto)). No account, no ads, and it never changes anything in your car.
 
-**[Download the latest APK](https://github.com/zakwakian/obd2-reader/releases/latest/download/OBD2Reader.apk)** · [Try the demo in your browser](https://raw.githack.com/zakwakian/obd2-reader/main/preview/index.html) · [Changelog](CHANGELOG.md)
+**[Download the latest APK](https://github.com/zakwakian/obd2-reader/releases/latest/download/OBD2Reader.apk)** · [Try the demo in your browser](https://raw.githack.com/zakwakian/obd2-reader/main/preview/index.html) · [All features](docs/FEATURES.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
   <img src="docs/demo.gif" width="300" alt="Animated demo: choosing the car, the demo car connecting, live readings on the Dashboard, switching between the Retro digital, Rally stage, Hairline, Race telemetry, Digital cockpit, Cyberpunk and British racing styles, the Graphs tab and trouble codes on the Diagnostics tab">
@@ -47,6 +47,8 @@ You only need the APK. Nothing else to install, and it works offline. It runs on
 After the first time, it reconnects by itself. Help is also inside the app, under **Diagnostics → Help**.
 
 ## Features
+
+The highlights are below. **[See the full feature list](docs/FEATURES.md)** for everything the app does.
 
 **On the road**
 - **Live data:** speed, revs, coolant, fuel, throttle, boost, battery and more, gliding smoothly. Readings past their limit turn red. Units in km/h or mph, °C or °F, and kPa, psi or bar.
