@@ -475,16 +475,16 @@
                     app:icon="@drawable/ic_share"
                     app:iconTint="?attr/obdAccent" />
 
-                <!-- Record drive here too, under Saved drives: only while connected (or recording, to stop it), like the Dashboard's. -->
+                <!-- Record drive here too, under Saved drives: always shown, greyed out until connected (the Dashboard's shows once connected). -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/graphRecordButton"
                     style="@style/Widget.Material3.Button.TextButton.Icon"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="-12dp"
+                    android:enabled="false"
                     android:text="@string/record_drive"
                     android:textColor="?attr/obdAccentText"
-                    android:visibility="gone"
                     app:icon="@drawable/ic_record"
                     app:iconTint="?attr/obdAccent" />
             </LinearLayout>

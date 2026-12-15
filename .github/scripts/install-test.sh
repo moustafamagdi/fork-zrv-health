@@ -405,6 +405,8 @@ shot 1-opened
 alive && log "open: OK" || { log "open: FAILED (app not running)"; FAIL=1; }
 app_views "$OUT/views-start.txt"
 if grep "app:id/recordGroup" "$OUT/views-start.txt" | grep -q "{[0-9a-f]* G"; then log "record drive: hidden until connected"; else log "record drive: FAILED (shown before connecting)"; FAIL=1; fi
+# 2.5.35: the Graphs tab's Record drive is always there (greyed out until connected), so it can be found.
+if grep "app:id/graphRecordButton" "$OUT/views-start.txt" | grep -q "{[0-9a-f]* V"; then log "record drive: on Graphs before connecting (greyed out)"; else log "record drive: FAILED (not on Graphs before connecting)"; FAIL=1; fi
 # The daily update check runs a few seconds after opening. If an older build is being tested
 # and GitHub has a newer one, it offers the update: say Later so the tour can carry on.
 sleep 6
