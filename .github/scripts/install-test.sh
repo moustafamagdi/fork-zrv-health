@@ -893,6 +893,12 @@ graph_record_style() {   # $1 style
   local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
   app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "$1"; sleep 3; else log "graphs record drive ($1): FAILED (style not picked)"; FAIL=1; return; fi
+  # Not connected yet: the button is there, greyed out.
+  tap_tab Graphs; sleep 3
+  view_center_bottom graphRecordButton pageGraphs > /dev/null
+  shot "17e-graphs-record-off-$slug"
+  [ "$(view_flag graphRecordButton)" = V ] || { log "graphs record drive ($1): FAILED (not shown before connecting)"; FAIL=1; }
+  scroll_top; tap_tab Dashboard; sleep 1
   connect_demo || { log "graphs record drive ($1): FAILED (no Demo car)"; FAIL=1; return; }
   tap_tab Graphs; sleep 4
   local XY; XY=$(view_center_bottom graphRecordButton pageGraphs)
@@ -1015,7 +1021,7 @@ drives_by_car() {   # $1 style
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
   enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
-  graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
+  graph_record_style "Pit lane"; graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
   # Asphalt again, as the rest of the tour expects.
   app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "Asphalt"; sleep 3; fi

@@ -291,7 +291,7 @@
     <string name="updates_problem_manual">You can also download the new version from the release page and open it to install. Your settings, drives and recordings are kept.</string>
     <string name="updates_no_answer">Android didn\'t respond after the update was downloaded, so it wasn\'t installed. The phone may have blocked it without saying so.</string>
     <string name="updates_samsung">On Samsung phones, Auto Blocker stops apps installing updates. Turn it off under Settings › Security and privacy › Auto Blocker, tap Update again, then turn it back on if you like.</string>
-    <string name="record_where">Record drive, below and on the Dashboard, works once you\'re connected. Recorded drives are kept here under Saved drives, to share or make a video overlay from.</string>
+    <string name="record_where">Once you\'re connected, record a drive with the button below or on the Dashboard. Recorded drives are kept here under Saved drives, to share or make a video overlay from.</string>
     <string name="report_problem">Report a problem</string>
     <string name="report_problem_sub">Something not working? Tell me on GitHub. Your app version and phone are filled in for you.</string>
     <string name="suggest_idea">Suggest an improvement</string>
