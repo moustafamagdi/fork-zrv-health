@@ -33,7 +33,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 
 ## Dashboard
 
-- **Live data:** speed, engine speed, coolant, fuel, throttle, boost, battery and more, with every number gliding smoothly to each new reading.
+- **Live data:** speed, engine speed, coolant, fuel, throttle body, boost, battery and more, with every number gliding smoothly to each new reading.
 - **Choose your readouts:** pick which readings fill the Dashboard's main readouts.
 - **Live data list:** every Dashboard reading in a list below the main gauges.
 - **Units:** km/h or mph, °C or °F, and kPa, psi or bar, each chosen separately. Starts with your country's usual units.
