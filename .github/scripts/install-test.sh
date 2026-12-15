@@ -843,6 +843,44 @@ enhanced_unconfirmed() {   # $1 style
   if [ $ok = 1 ] && grep -q "unconfirmed" "$OUT/ui-unconfirmed-$slug.xml"; then log "enhanced unconfirmed ($1): shown"
   else log "enhanced unconfirmed ($1): FAILED ($(tail -1 "$OUT/deep-unconfirmed-$slug.txt" 2>/dev/null | cut -c1-120))"; FAIL=1; fi
 }
+# Subaru's CVT fluid temperature as a graph and a Dashboard readout (2.5.35): with the Subaru demo
+# car still chosen, add its graph, then put it in Readout 2; the demo answers it (70 °C warming to 85).
+# Both are put back afterwards, so the rest of the tour sees the usual graphs and readouts.
+subaru_cvt_live() {   # $1 style
+  local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
+  local ok=1
+  adb logcat -c
+  tap_tab Graphs; sleep 3; scroll_top
+  if tap_text "All" > /dev/null && sleep 1 && tap_scrolled "+ Add a graph"; then
+    sleep 2
+    local got=0
+    for i in 1 2 3 4 5 6; do tap_text "CVT fluid temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 1600 540 1100 300; sleep 1; done
+    sleep 1; shot "15a-cvt-add-graph-$slug"
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+    if [ $got = 1 ]; then
+      sleep 10; scroll_top; shot "15b-cvt-graph-$slug"
+      adb logcat -d -s OBD2Live:I > "$OUT/live-cvt-$slug.txt" 2>/dev/null
+      grep -q "maker reading SCVT answered at 7E1 2210D2" "$OUT/live-cvt-$slug.txt" || { ok=0; echo "  (subaru cvt: graph added, but no answer logged)" >> "$OUT/result.txt"; }
+      # Take the graph off again.
+      tap_scrolled "+ Add a graph" && { sleep 2; for i in 1 2 3 4 5 6; do tap_text "CVT fluid temp" > /dev/null && break; adb shell input swipe 540 1600 540 1100 300; sleep 1; done; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    else ok=0; echo "  (subaru cvt: not in Add a graph)" >> "$OUT/result.txt"; fi
+  else ok=0; echo "  (subaru cvt: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  scroll_top; tap_text "All" > /dev/null
+  diag_top
+  if tap_scrolled "Dashboard readouts" && tap_contains "Readout 2"; then
+    local got=0
+    for i in $(seq 1 16); do tap_text "CVT fluid temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 2000 540 600 300; sleep 1; done
+    if [ $got = 1 ] && tap_text "Save"; then
+      sleep 4; tap_tab Dashboard; sleep 8; scroll_top
+      shot "15c-cvt-readout-$slug"
+      adb shell run-as $PKG cat shared_prefs/obd_reader.xml 2>/dev/null | grep -q 'dash_slots">[^<]*SCVT' || { ok=0; echo "  (subaru cvt: readout not saved)" >> "$OUT/result.txt"; }
+      diag_top
+      tap_scrolled "Dashboard readouts" && tap_contains "Readout 2" && tap_text "Fuel level" && tap_text "Save" && sleep 4
+    else ok=0; echo "  (subaru cvt: not in the readout picker)" >> "$OUT/result.txt"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+  else ok=0; echo "  (subaru cvt: readout picker not opened)" >> "$OUT/result.txt"; fi
+  alive || ok=0
+  if [ $ok = 1 ]; then log "subaru cvt temp ($1): graphed and in a readout"; else log "subaru cvt temp ($1): FAILED"; FAIL=1; fi
+}
 # The top bar on a 360dp-wide phone, where the app name, time and the car and style buttons are
 # tightest, for the design check: the name and the time should be the same size and both whole.
 shot_360dp() {   # $1 style slug
@@ -953,7 +991,7 @@ drives_by_car() {   # $1 style
   if [ $ok = 1 ]; then log "drive history by car ($1): OK"; else log "drive history by car ($1): FAILED"; FAIL=1; fi
 }
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
-  enhanced_unconfirmed "Pit lane"; enhanced_unconfirmed "Asphalt"
+  enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
   # Back to no car chosen, as the rest of the tour expects.
   app_front; disconnect_app; close_trip || true

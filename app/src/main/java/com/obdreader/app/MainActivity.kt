@@ -182,6 +182,7 @@ open class MainActivity : AppCompatActivity() {
 
     internal fun readout(key: String): Readout =
         (Pids.byHex(key)?.let { Readout(it.hex, it.label, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
+            ?: com.obdreader.app.obd.MakerLive.byKey(key)?.let { Readout(it.key, it.label, it.unit, it.decimals, it.min, it.max, null) }
             ?: if (key == Boost.KEY) Readout(Boost.KEY, Boost.LABEL, "kPa", 0, Boost.MIN, Boost.MAX, null)
             else if (key == GForce.FORWARD_KEY) Readout(key, getString(R.string.g_forward), "g", 2, -1.0, 1.0, null)
             else if (key == GForce.SIDE_KEY) Readout(key, getString(R.string.g_side), "g", 2, -1.0, 1.0, null)
@@ -204,7 +205,14 @@ open class MainActivity : AppCompatActivity() {
             // G-force from the phone's motion sensor.
             readout(GForce.FORWARD_KEY) + readout(GForce.SIDE_KEY) +
             // More standard readings, for cars that report them (N/A on the rest).
-            Pids.extraNumbers.map { readout(it.hex) }
+            Pids.extraNumbers.map { readout(it.hex) } +
+            // Maker readings, only for the car they're tied to (Subaru's CVT fluid temperature).
+            makerLive.map { readout(it.key) }
+    }
+
+    /** The maker readings the chosen car can graph or show in a readout (see [com.obdreader.app.obd.MakerLive]). */
+    internal val makerLive: List<com.obdreader.app.obd.MakerLive.Live> by lazy {
+        com.obdreader.app.obd.MakerLive.forCar(ObdSession.carMake(this), ObdSession.carModel(this), ObdSession.carYear(this)).map { it.first }
     }
 
     /** What the main readouts show, chosen under Diagnostics → Dashboard readouts. Coolant, fuel and battery to start with. */
@@ -745,7 +753,9 @@ open class MainActivity : AppCompatActivity() {
             Channel(GForce.FORWARD_KEY, getString(R.string.g_forward), "g", 2, -1.0, 1.0) +
             Channel(GForce.SIDE_KEY, getString(R.string.g_side), "g", 2, -1.0, 1.0) +
             // More standard readings, read only when the car lists them.
-            Pids.extraNumbers.map { Channel(it.hex, it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) }
+            Pids.extraNumbers.map { Channel(it.hex, it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
+            // Maker readings, only for the car they're tied to.
+            makerLive.map { Channel(it.key, it.label, Units.unit(it.key, it.unit), Units.decimals(it.key, it.decimals), Units.value(it.key, it.min), Units.value(it.key, it.max)) }
     }
 
     /** The graphs shown, in order: a newly added reading goes to the bottom, and Change order moves them. */

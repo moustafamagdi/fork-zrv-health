@@ -358,6 +358,9 @@ object ObdSession {
         standIns.forEach { appendLog("= Using ${it.note}") }
         standInFor = standIns.associate { it.pid.hex to it.forHex }
         misses.clear()
+        // Maker readings this car can graph or show in a readout (Subaru's CVT fluid temperature).
+        makerTries = com.obdreader.app.obd.MakerLive.forCar(carMake(appContext), carModel(appContext), carYear(appContext)).associate { (l, tries) -> l.key to tries }
+        makerFound.clear(); makerProbes.clear(); makerLastMs.clear()
         chargingWatch.reset()
         batteryWatch.reset()
         // Boost comes from manifold pressure less the outside air pressure, when the car gives it.
@@ -564,6 +567,15 @@ object ObdSession {
     /** The latest outside air pressure (kPa), for boost. */
     private var lastBaro: Double? = null
     private val misses = mutableMapOf<String, Int>()
+
+    /**
+     * Live maker readings ([com.obdreader.app.obd.MakerLive]) for this connection: the numbers to
+     * try for each, by key; the one that answered, once found; failed probes; when each was last asked.
+     */
+    private var makerTries: Map<String, List<com.obdreader.app.obd.EnhancedReadings.Reading>> = emptyMap()
+    private val makerFound = mutableMapOf<String, com.obdreader.app.obd.EnhancedReadings.Reading>()
+    private val makerProbes = mutableMapOf<String, Int>()
+    private val makerLastMs = mutableMapOf<String, Long>()
     private val chargingWatch = ChargingStatus.Watch()
     private val batteryWatch = com.obdreader.app.obd.BatteryCheck.Watch()
 
@@ -1024,6 +1036,9 @@ object ObdSession {
 
             // Counted before missed replies are held back, so the ignition-off check sees every request.
             val asked = values.size
+            // Maker readings on screen (Subaru's CVT fluid temperature), every couple of seconds. They're
+            // left out of the ignition-off check, like the extra readings: a car may never answer them.
+            values.putAll(readMakerLive(focused))
             // Stand-in readings take the place of the dashboard reading they stand in for.
             standInFor.forEach { (from, to) -> if (from in values) values[to] = values.remove(from) }
             // A reading the car didn't answer keeps its last value for a couple of tries (one missed
@@ -1107,6 +1122,41 @@ object ObdSession {
                 roundMs = SystemClock.elapsedRealtime() - roundStart,
             ))
         }
+    }
+
+    /**
+     * The live maker readings in [focused] that are due ([com.obdreader.app.obd.MakerLive.EVERY_MS]),
+     * by key: the value, or null when the car didn't answer. Until one of a reading's numbers has
+     * answered, each turn tries them all, best known first, and after
+     * [com.obdreader.app.obd.MakerLive.PROBES] tries with no answer the reading says N/A for the rest
+     * of the connection. Each read points the adapter at the module and back, so nothing else changes.
+     */
+    private suspend fun readMakerLive(focused: Set<String>): Map<String, Double?> {
+        if (makerTries.isEmpty() || focused.isEmpty()) return emptyMap()
+        val out = mutableMapOf<String, Double?>()
+        for ((k, tries) in makerTries) {
+            val t = SystemClock.elapsedRealtime()
+            if (k !in focused || k in _state.value.unsupported || t - (makerLastMs[k] ?: 0L) < com.obdreader.app.obd.MakerLive.EVERY_MS) continue
+            makerLastMs[k] = t
+            val found = makerFound[k]
+            val answer = readEnhanced(if (found != null) listOf(found) else tries).entries.firstOrNull { it.value != null }
+            if (answer != null) {
+                if (found == null) {
+                    appendLog("= ${com.obdreader.app.obd.MakerLive.byKey(k)?.label}: answered at ${answer.key.header} ${answer.key.request}")
+                    android.util.Log.i("OBD2Live", "maker reading $k answered at ${answer.key.header} ${answer.key.request}: ${answer.value}")
+                }
+                makerFound[k] = answer.key
+                makerProbes.remove(k)
+                out[k] = answer.value
+            } else if (found == null && (makerProbes.merge(k, 1, Int::plus) ?: 0) >= com.obdreader.app.obd.MakerLive.PROBES) {
+                appendLog("= ${com.obdreader.app.obd.MakerLive.byKey(k)?.label}: no answer from the car")
+                android.util.Log.i("OBD2Live", "maker reading $k: no answer")
+                _state.update { it.copy(unsupported = it.unsupported + k) }
+            } else {
+                out[k] = null
+            }
+        }
+        return out
     }
 
     /**
