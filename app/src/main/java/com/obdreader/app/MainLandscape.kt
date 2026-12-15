@@ -78,6 +78,8 @@ internal fun MainActivity.applyOrientation() {
             DashLayout.RETRO -> R.id.layoutRetro
             DashLayout.RALLY -> R.id.layoutRally
             DashLayout.HAIRLINE -> R.id.layoutHairline
+            DashLayout.ATOMIC -> R.id.layoutAtomic
+            DashLayout.FIELD, DashLayout.FIELD2 -> R.id.layoutField
         })
         val connectRow = connectBtn.parent as View
         if (dash == DashLayout.TELEMETRY) {
@@ -128,6 +130,7 @@ internal fun MainActivity.fitHero() {
         retroDash?.maxSize = max
         rallyRev?.maxSize = max
         hairlineDial?.maxSize = max
+        wasteDash?.maxSize = max
         // Telemetry: the trace beside the numbers is as tall as they are.
         trace?.let { trace ->
             trace.fixedHeight = if (landscape && dash == DashLayout.TELEMETRY) {

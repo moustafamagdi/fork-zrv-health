@@ -141,7 +141,7 @@ internal fun MainActivity.showOverlayChoices(file: java.io.File, drive: DriveTra
     var size = 0
     val view = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24f).toInt(), dp(8f).toInt(), dp(24f).toInt(), 0) }
     view.addView(TextView(this).apply {
-        text = "Your readings as a video to lay over dashcam or GoPro footage: rpm, speed, shift lights, throttle and a 30-second trace, in your style's colours. ${TripSummary.duration(drive.duration.toInt())} long, 30 frames a second."
+        text = "Your readings as a video to lay over dashcam or GoPro footage: rpm, speed, shift lights, throttle body and a 30-second trace, in your style's colours. ${TripSummary.duration(drive.duration.toInt())} long, 30 frames a second."
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextSecondary)); setLineSpacing(0f, 1.15f)
     })
     fun group(title: String, options: List<Pair<String, String?>>, onPick: (Int) -> Unit) {

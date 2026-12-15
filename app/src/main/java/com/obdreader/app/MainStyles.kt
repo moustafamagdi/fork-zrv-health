@@ -33,6 +33,22 @@ import kotlinx.coroutines.launch
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
 
+/** Small pictures of each look's dashboard for the Style sheet, taken from the test tour. Looks without one use [ThemeSwatchView]. */
+private val THUMBS = mapOf(
+    "asphalt" to R.drawable.thumb_asphalt, "endurance" to R.drawable.thumb_endurance, "kerb" to R.drawable.thumb_kerb,
+    "pitlane" to R.drawable.thumb_pitlane, "drift" to R.drawable.thumb_drift, "apex" to R.drawable.thumb_apex,
+    "british" to R.drawable.thumb_british, "telemetry" to R.drawable.thumb_telemetry, "telemetry_day" to R.drawable.thumb_telemetry_day,
+    "cockpit" to R.drawable.thumb_cockpit, "cockpit_day" to R.drawable.thumb_cockpit_day, "cyberpunk" to R.drawable.thumb_cyberpunk,
+    "cyberpunk_day" to R.drawable.thumb_cyberpunk_day, "retro" to R.drawable.thumb_retro, "retro_day" to R.drawable.thumb_retro_day,
+    "rally" to R.drawable.thumb_rally, "rally_night" to R.drawable.thumb_rally_night, "hairline" to R.drawable.thumb_hairline,
+    "hairline_day" to R.drawable.thumb_hairline_day, "atomic" to R.drawable.thumb_atomic,
+    "fieldunit" to R.drawable.thumb_fieldunit, "fieldunit2" to R.drawable.thumb_fieldunit2,
+)
+
+/**
+ * The Style sheet: one row per layout, each with a picture, and the chosen layout's colours
+ * (its liveries, or its day and night looks) as chips under it.
+ */
 internal fun MainActivity.showThemePicker() {
     val sheet = BottomSheetDialog(this)
     val mode = com.obdreader.app.ui.StyleClock.mode(prefs)
@@ -49,9 +65,10 @@ internal fun MainActivity.showThemePicker() {
         orientation = LinearLayout.VERTICAL
         setPadding(pad, dp(8f).toInt(), pad, dp(28f).toInt())
     }
+    val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(list) }
     list.addView(TextView(this).apply {
         setText(R.string.appearance)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
         setTextColor(themeColor(R.attr.obdTextPrimary))
         typeface = uiTypeface(600)
     })
@@ -64,96 +81,219 @@ internal fun MainActivity.showThemePicker() {
 
     // Day and night: off, or switching between two styles.
     sheetRow(list, getString(R.string.day_night_title), mode.label) { sheet.dismiss(); showDayNight() }
-    val cards = ArrayList<Triple<AppThemes.AppTheme, MaterialCardView, ImageView>>()
-    fun markSelected() {
-        val id = selectedId()
-        cards.forEach { (theme, card, check) ->
-            val on = theme.id == id
-            card.strokeWidth = dp(if (on) 2f else 1f).toInt()
-            card.strokeColor = themeColor(if (on) R.attr.obdAccent else R.attr.obdOutline)
-            check.visibility = if (on) View.VISIBLE else View.INVISIBLE
-        }
-    }
+    val groups = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    var render: () -> Unit = {}
     if (auto) {
         list.addView(TextView(this).apply {
             text = dayNightNow(mode); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setLineSpacing(0f, 1.15f)
             setTextColor(themeColor(R.attr.obdTextSecondary)); setPadding(dp(2f).toInt(), dp(8f).toInt(), 0, 0)
         })
         val toggle = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
-        val dayBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { id = View.generateViewId(); text = getString(R.string.day_style) }
-        val nightBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { id = View.generateViewId(); text = getString(R.string.night_style) }
+        val dayBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId(); text = getString(R.string.day_style); setIconResource(R.drawable.ic_sun)
+        }
+        val nightBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId(); text = getString(R.string.night_style); setIconResource(R.drawable.ic_moon)
+        }
         toggle.addView(dayBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         toggle.addView(nightBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         toggle.check(if (slot == AppPrefs.STYLE_NIGHT) nightBtn.id else dayBtn.id)
         toggle.addOnButtonCheckedListener { _, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
             slot = if (id == nightBtn.id) AppPrefs.STYLE_NIGHT else AppPrefs.STYLE_DAY
-            markSelected()
+            render()
         }
         list.addView(toggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12f).toInt() })
     }
-    list.addView(View(this), LinearLayout.LayoutParams(1, dp(8f).toInt()))
+    list.addView(TextView(this).apply {
+        setText(R.string.themes_layouts)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(themeColor(R.attr.obdTextPrimary))
+        typeface = uiTypeface(600)
+        setPadding(0, dp(16f).toInt(), 0, dp(4f).toInt())
+    })
+    list.addView(groups)
 
-    for (theme in AppThemes.ALL) {
-        if (theme == AppThemes.ALL.first() || theme.ownLayout && theme == AppThemes.ALL.first { it.ownLayout }) {
-            list.addView(TextView(this).apply {
-                setText(if (theme.ownLayout) R.string.themes_layouts else R.string.themes_liveries)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(themeColor(R.attr.obdTextSecondary))
-                typeface = uiTypeface(600)
-                setPadding(dp(2f).toInt(), dp(10f).toInt(), 0, dp(8f).toInt())
-            })
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(14f).toInt(), dp(12f).toInt())
-        }
-        row.addView(ThemeSwatchView(this, theme), LinearLayout.LayoutParams(dp(72f).toInt(), dp(54f).toInt()))
-        row.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14f).toInt(), 0, dp(8f).toInt(), 0)
-            addView(TextView(context).apply {
-                text = theme.name
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(themeColor(R.attr.obdTextPrimary))
-                typeface = uiTypeface(600)
-            })
-            addView(TextView(context).apply {
-                text = theme.description
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(themeColor(R.attr.obdTextSecondary))
-            })
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val check = ImageView(this).apply {
-            setImageResource(R.drawable.ic_check)
-            imageTintList = ColorStateList.valueOf(themeColor(R.attr.obdAccent))
-            contentDescription = "Selected"
-        }
-        row.addView(check, LinearLayout.LayoutParams(dp(24f).toInt(), dp(24f).toInt()))
-        val card = MaterialCardView(this).apply {
-            shapeAppearanceModel = themeShape()
-            cardElevation = 0f
-            setCardBackgroundColor(themeColor(R.attr.obdSurfaceHigh))
-            isClickable = true
-            isFocusable = true
-            addView(row)
-            setOnClickListener {
-                sheet.dismiss()
-                if (theme.id != selectedId()) applyTheme(theme, slot)
-            }
-        }
-        cards += Triple(theme, card, check)
-        list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10f).toInt()
-        })
+    // Saves a look. A new layout redraws the screen and opens the sheet again on it, to show its
+    // colours; a colour closes the sheet, as a style always has. Setting the style that isn't
+    // showing (day or night) changes nothing on screen, so the sheet stays and redraws.
+    fun pick(theme: AppThemes.AppTheme, again: Boolean) {
+        if (theme.id == selectedId()) { if (!again) sheet.dismiss(); return }
+        reopenAppearance = again
+        applyTheme(theme, slot)
+        if (com.obdreader.app.ui.StyleClock.styleId(this) == shownStyle) { reopenAppearance = false; render() } else sheet.dismiss()
     }
-    markSelected()
+    var chosenRow: View? = null
+    render = {
+        groups.removeAllViews()
+        val chosen = AppThemes.byId(selectedId())
+        val pair = if (auto) com.obdreader.app.ui.StyleClock.pair(prefs) else null
+        for (layout in AppThemes.LAYOUTS) {
+            val looks = AppThemes.ALL.filter { it.layout == layout.id }
+            if (looks.isEmpty()) continue
+            val on = chosen.layout == layout.id
+            val shown = if (on) chosen else looks.first()
+            val card = layoutCard(layout, looks, shown, on) {
+                // A new layout starts on its own day or night look, to match the slot being set.
+                pick(when (slot) {
+                    AppPrefs.STYLE_DAY -> AppThemes.look(looks.first(), light = true)
+                    AppPrefs.STYLE_NIGHT -> AppThemes.look(looks.first(), light = false)
+                    else -> looks.first()
+                }, again = looks.size > 1)
+            }
+            if (on && looks.size > 1) {
+                // Rows of chips close together: each chip's 48dp touch area already spaces them.
+                val chips = com.google.android.material.chip.ChipGroup(this).apply { setPadding(0, dp(4f).toInt(), 0, 0); chipSpacingVertical = dp(2f).toInt() }
+                for (look in looks) chips.addView(lookChip(layout, look, look.id == chosen.id, pair) { pick(look, again = false) })
+                (card.getChildAt(0) as LinearLayout).addView(chips)
+            }
+            groups.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10f).toInt()
+            })
+            if (on) chosenRow = card
+        }
+    }
+    render()
 
-    sheet.setContentView(androidx.core.widget.NestedScrollView(this).apply { addView(list) })
+    sheet.setContentView(scroll)
     sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
     sheet.behavior.skipCollapsed = true
     sheet.show()
+    // Opened again after a redraw: scroll so the chosen layout is in view.
+    scroll.post { chosenRow?.let { row -> if (row.top + groups.top > scroll.height * 0.6f) scroll.scrollTo(0, groups.top + row.top - dp(96f).toInt()) } }
+}
+
+/** One layout's row in the Style sheet: picture, name, description and its colours as dots. */
+private fun MainActivity.layoutCard(
+    layout: AppThemes.Layout, looks: List<AppThemes.AppTheme>, shown: AppThemes.AppTheme, on: Boolean, onPick: () -> Unit,
+): MaterialCardView {
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(10f).toInt(), dp(10f).toInt(), dp(12f).toInt(), dp(10f).toInt())
+    }
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    val thumb = THUMBS[shown.id]
+    val picture: View = if (thumb != null) ImageView(this).apply {
+        setImageResource(thumb); scaleType = ImageView.ScaleType.CENTER_CROP
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(8f) }
+        clipToOutline = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    } else ThemeSwatchView(this, shown)
+    row.addView(picture, LinearLayout.LayoutParams(dp(if (thumb != null) 54f else 72f).toInt(), dp(if (thumb != null) 72f else 54f).toInt()))
+    val texts = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12f).toInt(), 0, dp(8f).toInt(), 0)
+    }
+    texts.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(context).apply {
+            text = layout.name; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(themeColor(R.attr.obdTextPrimary)); typeface = uiTypeface(600)
+        })
+        if (layout.isNew) addView(TextView(context).apply {
+            setText(R.string.themes_new); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = uiTypeface(700)
+            setTextColor(themeColor(R.attr.obdOnAccent)); letterSpacing = 0.06f
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(4f); setColor(themeColor(R.attr.obdAccent)) }
+            setPadding(dp(5f).toInt(), 0, dp(5f).toInt(), 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8f).toInt() })
+    })
+    texts.addView(TextView(this).apply {
+        text = layout.description; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setLineSpacing(0f, 1.15f)
+        setTextColor(themeColor(R.attr.obdTextSecondary))
+    })
+    texts.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(6f).toInt(), 0, 0)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        for (look in looks) addView(View(context).apply {
+            background = SwatchDot(lookColours(look))
+        }, LinearLayout.LayoutParams(dp(12f).toInt(), dp(12f).toInt()).apply { marginEnd = dp(5f).toInt() })
+    })
+    row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    row.addView(ImageView(this).apply {
+        setImageResource(R.drawable.ic_check)
+        imageTintList = ColorStateList.valueOf(themeColor(R.attr.obdAccent))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = if (on) View.VISIBLE else View.INVISIBLE
+    }, LinearLayout.LayoutParams(dp(24f).toInt(), dp(24f).toInt()))
+    body.addView(row)
+    return MaterialCardView(this).apply {
+        shapeAppearanceModel = themeShape()
+        cardElevation = 0f
+        setCardBackgroundColor(themeColor(R.attr.obdSurfaceHigh))
+        strokeWidth = dp(if (on) 2f else 1f).toInt()
+        strokeColor = themeColor(if (on) R.attr.obdAccent else R.attr.obdOutline)
+        addView(body)
+        // The whole row is one button, read out as its name and description; the chosen layout's row
+        // isn't a button, so its colour chips stay separate buttons.
+        if (on) {
+            androidx.core.view.ViewCompat.setScreenReaderFocusable(row, true)
+            androidx.core.view.ViewCompat.setStateDescription(row, getString(R.string.selected))
+        } else setOnClickListener { onPick() }
+    }
+}
+
+/** A look of the chosen layout: a livery by name, or the layout's day or night look, with a sun or moon on the ones day and night switch between. */
+private fun MainActivity.lookChip(
+    layout: AppThemes.Layout, look: AppThemes.AppTheme, checked: Boolean,
+    pair: Pair<AppThemes.AppTheme, AppThemes.AppTheme>?, onPick: () -> Unit,
+) = com.google.android.material.chip.Chip(this).apply {
+    val name = if (layout.id == "livery") look.name else getString(if (look.light) R.string.look_day else R.string.look_night)
+    text = name
+    chipIcon = SwatchDot(lookColours(look))
+    isChipIconVisible = true
+    chipIconSize = dp(20f)
+    isCheckable = false
+    chipStrokeWidth = dp(if (checked) 2f else 1f)
+    chipStrokeColor = ColorStateList.valueOf(themeColor(if (checked) R.attr.obdAccent else R.attr.obdOutline))
+    val badge = when {
+        pair == null -> null
+        look.id == pair.first.id -> R.drawable.ic_sun
+        look.id == pair.second.id -> R.drawable.ic_moon
+        else -> null
+    }
+    if (badge != null) {
+        closeIcon = androidx.core.content.ContextCompat.getDrawable(context, badge)
+        isCloseIconVisible = true
+        closeIconSize = dp(16f)
+        closeIconTint = ColorStateList.valueOf(themeColor(R.attr.obdTextSecondary))
+        setOnCloseIconClickListener { onPick() }
+        closeIconContentDescription = null
+    }
+    contentDescription = name + when (badge) {
+        R.drawable.ic_sun -> ". " + getString(R.string.day_style)
+        R.drawable.ic_moon -> ". " + getString(R.string.night_style)
+        else -> ""
+    } + if (checked) ". " + getString(R.string.selected) else ""
+    setOnClickListener { onPick() }
+}
+
+/** A look's page colour and its stripe colour, for its dot and chip. */
+private fun MainActivity.lookColours(look: AppThemes.AppTheme): Pair<Int, Int> {
+    val t = android.view.ContextThemeWrapper(this, look.style)
+    return t.themeColor(R.attr.obdBg) to t.themeColor(R.attr.obdStripe1)
+}
+
+/** A round dot, half page colour and half stripe colour, with a faint ring so dark and light dots both show. */
+private class SwatchDot(private val colours: Pair<Int, Int>) : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: android.graphics.Canvas) {
+        val b = bounds
+        val r = minOf(b.width(), b.height()) / 2f
+        val cx = b.exactCenterX(); val cy = b.exactCenterY()
+        val oval = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = colours.first; canvas.drawArc(oval, 135f, 180f, true, paint)
+        paint.color = colours.second; canvas.drawArc(oval, -45f, 180f, true, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = r * 0.12f
+        paint.color = 0x55888888
+        canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2, paint)
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 /** Saves a style: the chosen one, or with switching on, the day or night one ([slot]). */
 internal fun MainActivity.applyTheme(theme: AppThemes.AppTheme, slot: String = PREF_THEME) {

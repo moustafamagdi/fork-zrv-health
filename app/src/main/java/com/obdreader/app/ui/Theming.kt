@@ -42,7 +42,7 @@ fun Context.themeBool(@AttrRes attr: Int): Boolean {
 }
 
 /** The dashboard this theme uses. */
-enum class DashLayout { LIVERY, TELEMETRY, COCKPIT, CYBERPUNK, RETRO, RALLY, HAIRLINE }
+enum class DashLayout { LIVERY, TELEMETRY, COCKPIT, CYBERPUNK, RETRO, RALLY, HAIRLINE, ATOMIC, FIELD, FIELD2 }
 
 fun Context.dashLayout(): DashLayout = when (themeInt(R.attr.obdLayout, 0)) {
     1 -> DashLayout.TELEMETRY
@@ -51,6 +51,9 @@ fun Context.dashLayout(): DashLayout = when (themeInt(R.attr.obdLayout, 0)) {
     4 -> DashLayout.RETRO
     5 -> DashLayout.RALLY
     6 -> DashLayout.HAIRLINE
+    7 -> DashLayout.ATOMIC
+    8 -> DashLayout.FIELD
+    9 -> DashLayout.FIELD2
     else -> DashLayout.LIVERY
 }
 

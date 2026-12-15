@@ -36,7 +36,7 @@ internal fun fmt(value: Double?, decimals: Int): String =
  * is outlined too: its panels are only about 1.06:1 against its near-black page, so without the line
  * the Diagnostics rows and sheets' tiles looked like text with no background at all.
  */
-fun Context.panelBackground(stroke: Boolean = dashLayout().let { it == DashLayout.COCKPIT || it == DashLayout.CYBERPUNK || it == DashLayout.RETRO || it == DashLayout.HAIRLINE || it == DashLayout.TELEMETRY }): GradientDrawable =
+fun Context.panelBackground(stroke: Boolean = dashLayout().let { it == DashLayout.COCKPIT || it == DashLayout.CYBERPUNK || it == DashLayout.RETRO || it == DashLayout.HAIRLINE || it == DashLayout.TELEMETRY || it == DashLayout.ATOMIC || it == DashLayout.FIELD || it == DashLayout.FIELD2 }): GradientDrawable =
     GradientDrawable().apply {
         cornerRadius = themeDimen(R.attr.obdCardRadius)
         setColor(themeColor(R.attr.obdSurface))
@@ -259,7 +259,7 @@ class TowerRowView(
             paint.color = outline
             canvas.drawRect(0f, h - dp(1f), w, h, paint)
         }
-        if (layout == DashLayout.COCKPIT || layout == DashLayout.CYBERPUNK || layout == DashLayout.RETRO) {
+        if (layout == DashLayout.COCKPIT || layout == DashLayout.CYBERPUNK || layout == DashLayout.RETRO || layout == DashLayout.ATOMIC || layout == DashLayout.FIELD || layout == DashLayout.FIELD2) {
             paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1f); paint.color = outline
             canvas.drawRoundRect(rect, radius, radius, paint)
             paint.style = Paint.Style.FILL
@@ -281,10 +281,16 @@ class TowerRowView(
             }
             DashLayout.COCKPIT -> tabW = 0f
             DashLayout.HAIRLINE -> tabW = -dp(14f)
-            DashLayout.RETRO -> {
+            DashLayout.RETRO, DashLayout.FIELD, DashLayout.FIELD2 -> {
                 tabW = dp(3f)
                 paint.color = if (hot) danger else stripe
                 canvas.drawRect(0f, 0f, tabW, h, paint)
+            }
+            DashLayout.ATOMIC -> {
+                // A teal lamp at the start of the row.
+                tabW = dp(10f)
+                paint.color = if (hot) danger else stripe
+                canvas.drawCircle(dp(14f), h / 2f - dp(6f), dp(4f), paint)
             }
             DashLayout.RALLY -> {
                 tabW = dp(6f)
@@ -426,7 +432,7 @@ class SkewButton @JvmOverloads constructor(context: Context, attrs: AttributeSet
         val h = height.toFloat()
         val stroke = dp(2f)
         rect.set(stroke / 2, stroke / 2, w - stroke / 2, h - stroke / 2)
-        val r = if (layout == DashLayout.COCKPIT || layout == DashLayout.HAIRLINE) h / 2 else radius
+        val r = if (layout == DashLayout.COCKPIT || layout == DashLayout.HAIRLINE || layout == DashLayout.ATOMIC) h / 2 else radius
         path.panel(rect, skew, r)
         paint.shader = null
         if (kind == Kind.PRIMARY && layout == DashLayout.HAIRLINE) {

@@ -879,7 +879,7 @@ h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
           <div><div class="tl">Speed</div><div class="tv tn" id="teleSpeed">—</div><div class="tu">km/h</div></div>
         </div>
         <div class="tele-trace"><svg id="teleTrace" viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Engine speed and road speed over the last 30 seconds"></svg>
-          <div class="legend"><span style="--c:var(--ch-rpm)">rpm</span><span style="--c:var(--ch-speed)">km/h</span><span style="--c:var(--ch-throttle)">throttle</span><span class="w">Last 30 s</span></div></div>
+          <div class="legend"><span style="--c:var(--ch-rpm)">rpm</span><span style="--c:var(--ch-speed)">km/h</span><span style="--c:var(--ch-throttle)">throttle body</span><span class="w">Last 30 s</span></div></div>
         <div class="tele-pair"><div><span class="tl">Coolant</span><b class="tn" id="teleCool">—</b><small>°C</small></div><div><span class="tl">Fuel</span><b class="tn" id="teleFuel">—</b><small>%</small></div></div>
       </div>
       <div class="lay-cockpit">
@@ -1029,7 +1029,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const PIDS = [
   { n: 0x0C, label: "Engine RPM", unit: "rpm", dec: 0, fast: true, min: 0, max: 8000, warn: 6500, dec2: b => (b[0] * 256 + b[1]) / 4 },
   { n: 0x0D, label: "Speed", unit: "km/h", dec: 0, fast: true, min: 0, max: 200, warn: null, dec2: b => b[0] },
-  { n: 0x11, label: "Throttle", unit: "%", dec: 0, fast: true, min: 0, max: 100, warn: null, dec2: b => b[0] * 100 / 255 },
+  { n: 0x11, label: "Throttle body", unit: "%", dec: 0, fast: true, min: 0, max: 100, warn: null, dec2: b => b[0] * 100 / 255 },
   { n: 0x04, label: "Engine load", unit: "%", dec: 0, fast: true, min: 0, max: 100, warn: 90, dec2: b => b[0] * 100 / 255 },
   { n: 0x05, label: "Coolant", unit: "°C", dec: 0, fast: false, min: 40, max: 120, warn: 108, dec2: b => b[0] - 40 },
   { n: 0x0F, label: "Intake air", unit: "°C", dec: 0, fast: false, min: -20, max: 80, warn: 65, dec2: b => b[0] - 40 },
@@ -2268,7 +2268,7 @@ $("tabDiag").onclick = () => showTab("Diag");
 /* Detailed code cards (DtcLibrary output exported from the app) */
 /* The demo car's freeze frame (mirrors DemoTransport.freeze and FreezeFrame.lines). */
 const FREEZE = [["Fuel system", "Closed loop, using the oxygen sensors (normal)"], ["Engine RPM", "2,140 rpm"], ["Speed", "64 km/h"], ["Coolant", "88 °C"],
-  ["Engine load", "41%"], ["Short-term fuel trim (bank 1)", "+9.4%"], ["Long-term fuel trim (bank 1)", "+12.5%"], ["Manifold pressure", "46 kPa"], ["Intake air", "29 °C"], ["Throttle", "18%"], ["MAF airflow", "12.1 g/s"]];
+  ["Engine load", "41%"], ["Short-term fuel trim (bank 1)", "+9.4%"], ["Long-term fuel trim (bank 1)", "+12.5%"], ["Manifold pressure", "46 kPa"], ["Intake air", "29 °C"], ["Throttle body", "18%"], ["MAF airflow", "12.1 g/s"]];
 showCodes = function (codes) {
   setBadge(codes.length); updateTells();
   $("shareReport").hidden = !codes.length;
@@ -2375,7 +2375,7 @@ function translate(cmd, rsp) {
   }
   if (cmd.startsWith("01") && r.startsWith("41")) {
     let bytes = r.slice(2).match(/../g).map(x => parseInt(x, 16)), out = [];
-    while (bytes.length) { const p = PIDS.find(p => p.n === bytes[0]); if (!p) break; const len = p.n === 0x0C || p.n === 0x10 ? 2 : 1; out.push(p.n === 0x11 ? `Throttle sensor: ${fmtPid(p, bytes[1] * 100 / 255)}` : `${p.label}: ${fmtPid(p, p.dec2(bytes.slice(1, 1 + len)))}`); bytes = bytes.slice(1 + len); }
+    while (bytes.length) { const p = PIDS.find(p => p.n === bytes[0]); if (!p) break; const len = p.n === 0x0C || p.n === 0x10 ? 2 : 1; out.push(`${p.label}: ${fmtPid(p, p.dec2(bytes.slice(1, 1 + len)))}`); bytes = bytes.slice(1 + len); }
     return out.join(", ") || null;
   }
   return null;
@@ -2407,7 +2407,7 @@ const CAR_TILES = [
   { key: "0D", title: "Speed", unit: "km/h", dec: 0, min: 0, max: 240, warn: null },
   { key: "0C", title: "Engine speed", unit: "rpm", dec: 0, min: 0, max: 8000, warn: 6500 },
   { key: "05", title: "Coolant", unit: "°C", dec: 0, min: 40, max: 120, warn: 108 },
-  { key: "11", title: "Throttle", unit: "%", dec: 0, min: 0, max: 100, warn: null },
+  { key: "11", title: "Throttle body", unit: "%", dec: 0, min: 0, max: 100, warn: null },
   { key: "2F", title: "Fuel", unit: "%", dec: 0, min: 0, max: 100, warn: null },
   { key: "VOLT", title: "Battery", unit: "V", dec: 1, min: 11, max: 15, warn: null },
 ];
@@ -2611,7 +2611,7 @@ function carExpectations(car) {
   add("Manifold pressure or MAF airflow", M, "Most engines have either a manifold pressure (MAP) sensor or a mass airflow (MAF) sensor, not both, so one of these usually shows n/a.");
   if (fuel === "diesel") {
     add("Timing advance", U, "Diesel engines have no spark plugs, so there's no ignition timing to report.");
-    add("Throttle", M, "Many diesels report the accelerator pedal position instead of a throttle, so Throttle may be missing. The driving score then leans on speed and revs.");
+    add("Throttle body", M, "Many diesels report the accelerator pedal position instead of a throttle, so Throttle body may be missing. The driving score then leans on speed and revs.");
   }
   if (fuel === "hybrid") add("Engine speed, throttle and load", L, "The petrol engine switches off often in a hybrid, so these drop to zero whenever it does. That's normal, not a fault.");
   if (y < 2000) add("Live readings", L, "The first OBD2 cars report fewer readings than later ones. Speed, engine speed, coolant, throttle, load and timing usually work; others often show N/A.");
@@ -2709,18 +2709,8 @@ $("rotateBtn").onclick = () => {
 window.addEventListener("resize", () => { if (landscape) fitLandHero(); });
 
 
-/* ===== 1.7.4: throttle measured from closed (mirrors obd/ThrottleCalibration.kt) =====
-   The raw sensor reads about 12-20% with your foot off; the app learns that closed position and
-   shows 0% at idle, 100% wide open. The adapter log still shows the raw sensor reading. */
-{
-  const thr = PIDS.find(p => p.n === 0x11);
-  let closed = null;
-  thr.dec2 = b => {
-    const raw = b[0] * 100 / 255;
-    if (raw <= 35 && (closed == null || raw < closed)) closed = raw;
-    return closed == null ? raw : Math.max(0, Math.min(100, (raw - closed) / (100 - closed) * 100));
-  };
-}
+/* ===== 2.5.34: Throttle body is the throttle sensor as the car reports it (the 1.7.4 closed-throttle
+   rescaling was taken out, as in the app). ===== */
 
 
 /* ===== 1.7.7: top speed this drive, beside the speed in every style (mirrors MainActivity.showTopSpeed) ===== */
@@ -3673,7 +3663,7 @@ $("batteryWatch").onchange = e => { $("batteryNight").hidden = !e.target.checked
   const ago = t => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} days ago`; };
   const icon = () => { const ic = (typeof APP_ICONS !== "undefined" ? APP_ICONS : []).find(x => x[0] === (typeof appIcon !== "undefined" ? appIcon : "racing_green")) || ["", "", "", "#0F3D2E", "#F3EBD3"]; return typeof sparkIcon === "function" ? sparkIcon(ic[3], ic[4], 22) : ""; };
   /* Diagnostics → Widget readings (mirrors WidgetContent.READINGS): RPM in thousands, one decimal */
-  const W_READINGS = [["0C", "RPM", "rpm", 0], ["0D", "Speed", "km/h", 0], ["11", "Throttle", "%", 0], ["04", "Engine load", "%", 0], ["05", "Coolant", "°C", 0], ["0F", "Intake air", "°C", 0], ["0B", "Manifold pressure", "kPa", 0], ["10", "MAF airflow", "g/s", 1], ["0E", "Timing advance", "°", 1], ["2F", "Fuel level", "%", 0], ["46", "Ambient air", "°C", 0], ["5C", "Oil temp", "°C", 0], ["BOOST", "Boost", "kPa", 0], ["VOLT", "Battery", "V", 1]];
+  const W_READINGS = [["0C", "RPM", "rpm", 0], ["0D", "Speed", "km/h", 0], ["11", "Throttle body", "%", 0], ["04", "Engine load", "%", 0], ["05", "Coolant", "°C", 0], ["0F", "Intake air", "°C", 0], ["0B", "Manifold pressure", "kPa", 0], ["10", "MAF airflow", "g/s", 1], ["0E", "Timing advance", "°", 1], ["2F", "Fuel level", "%", 0], ["46", "Ambient air", "°C", 0], ["5C", "Oil temp", "°C", 0], ["BOOST", "Boost", "kPa", 0], ["VOLT", "Battery", "V", 1]];
   let wKeys = ["0D", "05", "VOLT"];
   const wName = k => (W_READINGS.find(r => r[0] === k) || [0, "None"])[1];
   document.getElementById("appIconRow").insertAdjacentHTML("afterend", `<button class="setting" id="widgetRow"><div class="r"><span>Widget readings</span><span id="widgetSetting"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z"/></svg></div></button>`);

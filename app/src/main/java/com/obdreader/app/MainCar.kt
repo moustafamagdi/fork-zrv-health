@@ -67,6 +67,7 @@ internal fun MainActivity.applyRedline() {
     retroDash?.rpmMax = max; retroDash?.warnAt = this.redline
     rallyRev?.max = max; rallyRev?.warnAt = this.redline
     hairlineDial?.rpmMax = max; hairlineDial?.warnAt = this.redline
+    wasteDash?.rpmMax = max; wasteDash?.warnAt = this.redline
     trace?.rpmMax = max
 }
 internal fun MainActivity.updateCarSetting() {

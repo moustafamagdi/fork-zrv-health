@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.obdreader.app.obd.AdapterTimeoutException
-import com.obdreader.app.obd.ThrottleCalibration
 import com.obdreader.app.obd.CarCoverage
 import com.obdreader.app.obd.ChargingStatus
 import com.obdreader.app.obd.ElmParser
@@ -216,8 +215,6 @@ object ObdSession {
         val isDemo = t is DemoTransport || t is ReplayTransport
         // "Record car replies": only a real car's, and kept across automatic reconnects.
         val recorder = if (!isDemo && AppPrefs.recordReplies(prefs)) ReplyRecorder() else null
-        throttleKey = if (isDemo) null else "throttle_closed_" + (AppPrefs.savedCar(prefs)?.label ?: "unknown")
-        throttle = ThrottleCalibration(throttleKey?.let { k -> prefs.getFloat(k, -1f).takeIf { it >= 0f }?.toDouble() })
         _log.value = emptyList()
         _codeLog.value = emptyList()
         _state.value = State(
@@ -508,10 +505,6 @@ object ObdSession {
         context?.let { AppPrefs.userVin(AppPrefs.of(it)) } ?: _state.value.vin
 
     private var appContext: Context? = null
-
-    /** Throttle measured from its closed position, so it reads 0% with your foot off. Learnt per car. */
-    private var throttle = ThrottleCalibration()
-    private var throttleKey: String? = null
 
     // ---------- Requests while connected ----------
 
@@ -1047,10 +1040,6 @@ object ObdSession {
             // Outside air pressure is only kept for boost, which follows manifold pressure.
             values.remove(Boost.BAROMETRIC.hex)?.let { lastBaro = it }
             if ("0B" in values) values[Boost.KEY] = values["0B"]?.let { Boost.from(it, lastBaro) }
-            values[ThrottleCalibration.KEY]?.let { raw ->
-                values[ThrottleCalibration.KEY] = throttle.adjust(raw)
-                if (throttle.changed) throttleKey?.let { k -> appContext?.let { AppPrefs.of(it).edit().putFloat(k, throttle.closed!!.toFloat()).apply() } }
-            }
             val t = now()
             for ((k, v) in values) {
                 if (v != null) {

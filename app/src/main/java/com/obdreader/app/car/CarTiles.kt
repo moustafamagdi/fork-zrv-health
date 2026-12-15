@@ -161,6 +161,23 @@ class CarTiles(private val car: Context, private val isNight: () -> Boolean) {
                 v.set(speed, rpm)
                 draw(v, dp(220f))
             } else draw(tower(c, r), dp(190f))
+            DashLayout.ATOMIC -> if (isSpeed) {
+                val v = views.getOrPut(r.key) { com.obdreader.app.ui.AtomicDashView(c) } as com.obdreader.app.ui.AtomicDashView
+                v.rpmMax = rpmMax; v.warnAt = redline; v.speedUnit = speedUnit; v.top = top
+                v.set(speed, rpm)
+                draw(v, dp(240f))
+            } else {
+                val v = views.getOrPut(r.key) { com.obdreader.app.ui.AtomicMeterView(c, "", r.unit, r.decimals, r.min, r.max, r.warnAt) } as com.obdreader.app.ui.AtomicMeterView
+                v.labelOverride = ""
+                if (r.unsupported) v.setUnsupported() else v.setValue(r.value?.toDouble())
+                draw(v, dp(150f))
+            }
+            DashLayout.FIELD, DashLayout.FIELD2 -> if (isSpeed) {
+                val v = views.getOrPut(r.key) { com.obdreader.app.ui.FieldScreenView(c, mk2 = c.dashLayout() == DashLayout.FIELD2) } as com.obdreader.app.ui.FieldScreenView
+                v.rpmMax = rpmMax; v.warnAt = redline; v.speedUnit = speedUnit; v.top = top
+                v.set(speed, rpm)
+                draw(v, dp(240f))
+            } else draw(tower(c, r), dp(190f))
         }
     }
 

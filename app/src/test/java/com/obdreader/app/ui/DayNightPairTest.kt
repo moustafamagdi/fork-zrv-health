@@ -13,15 +13,18 @@ class DayNightPairTest {
     private fun pair(chosen: String?, day: String?, night: String?) =
         AppThemes.dayNightPair(chosen, day, night).let { it.first.id to it.second.id }
 
+    /** Layouts that keep one look by day and by night (George, 2.5.34). */
+    private val oneLook = setOf("atomic", "fieldunit", "fieldunit2")
+
     @Test fun everyLayoutHasADayAndANightLook() {
-        for (layout in AppThemes.ALL.map { it.layout }.distinct()) {
+        for (layout in AppThemes.ALL.map { it.layout }.distinct() - oneLook) {
             val looks = AppThemes.ALL.filter { it.layout == layout }
             assertTrue("$layout has no day look", looks.any { it.light })
             assertTrue("$layout has no night look", looks.any { !it.light })
         }
         // Each layout of its own has exactly its two looks.
         for (layout in AppThemes.ALL.filter { it.ownLayout }.map { it.layout }.distinct()) {
-            assertEquals(layout, 2, AppThemes.ALL.count { it.layout == layout })
+            assertEquals(layout, if (layout in oneLook) 1 else 2, AppThemes.ALL.count { it.layout == layout })
         }
         assertEquals(AppThemes.ALL.size, AppThemes.ALL.map { it.id }.distinct().size)
     }
@@ -36,6 +39,18 @@ class DayNightPairTest {
         // Already the look asked for: itself.
         assertEquals("kerb", AppThemes.look(AppThemes.byId("kerb"), light = false).id)
         assertEquals("cockpit_day", AppThemes.look(AppThemes.byId("cockpit_day"), light = true).id)
+    }
+
+    /** The Style sheet lists styles by layout (2.5.34): every style's layout has a row, and every row has styles. */
+    @Test fun everyStyleIsInTheStyleList() {
+        val rows = AppThemes.LAYOUTS.map { it.id }
+        assertEquals(rows.size, rows.distinct().size)
+        for (theme in AppThemes.ALL) assertTrue("${theme.id}: no row for ${theme.layout}", theme.layout in rows)
+        for (row in rows) assertTrue("$row has no styles", AppThemes.ALL.any { it.layout == row })
+        // One look by day and by night: day and night switching keeps it.
+        assertEquals("atomic", AppThemes.look(AppThemes.byId("atomic"), light = true).id)
+        assertEquals("fieldunit" to "fieldunit", pair("fieldunit", null, null))
+        assertEquals("fieldunit2" to "fieldunit2", pair("fieldunit2", "asphalt", "fieldunit2"))
     }
 
     @Test fun sameLayoutPairsStayAsChosen() {

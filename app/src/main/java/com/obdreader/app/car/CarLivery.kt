@@ -38,6 +38,9 @@ object CarLivery {
         "retro" to Colours(Color.parseColor("#3DFFC4"), Color.parseColor("#BFFFEA")),
         "rally" to Colours(Color.parseColor("#FF5B00"), Color.parseColor("#F2F0EA")),
         "hairline" to Colours(Color.parseColor("#FF6A3D"), Color.parseColor("#F4F4F2")),
+        "atomic" to Colours(Color.parseColor("#FF8A3D"), Color.parseColor("#F3E6C8")),
+        "fieldunit" to Colours(Color.parseColor("#FFB641"), Color.parseColor("#FFD27A")),
+        "fieldunit2" to Colours(Color.parseColor("#7DFFA0"), Color.parseColor("#C8FFD6")),
     )
     private val TRACK = Color.parseColor("#3C4043")
     private val HIGH = Color.parseColor("#F28B82")

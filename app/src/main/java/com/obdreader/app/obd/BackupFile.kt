@@ -144,12 +144,18 @@ object BackupFile {
         "battery_checks" to history(16 * 1024) { t -> BatteryCheck.parseHistory(t).take(50).joinToString("\n") { it.encode() } },
     )
 
-    /** Settings named by a pattern: which sections of Diagnostics are open, and each car's throttle calibration. */
+    /** Settings named by a pattern: which sections of Diagnostics are open. */
     private fun ruleFor(key: String): Rule? = RULES[key] ?: when {
         key.startsWith("group_") && ID.matches(key.removePrefix("group_")) -> bool()
-        key.startsWith("throttle_closed_") && key.length <= 200 -> Rule(Type.FLOAT) { v -> (v as Float).takeIf { it in 0f..100f } }
         else -> null
     }
+
+    /**
+     * Settings earlier versions kept that no version uses now: left out of a restore without
+     * counting them as skipped. Before 2.5.34 the app learnt each car's closed-throttle reading.
+     */
+    fun isRetired(key: String): Boolean = key.startsWith(RETIRED_THROTTLE)
+    const val RETIRED_THROTTLE = "throttle_closed_"
 
     /** Whether the app backs up this setting at all (the rest is per-phone or short-lived state). */
     fun isBackedUp(key: String): Boolean = ruleFor(key) != null
@@ -393,6 +399,7 @@ object BackupFile {
                             for (line in lines) {
                                 val s = decodeSetting(line)
                                 val value = s?.let { check(it.key, it.value) }
+                                if (s != null && isRetired(s.key)) continue
                                 if (s == null || value == null || s.key in settings) skipped++ else settings[s.key] = Setting(s.key, value)
                             }
                         }

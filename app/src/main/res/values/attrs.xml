@@ -45,6 +45,9 @@
         <enum name="retro" value="4" />
         <enum name="rally" value="5" />
         <enum name="hairline" value="6" />
+        <enum name="atomic" value="7" />
+        <enum name="fieldunit" value="8" />
+        <enum name="fieldunit2" value="9" />
     </attr>
     <!-- Font for big numbers and headings. -->
     <attr name="obdDisplayFont" format="reference" />
@@ -59,4 +62,16 @@
     <!-- The soft haze at the top of the Digital cockpit and Cyberpunk backgrounds: its centre and middle colours, fading into obdBg. -->
     <attr name="obdHazeCentre" format="color" />
     <attr name="obdHazeMiddle" format="color" />
+    <!-- The wasteland layouts' displays (Atomic gauges, Field unit, Field unit Mk II): the display's
+         glass (centre and edge), its ink (main, dim and unlit segments), the bezel or casing (and its
+         highlight), and the Atomic meters' cream face and its ink (the Field units' screws). -->
+    <attr name="obdScreen" format="color" />
+    <attr name="obdScreenEdge" format="color" />
+    <attr name="obdScreenInk" format="color" />
+    <attr name="obdScreenDim" format="color" />
+    <attr name="obdScreenFaint" format="color" />
+    <attr name="obdBezel" format="color" />
+    <attr name="obdBezelLight" format="color" />
+    <attr name="obdFace" format="color" />
+    <attr name="obdFaceInk" format="color" />
 </resources>
