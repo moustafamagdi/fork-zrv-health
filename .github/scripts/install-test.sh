@@ -843,38 +843,39 @@ enhanced_unconfirmed() {   # $1 style
   if [ $ok = 1 ] && grep -q "unconfirmed" "$OUT/ui-unconfirmed-$slug.xml"; then log "enhanced unconfirmed ($1): shown"
   else log "enhanced unconfirmed ($1): FAILED ($(tail -1 "$OUT/deep-unconfirmed-$slug.txt" 2>/dev/null | cut -c1-120))"; FAIL=1; fi
 }
-# Subaru's transmission (CVT) fluid temperature as a graph and a Dashboard readout (2.5.35): with the Subaru demo
+# Subaru's transmission (CVT) fluid temperature, "Gearbox temp", as a graph and a Dashboard readout (2.5.35): with the Subaru demo
 # car still chosen, add its graph, then put it in Readout 2; the demo answers it (70 °C warming to 85).
 # Both are put back afterwards, so the rest of the tour sees the usual graphs and readouts.
 subaru_cvt_live() {   # $1 style
   local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
   local ok=1
-  adb logcat -c
-  tap_tab Graphs; sleep 3; scroll_top
-  if tap_text "All" > /dev/null && sleep 1 && tap_scrolled "+ Add a graph"; then
+  app_front; adb logcat -c
+  tap_tab Dashboard; sleep 2; tap_tab Graphs; sleep 3; scroll_top
+  tap_text "All" > /dev/null; sleep 1
+  if tap_scrolled "+ Add a graph"; then
     sleep 2
     local got=0
-    for i in 1 2 3 4 5 6; do tap_text "Transmission temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 1600 540 1100 300; sleep 1; done
+    for i in 1 2 3 4 5 6; do tap_text "Gearbox temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 1600 540 1100 300; sleep 1; done
     # Oil temp too, so the two temperatures people graph together are seen side by side.
     local oil=0; tap_text "Oil temp" > /dev/null && oil=1
-    sleep 1; shot "15a-cvt-add-graph-$slug"
+    sleep 1; shot "17a-cvt-add-graph-$slug"
     adb shell input keyevent KEYCODE_BACK; sleep 1
     if [ $got = 1 ]; then
-      sleep 10; scroll_top; shot "15b-cvt-graph-$slug"
+      sleep 10; scroll_top; shot "17b-cvt-graph-$slug"
       adb logcat -d -s OBD2Live:I > "$OUT/live-cvt-$slug.txt" 2>/dev/null
       grep -q "maker reading SCVT answered at 7E1 2210D2" "$OUT/live-cvt-$slug.txt" || { ok=0; echo "  (subaru cvt: graph added, but no answer logged)" >> "$OUT/result.txt"; }
       # Take the graph off again.
-      tap_scrolled "+ Add a graph" && { sleep 2; for i in 1 2 3 4 5 6; do tap_text "Transmission temp" > /dev/null && break; adb shell input swipe 540 1600 540 1100 300; sleep 1; done; [ $oil = 1 ] && tap_text "Oil temp" > /dev/null; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+      tap_scrolled "+ Add a graph" && { sleep 2; for i in 1 2 3 4 5 6; do tap_text "Gearbox temp" > /dev/null && break; adb shell input swipe 540 1600 540 1100 300; sleep 1; done; [ $oil = 1 ] && tap_text "Oil temp" > /dev/null; adb shell input keyevent KEYCODE_BACK; sleep 1; }
     else ok=0; echo "  (subaru cvt: not in Add a graph)" >> "$OUT/result.txt"; fi
-  else ok=0; echo "  (subaru cvt: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  else ok=0; shot "17x-cvt-no-add-graph-$slug"; echo "  (subaru cvt: Add a graph not opened)" >> "$OUT/result.txt"; fi
   scroll_top; tap_text "All" > /dev/null
   diag_top
   if tap_scrolled "Dashboard readouts" && tap_contains "Readout 2"; then
     local got=0
-    for i in $(seq 1 16); do tap_text "Transmission temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 2000 540 600 300; sleep 1; done
+    for i in $(seq 1 16); do tap_text "Gearbox temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 2000 540 600 300; sleep 1; done
     if [ $got = 1 ] && tap_text "Save"; then
       sleep 4; tap_tab Dashboard; sleep 8; scroll_top
-      shot "15c-cvt-readout-$slug"
+      shot "17c-cvt-readout-$slug"
       shot_360dp "cvt-readout-$slug"
       adb shell run-as $PKG cat shared_prefs/obd_reader.xml 2>/dev/null | grep -q 'dash_slots">[^<]*SCVT' || { ok=0; echo "  (subaru cvt: readout not saved)" >> "$OUT/result.txt"; }
       diag_top
@@ -883,6 +884,22 @@ subaru_cvt_live() {   # $1 style
   else ok=0; echo "  (subaru cvt: readout picker not opened)" >> "$OUT/result.txt"; fi
   alive || ok=0
   if [ $ok = 1 ]; then log "subaru cvt temp ($1): graphed and in a readout"; else log "subaru cvt temp ($1): FAILED"; FAIL=1; fi
+}
+# Record drive on the Graphs tab in the 2.5.34 styles (George, 2.5.35: it went missing there):
+# connected to the demo car, it must show under Saved drives.
+graph_record_style() {   # $1 style
+  local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  if open_style; then sleep 1; list_pick "$1"; sleep 3; else log "graphs record drive ($1): FAILED (style not picked)"; FAIL=1; return; fi
+  connect_demo || { log "graphs record drive ($1): FAILED (no Demo car)"; FAIL=1; return; }
+  tap_tab Graphs; sleep 4
+  local XY; XY=$(view_center_bottom graphRecordButton pageGraphs)
+  shot "17d-graphs-record-$slug"
+  local flag; flag=$(view_flag graphRecordButton)
+  if [ -n "$XY" ] && [ "$flag" = V ]; then log "graphs record drive ($1): shown"
+  else log "graphs record drive ($1): FAILED (flag $flag, at ${XY:-nowhere})"; FAIL=1; fi
+  app_views "$OUT/views-graphs-$slug.txt"
+  scroll_top; tap_tab Dashboard; sleep 1
 }
 # The top bar on a 360dp-wide phone, where the app name, time and the car and style buttons are
 # tightest, for the design check: the name and the time should be the same size and both whole.
@@ -996,6 +1013,10 @@ drives_by_car() {   # $1 style
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
   enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
+  graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
+  # Asphalt again, as the rest of the tour expects.
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  if open_style; then sleep 1; list_pick "Asphalt"; sleep 3; fi
   # Back to no car chosen, as the rest of the tour expects.
   app_front; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2

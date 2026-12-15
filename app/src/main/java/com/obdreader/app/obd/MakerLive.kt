@@ -25,12 +25,13 @@ object MakerLive {
 
     /**
      * Subaru's transmission fluid temperature (the CVT's on most), from the transmission computer.
-     * Called transmission, not CVT, since it's offered on every Subaru, manuals included (they say N/A).
+     * Called Gearbox temp, not CVT, since it's offered on every Subaru, manuals included (they say
+     * N/A), and "Transmission temp" didn't fit a readout on a 360dp-wide phone.
      */
     const val SUBARU_TRANS_TEMP = "SCVT"
 
     val ALL: List<Live> = listOf(
-        Live(SUBARU_TRANS_TEMP, "subaru.trans_temp", "Transmission temp", "°C", 0, 0.0, 140.0),
+        Live(SUBARU_TRANS_TEMP, "subaru.trans_temp", "Gearbox temp", "°C", 0, 0.0, 140.0),
     )
 
     val KEYS: Set<String> = ALL.map { it.key }.toSet()
