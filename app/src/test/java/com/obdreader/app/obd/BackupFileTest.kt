@@ -29,8 +29,9 @@ class BackupFileTest {
         "protocol" to "0", "vin_privacy" to "hidden", "user_vin" to vin, "user_vin_car" to "2006 Mazda Tribute",
         "custom_readings" to "Trans temp\u001F221E1C\u001F7E0\u001F(A*256+B)/16\u001F°C",
         "trip_history" to "start=1000;end=2000;km=12.0;drive=900;conn=1000;idle=60",
-        "throttle_closed_2006 Mazda Tribute" to 14.5f, "group_car" to true,
+        "group_car" to true,
         // Per-phone state: never in a backup.
+        "throttle_closed_2006 Mazda Tribute" to 14.5f,
         "update_last_check" to 123L, "last_address" to "00:11:22:33:44:55", "widget_codes" to "0|0|1",
     )
 
@@ -56,7 +57,7 @@ class BackupFileTest {
         assertEquals("telemetry", c.value("theme"))
         assertEquals(2006, c.value("car_year"))
         assertEquals(false, c.value("units_mph"))
-        assertEquals(14.5f, c.value("throttle_closed_2006 Mazda Tribute"))
+        assertFalse(c.has("throttle_closed_2006 Mazda Tribute"))
         assertEquals(vin, c.value("user_vin"))
         assertTrue((c.value("custom_readings") as String).contains("221E1C"))
         assertFalse(c.has("update_last_check"))
@@ -204,7 +205,7 @@ class BackupFileTest {
         assertNull(one("style_auto", "always"))
         assertNull(one("car_model", "Tribute\u0000"))
         assertNull(one("car_model", "x".repeat(81)))
-        assertNull(one("throttle_closed_x", Float.NaN))
+        assertNull(one("throttle_closed_x", 14.5f))     // retired in 2.5.34
         assertNull(one("unknown_setting", "x"))
         assertNull(one("update_installing_build", 120))
         assertEquals(true, one("group_car", true))
@@ -216,6 +217,8 @@ class BackupFileTest {
             BackupFile.encodeSetting(BackupFile.Setting("theme", "kerb")),
             BackupFile.encodeSetting(BackupFile.Setting("something_new", "x")),
             BackupFile.encodeSetting(BackupFile.Setting("protocol", "6\rATMA")),
+            // A backup from before 2.5.34: its learnt throttle readings are dropped quietly, not counted.
+            BackupFile.encodeSetting(BackupFile.Setting("throttle_closed_2006 Mazda Tribute", 14.5f)),
             "s\ttheme\t!!!not base64",
             "nonsense",
         ).joinToString("\n")

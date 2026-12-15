@@ -21,6 +21,12 @@ object DemoTestHooks {
 
     /** The compass strip shows "No heading" (no compass, no GPS), so the tour can picture that look. */
     @Volatile var noHeading = false
+
+    /** The engine runs hot (coolant over its warning level), so the tour can picture the warning look. */
+    @Volatile var hotEngine = false
+
+    /** The demo car doesn't list fuel level (read when it connects), so the tour can picture N/A. */
+    @Volatile var noFuelLevel = false
 }
 
 class DemoTransport(
@@ -134,7 +140,7 @@ class DemoTransport(
             // first oxygen sensor and a narrow-band second one, fuel rail pressure, two catalyst
             // temperatures, the since-cleared counters and the usual dashboard readings.
             0x00 -> "BE3FA813"
-            0x20 -> "B007E015"
+            0x20 -> if (DemoTestHooks.noFuelLevel) "B005E015" else "B007E015"
             0x40 -> "FEDCC015"
             // Beyond 60: just the gear ratio (A4) and the odometer (A6).
             0x60, 0x80 -> "00000001"
@@ -143,14 +149,15 @@ class DemoTransport(
             0x0D -> one(DemoTestHooks.fixedSpeed?.toDouble() ?: (drive * 95))
             0x11 -> one(pct(12 + drive * 70))
             0x04 -> one(pct(18 + drive * 65))
-            0x05 -> one(min(90.0, 45 + t * 1.5) + 40)
+            0x05 -> one((if (DemoTestHooks.hotEngine) 112.0 else min(90.0, 45 + t * 1.5)) + 40)
             0x0F -> one(31.0 + 40)
             // A turbocharged engine: vacuum at idle, about 0.6 bar of boost flat out.
             0x0B -> one(32 + drive * 130)
             0x33 -> one(100.0)
             0x10 -> two(((2.5 + drive * 30) * 100).toInt())
             0x0E -> one((12 + drive * 18 + 64) * 2)
-            0x2F -> one(pct(62.0))
+            // The tour's "no fuel level" car: left out of its list and no answer when asked anyway.
+            0x2F -> if (DemoTestHooks.noFuelLevel) null else one(pct(62.0))
             0x46 -> one(24.0 + 40)
             0x5C -> one(min(102.0, 40 + t * 1.2) + 40)
             else -> more(number, t, drive)

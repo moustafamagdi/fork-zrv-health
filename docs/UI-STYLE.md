@@ -11,7 +11,7 @@ There are 13 styles, two of them light (Pit lane, Rally stage), and day/night sw
 | `obdBg` | The page behind everything |
 | `obdSurface` | Panels on the page (`panelBackground()`), and the background of bottom sheets (the themes map Material's `colorSurfaceContainer*` to these tokens). Digital cockpit's is see-through glass, so that style gives sheets and menus a solid colour of their own; `ThemeSurfacesTest` checks every style's sheets are solid. |
 | `obdSurfaceHigh` | Anything inside a sheet: tiles, rows, panels (`tripTile()`, `sheetPanel()`), and dialogs |
-| `obdOutline` | Hairlines, rings, strokes on the outlined layouts (Digital cockpit, Cyberpunk, Retro digital, Hairline and Race telemetry, whose panels are too close to its page colour to stand out without one) |
+| `obdOutline` | Hairlines, rings, strokes on the outlined layouts (Digital cockpit, Cyberpunk, Retro digital, Hairline, Atomic gauges, the Field units and Race telemetry, whose panels are too close to its page colour to stand out without one) |
 | `obdTextPrimary` | Titles, values, body text you must read |
 | `obdTextSecondary` | Labels, help lines, notes, captions, units |
 | `obdAccent` | The filled button, the selected tab, icons, chart lines |
@@ -26,7 +26,7 @@ Check the result in **Asphalt** (dark), **Pit lane** (light) and one outlined la
 
 ## 2. Fonts and text sizes
 
-All text is **Archivo**. A plain `TextView` gets it from the theme. A `Paint` (custom views, the overlay, the drive card) **does not**, so always set a typeface:
+All text is **Archivo**, except inside some layouts' own displays and in their titles: Retro digital's LCD digits (DSEG7, `lcdTypeface()`), Atomic gauges' lettering (Righteous, `atomicTypeface()`) and the Field units' screens and the Atomic gauges' readouts (Share Tech Mono, `monoTypeface()`). Those styles set them as `obdTitleFont`/`obdDisplayFont` too. Body text, rows and sheets stay Archivo in every style. A plain `TextView` gets it from the theme. A `Paint` (custom views, the overlay, the drive card) **does not**, so always set a typeface:
 
 | Role | Font | Size | Colour |
 |---|---|---|---|

@@ -57,6 +57,8 @@ internal fun MainActivity.setupDashboard() {
         DashLayout.RETRO -> R.id.layoutRetroStub
         DashLayout.RALLY -> R.id.layoutRallyStub
         DashLayout.HAIRLINE -> R.id.layoutHairlineStub
+        DashLayout.ATOMIC -> R.id.layoutAtomicStub
+        DashLayout.FIELD, DashLayout.FIELD2 -> R.id.layoutFieldStub
     }).inflate()
     // Livery stripes run across the top of each page; the title sits below them.
     listOf(R.id.stripesDash, R.id.stripesDiag, R.id.stripesGraphs).forEach { findViewById<LiveryStripesView>(it).visibility = if (livery) View.VISIBLE else View.GONE }
@@ -82,6 +84,20 @@ internal fun MainActivity.setupDashboard() {
             setGradientCenter(0.5f, 0f)
         }
     }
+    if (dash == DashLayout.ATOMIC) {
+        // A teal glow over the top of the deep teal page (a warm cream one on the day look).
+        findViewById<View>(R.id.root).background = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            colors = intArrayOf(themeColor(R.attr.obdHazeCentre), themeColor(R.attr.obdHazeMiddle), themeColor(R.attr.obdBg))
+            gradientRadius = resources.displayMetrics.heightPixels * 0.6f
+            setGradientCenter(0.5f, 0f)
+        }
+    }
+    if (dash == DashLayout.FIELD || dash == DashLayout.FIELD2) {
+        // The casing's moulded plastic: a little lighter at the top.
+        findViewById<View>(R.id.root).background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(themeColor(R.attr.obdHazeCentre), themeColor(R.attr.obdBg)))
+    }
     listOf(R.id.carRow, R.id.protocolRow, R.id.logCard, R.id.helpRow, R.id.reportRow, R.id.ideaRow, R.id.updatesRow).forEach { findViewById<View>(it).background = panelBackground() }
     val vinDecal = findViewById<VinDecalView>(R.id.vinDecal)
     vinText.setTextColor(vinDecal.inkColor)
@@ -95,7 +111,10 @@ internal fun MainActivity.setupDashboard() {
         DashLayout.RETRO -> buildRetro()
         DashLayout.RALLY -> buildRally()
         DashLayout.HAIRLINE -> buildHairline()
+        DashLayout.ATOMIC -> buildAtomic()
+        DashLayout.FIELD, DashLayout.FIELD2 -> buildField()
     }
+    bigKeys = slots.toSet() + wasteSlots.keys
 
     // The live-data list: everything except the readings the dashboard already shows big.
     val shownBig = setOf(RPM_KEY, SPEED_KEY, slots[0], slots[1])
@@ -171,7 +190,7 @@ private fun MainActivity.buildTelemetry() {
             setSpan(ForegroundColorSpan(colour), start, length, 0)
             append(label).append("   ")
         }
-        key("rpm", Channels.RPM); key(Units.speedUnit, Channels.SPEED); key("throttle", Channels.THROTTLE); append("Last\u00A030\u00A0s") // non-breaking spaces: it wraps as one piece
+        key("rpm", Channels.RPM); key(Units.speedUnit, Channels.SPEED); key("throttle body", Channels.THROTTLE); append("Last\u00A030\u00A0s") // non-breaking spaces: it wraps as one piece
     }
     teleSpeedUnit = findViewById<TextView>(R.id.teleSpeedUnit).apply { text = Units.speedUnit }
 }
@@ -264,6 +283,29 @@ private fun MainActivity.buildHairline() {
         hairlineRows[r.key] = row
     }
 }
+/** Atomic gauges: the speedometer and rev tube, then the three chosen readings as cream panel meters. */
+private fun MainActivity.buildAtomic() {
+    wasteDash = findViewById<com.obdreader.app.ui.AtomicDashView>(R.id.atomicDash).apply { speedUnit = Units.speedUnit }
+    val row = findViewById<LinearLayout>(R.id.atomicRow)
+    slots.map { readout(it) }.forEachIndexed { i, r ->
+        val meter = com.obdreader.app.ui.AtomicMeterView(this, r.label, r.unit, r.decimals, r.min.toFloat(), r.max.toFloat(), r.warn?.toFloat())
+        row.addView(meter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8f).toInt() })
+        wasteSlots[r.key] = meter
+    }
+}
+/**
+ * The Field units: one screen in its casing, with the three chosen readings and a fourth (throttle,
+ * or engine load or intake air if throttle is already one of them) in its corners or its list.
+ */
+private fun MainActivity.buildField() {
+    val screen = com.obdreader.app.ui.FieldScreenView(this, mk2 = dash == DashLayout.FIELD2).apply { speedUnit = Units.speedUnit }
+    findViewById<FrameLayout>(R.id.fieldHolder).addView(screen, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    wasteDash = screen
+    val fourth = listOf(THROTTLE_KEY, "04", "0F").first { it !in slots }
+    (slots + fourth).map { readout(it) }.forEach { r ->
+        wasteSlots[r.key] = screen.addSlot(r.label, r.unit, r.decimals, r.min.toFloat(), r.max.toFloat(), r.warn?.toFloat())
+    }
+}
 /**
  * Fills the Dashboard's traces (Race telemetry's trace, the Cyberpunk bars and each reading's little
  * trace) from the last minute of readings kept outside the screen. Before, they lived only in the
@@ -296,6 +338,7 @@ internal fun MainActivity.setRpm(value: Float?) {
     retroDash?.set(lastSpeed, value)
     rallyRev?.setValue(value)
     hairlineDial?.set(lastSpeed, value)
+    wasteDash?.set(lastSpeed, value)
     if (ObdSession.state.value.isConnected) {
         trace?.push(value, lastSpeed, ObdSession.state.value.readings[THROTTLE_KEY]?.toFloat())
         cyberHud?.push(value)
@@ -312,6 +355,7 @@ internal fun MainActivity.setSpeed(value: Float?) {
     retroDash?.set(value, lastRpm)
     rallyBlocks[SPEED_KEY]?.setValue(value?.toDouble())
     hairlineDial?.set(value, lastRpm)
+    wasteDash?.set(value, lastRpm)
 }
 /** G-force: while the phone learns how it sits in its mount, the readings say so instead of a blank. */
 internal fun MainActivity.showMotionStatus(status: com.obdreader.app.session.PhoneMotion.Status) {
@@ -332,6 +376,7 @@ internal fun MainActivity.showTopSpeed(top: Double?) {
     cyberHud?.top = t?.toFloat()
     retroDash?.top = t?.toFloat()
     hairlineDial?.top = t?.toFloat()
+    wasteDash?.top = t?.toFloat()
     rallyBlocks[SPEED_KEY]?.note = t?.let { "Top ${it.roundToInt()}" }
     teleSpeedUnit?.setIfChanged(t?.let { "${Units.speedUnit} · top ${it.roundToInt()}" } ?: Units.speedUnit)
 }
@@ -345,6 +390,7 @@ internal fun MainActivity.showCharging(state: ChargingStatus.State?) {
     retroChips[k]?.labelOverride = state?.short
     rallyBlocks[k]?.labelOverride = state?.short
     hairlineRows[k]?.labelOverride = state?.let { ChargingStatus.label(it) }
+    wasteSlots[k]?.labelOverride = state?.short
     if (k in teleLabels) {
         teleLabels[k] = ChargingStatus.label(state, roomy = false) + "   "
         ObdSession.state.value.readings[k]?.let { teleTexts[k]?.set(it.toFloat()) }
@@ -353,12 +399,13 @@ internal fun MainActivity.showCharging(state: ChargingStatus.State?) {
 /** No reading from the car for [key]: every place it's shown says N/A, never a stale or made-up number. */
 internal fun MainActivity.showNoReading(key: String) {
     tiles[key]?.setUnsupported()
-    if (key !in slots) return
+    if (key !in bigKeys) return
     decals[key]?.setUnsupported()
     cyberChips[key]?.setUnsupported()
     retroChips[key]?.setUnsupported()
     rallyBlocks[key]?.setUnsupported()
     hairlineRows[key]?.setUnsupported()
+    wasteSlots[key]?.setUnsupported()
     glass[key]?.showText("N/A")
     glassUnits[key]?.visibility = View.GONE
     teleTexts[key]?.showText("${teleLabels[key].orEmpty()}N/A")
@@ -373,5 +420,6 @@ internal fun MainActivity.setBigReading(key: String, reading: Double?) {
     retroChips[key]?.setValue(value)
     rallyBlocks[key]?.setValue(value)
     hairlineRows[key]?.setValue(value)
+    wasteSlots[key]?.setValue(value)
     teleTexts[key]?.set(value?.toFloat())
 }

@@ -41,6 +41,8 @@ class DriveCardRenderer(private val context: Context) {
         DashLayout.RETRO -> DashLayout.TELEMETRY
         DashLayout.RALLY -> DashLayout.LIVERY
         DashLayout.HAIRLINE -> DashLayout.COCKPIT
+        DashLayout.ATOMIC -> DashLayout.COCKPIT
+        DashLayout.FIELD, DashLayout.FIELD2 -> DashLayout.TELEMETRY
         else -> style
     }
     private val bg = context.themeColor(R.attr.obdBg)

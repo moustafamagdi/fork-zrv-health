@@ -37,7 +37,7 @@ data class FreezeFrame(val code: String?, val readings: List<Pair<Item, Double>>
             Item("09", "Long-term fuel trim (bank 2)", "%", Kind.PLAIN, 1, ::trim),
             Item("0B", "Manifold pressure", "kPa", Kind.PLAIN, 1) { it[0].toDouble() },
             Item("0F", "Intake air", "°C", Kind.TEMPERATURE, 1) { it[0] - 40.0 },
-            Item("11", "Throttle", "%", Kind.PLAIN, 1) { it[0] * 100.0 / 255 },
+            Item("11", "Throttle body", "%", Kind.PLAIN, 1) { it[0] * 100.0 / 255 },
             Item("10", "MAF airflow", "g/s", Kind.PLAIN, 2) { (it[0] * 256 + it[1]) / 100.0 },
         )
 

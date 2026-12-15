@@ -150,6 +150,33 @@ class ThemeSwatchView(context: Context, theme: AppThemes.AppTheme) : View(contex
                 canvas.drawLine(42 * u, 49 * u, 66 * u, 49 * u, paint)
                 paint.style = Paint.Style.FILL
             }
+            DashLayout.ATOMIC -> {
+                // A cream dial with an orange needle over a starburst.
+                val sc = t.themeColor(R.attr.obdScreen); val dial = t.themeColor(R.attr.obdScreenInk)
+                paint.color = sc; rect.set(5 * u, 5 * u, 67 * u, 49 * u); canvas.drawRoundRect(rect, 6 * u, 6 * u, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.4f * u; paint.color = dial
+                rect.set(16 * u, 10 * u, 56 * u, 50 * u); canvas.drawArc(rect, 150f, 240f, false, paint)
+                paint.strokeWidth = 0.7f * u; paint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(s1, 140)
+                for (k in 0 until 8) { val a = Math.toRadians(k * 45.0); canvas.drawLine(36 * u, 30 * u, (36 + 9 * Math.cos(a)).toFloat() * u, (30 + 9 * Math.sin(a)).toFloat() * u, paint) }
+                paint.strokeWidth = 1.6f * u; paint.color = s2; paint.strokeCap = Paint.Cap.ROUND
+                canvas.drawLine(36 * u, 30 * u, 45 * u, 15 * u, paint)
+                paint.style = Paint.Style.FILL; paint.strokeCap = Paint.Cap.BUTT
+                paint.color = dial; canvas.drawCircle(36 * u, 30 * u, 2.4f * u, paint)
+            }
+            DashLayout.FIELD, DashLayout.FIELD2 -> {
+                // A screen in a casing, with its ring of segments or its needle dial.
+                val sc = t.themeColor(R.attr.obdScreenEdge); val inkC = t.themeColor(R.attr.obdScreenInk); val faintC = t.themeColor(R.attr.obdScreenFaint)
+                paint.color = t.themeColor(R.attr.obdBezelLight); rect.set(3 * u, 3 * u, 69 * u, 51 * u); canvas.drawRoundRect(rect, 7 * u, 7 * u, paint)
+                paint.color = sc; rect.set(8 * u, 7 * u, 64 * u, 47 * u); canvas.drawRoundRect(rect, 5 * u, 5 * u, paint)
+                for (k in 0 until 13) {
+                    paint.color = if (k < 7) inkC else faintC
+                    canvas.save(); canvas.rotate((k * 22.5f) - 135f, 36 * u, 27 * u)
+                    canvas.drawRect(35.2f * u, 10 * u, 36.8f * u, 14 * u, paint)
+                    canvas.restore()
+                }
+                text.typeface = t.monoTypeface(); text.textSize = 12 * u; text.color = inkC
+                canvas.drawText("94", 36 * u, 32 * u, text)
+            }
         }
     }
 }

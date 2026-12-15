@@ -110,8 +110,11 @@
     <string name="not_connected">Not connected</string>
     <string name="engine_not_checked">Engine not checked</string>
     <string name="demo_car">Demo car</string>
-    <string name="themes_liveries">Liveries</string>
-    <string name="themes_layouts">Other layouts</string>
+    <string name="themes_layouts">Layouts</string>
+    <string name="themes_new">New</string>
+    <string name="look_day">Day</string>
+    <string name="look_night">Night</string>
+    <string name="selected">Selected</string>
     <string name="nav_graphs">Graphs</string>
     <string name="graphs_hint">Connect to see live graphs.</string>
     <string name="graphs_all">All</string>

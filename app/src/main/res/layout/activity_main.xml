@@ -193,6 +193,22 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />
 
+                    <!-- Atomic gauges: the speedometer and rev tube, then three panel meters -->
+                    <ViewStub
+                        android:id="@+id/layoutAtomicStub"
+                        android:inflatedId="@+id/layoutAtomic"
+                        android:layout="@layout/dash_atomic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <!-- Field unit and Field unit Mk II: one screen in a rugged casing -->
+                    <ViewStub
+                        android:id="@+id/layoutFieldStub"
+                        android:inflatedId="@+id/layoutField"
+                        android:layout="@layout/dash_field"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
                     <!-- Connect, shared by every layout -->
                     <LinearLayout
                         android:layout_width="match_parent"

@@ -76,8 +76,8 @@ object CarSupport {
         if (fuel == VehicleCatalog.Fuel.DIESEL) {
             items += Item("Timing advance", Level.UNLIKELY, "Diesel engines have no spark plugs, so there's no ignition timing to report.")
             items += Item(
-                "Throttle", Level.MAYBE,
-                "Many diesels report the accelerator pedal position instead of a throttle, so Throttle may be missing. The driving score then leans on speed and revs.",
+                "Throttle body", Level.MAYBE,
+                "Many diesels report the accelerator pedal position instead of a throttle, so Throttle body may be missing. The driving score then leans on speed and revs.",
             )
         }
         if (fuel == VehicleCatalog.Fuel.HYBRID) {
