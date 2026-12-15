@@ -40,7 +40,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 - **Boost:** how far the intake pressure is above the outside air on turbo and supercharged cars, with vacuum below zero.
 - **Rev dial fitted to your engine:** the dial ends just above your engine's redline.
 - **Top speed this drive:** shown beside the speed, ignoring single glitched readings.
-- **Throttle Body:** how far the throttle body is open, in %, as the car reports it.
+- **Throttle body:** how far the throttle body is open, in %, exactly as the car reports it.
 - **Battery charging status:** whether the battery looks like it's charging, charging weakly, not charging or overcharging (an estimate from the voltage).
 - **Readings past their limit turn red.**
 - **N/A, never a guess:** a reading your car doesn't report says N/A everywhere.
@@ -63,7 +63,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 - **Rally stage:** paper white, black and orange, like a co-driver's board.
 - **Hairline:** fine lines like a watch face.
 - **Atomic gauges:** a 1950s dashboard with a speedometer, number tubes and a glass rev tube.
-- **Field unit and Field unit Mk II:** a rugged wrist computer with an amber or green screen, showing a fourth reading.
+- **Field unit and Field unit Mk II:** a rugged wrist computer with an amber or green screen, showing a fourth reading such as throttle body.
 - **Day and night looks:** Race telemetry, Digital cockpit, Cyberpunk, Retro digital, Rally stage and Hairline each have a day and a night look.
 - **Day and night switching:** switches between a layout's two looks at sunrise and sunset, with the phone's dark mode or by the light sensor. Only the colours change, never the layout.
 - **Style list:** one row per layout with a picture of it, and its colours underneath.
