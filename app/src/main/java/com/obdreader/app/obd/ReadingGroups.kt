@@ -27,7 +27,7 @@ object ReadingGroups {
 
     // Every standard reading the car scan can name (CarCoverage), so "What your car reports" groups them all.
     private val order: Map<Group, List<String>> = mapOf(
-        Group.ENGINE to listOf("0C", "0D", "11", "04", "43", "0E", "05", "67", "5C", MakerLive.SUBARU_TRANS_TEMP, "61", "62", "63", "64", "8E",
+        Group.ENGINE to listOf("0C", "0D", "11", "04", "43", "0E", "05", "67", "5C", MakerLive.TRANS_TEMP, "61", "62", "63", "64", "8E",
             "45", "47", "48", "49", "4A", "4B", "4C", "5A", "6C", "8D", "1F", "7F"),
         Group.FUEL to listOf("2F", "06", "07", "08", "09") + range(0x24, 0x2B) + range(0x14, 0x1B) + range(0x34, 0x3B) +
             listOf("13", "1D", "44", "55", "56", "57", "58", "0A", "22", "23", "59", "6D", "6E", "5D", "5E", "A2", "9D", "52", "03", "51"),

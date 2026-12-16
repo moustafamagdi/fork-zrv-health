@@ -887,6 +887,38 @@ subaru_cvt_live() {   # $1 style
   alive || ok=0
   if [ $ok = 1 ]; then log "subaru cvt temp ($1): graphed and in a readout"; else log "subaru cvt temp ($1): FAILED"; FAIL=1; fi
 }
+# Gearbox temp on other makes (2.5.36): with a demo car of that make chosen, add the Gearbox temp graph
+# and check the app found it under that make's own request (the demo answers 70 °C warming to 85).
+gearbox_live_make() {   # $1 demo car (make,year,model)  $2 the address and request it must answer at
+  local slug; slug=$(echo "$1" | cut -d, -f1,3 | tr ' ,A-Z' '--a-z')
+  local ok=1
+  app_front; disconnect_app; close_trip || true
+  adb shell am force-stop $PKG; sleep 2
+  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
+  connect_demo || { log "gearbox temp ($1): FAILED (no Demo car)"; FAIL=1; return; }
+  adb logcat -c
+  tap_tab Graphs; sleep 3; scroll_top
+  tap_text "All" > /dev/null; sleep 1
+  if tap_scrolled "+ Add a graph"; then
+    sleep 2
+    local got=0
+    for i in 1 2 3 4 5 6; do tap_text "Gearbox temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 1600 540 1100 300; sleep 1; done
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+    if [ $got = 1 ]; then
+      local found=0
+      for i in $(seq 1 15); do
+        adb logcat -d -s OBD2Live:I > "$OUT/live-gearbox-$slug.txt" 2>/dev/null
+        grep -q "maker reading SCVT answered at $2" "$OUT/live-gearbox-$slug.txt" && { found=1; break; }; sleep 2
+      done
+      scroll_top; shot "17f-gearbox-graph-$slug"
+      [ $found = 1 ] || { ok=0; echo "  (gearbox temp $1: no answer at $2 logged)" >> "$OUT/result.txt"; }
+      tap_scrolled "+ Add a graph" && { sleep 2; for i in 1 2 3 4 5 6; do tap_text "Gearbox temp" > /dev/null && break; adb shell input swipe 540 1600 540 1100 300; sleep 1; done; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    else ok=0; echo "  (gearbox temp $1: not in Add a graph)" >> "$OUT/result.txt"; fi
+  else ok=0; echo "  (gearbox temp $1: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  scroll_top; tap_text "All" > /dev/null
+  alive || ok=0
+  if [ $ok = 1 ]; then log "gearbox temp ($1): answered at $2"; else log "gearbox temp ($1): FAILED"; FAIL=1; fi
+}
 # Record drive on the Graphs tab in the 2.5.34 styles (George, 2.5.35: it went missing there):
 # connected to the demo car, it must show under Saved drives.
 graph_record_style() {   # $1 style
@@ -1020,6 +1052,7 @@ drives_by_car() {   # $1 style
 }
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
   enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
+  gearbox_live_make "Jeep,2020,Wrangler" "7E1 2204FE"; gearbox_live_make "Toyota,2020,Camry" "701 221627"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
   graph_record_style "Pit lane"; graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
   # Asphalt again, as the rest of the tour expects.

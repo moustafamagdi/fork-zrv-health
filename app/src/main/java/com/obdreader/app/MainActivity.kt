@@ -211,8 +211,8 @@ open class MainActivity : AppCompatActivity() {
 
     /**
      * The maker readings the chosen car can graph or show in a readout (see [com.obdreader.app.obd.MakerLive]):
-     * Subaru's transmission temperature on a Subaru. Worked out again when the car changes, since
-     * choosing a car doesn't rebuild the screen.
+     * the transmission temperature (Gearbox temp) on the makes Enhanced diagnostics reads it for.
+     * Worked out again when the car changes, since choosing a car doesn't rebuild the screen.
      */
     internal val makerLive: List<com.obdreader.app.obd.MakerLive.Live> get() {
         val car = com.obdreader.app.session.AppPrefs.savedCar(prefs)

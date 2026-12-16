@@ -53,6 +53,12 @@ object EnhancedReadings {
     private fun r(id: String, name: String, module: String, header: String?, request: String, unit: String, decimals: Int, decode: (IntArray) -> Double?) =
         Reading(id, name, module, header, header?.let { replyFor(it) }, request, unit, decimals, decode)
 
+    /**
+     * A transmission temperature only when it's one a gearbox can have (-40 to 200 °C): some cars
+     * answer "no reading yet" with the highest number the request can carry.
+     */
+    private fun gearbox(c: Double?): Double? = c?.takeIf { it in -40.0..200.0 }
+
     /** The usual answer address: + 8 for 11-bit addresses; for 29-bit ones ("18DA1EF1"), the two addresses swapped ("18DAF11E"). */
     internal fun replyFor(h: String): String =
         if (h.length == 8) h.substring(0, 4) + h.substring(6, 8) + h.substring(4, 6)
@@ -69,6 +75,9 @@ object EnhancedReadings {
         r("ford.trans_temp", "Transmission fluid temperature", TCM, "7E1", "221E1C", "°C", 1) { b -> s(b, 0, 2)?.div(16) },
         r("ford.trans_temp", "Transmission fluid temperature", TCM, "7E1", "221674", "°C", 1) { b -> u(b, 0, 2)?.let { (it / 8 - 32) * 5 / 9 } },
         r("ford.trans_temp", "Transmission fluid temperature", PCM, "7E0", "221674", "°C", 1) { b -> u(b, 0, 2)?.let { (it / 8 - 32) * 5 / 9 } },
+        // Hybrids and plug-ins (2020 on Escape/Kuga, Maverick, Mondeo and Fusion hybrids, C-Max) give it
+        // from the hybrid transmission computer at 7E6, the same way.
+        r("ford.trans_temp", "Transmission fluid temperature", TCM, "7E6", "221E1C", "°C", 1) { b -> gearbox(s(b, 0, 2)?.div(16)) },
         r("ford.gear", "Gear engaged", PCM, "7E0", "221E12", "", 0) { b -> u(b, 0, 1) },
         r("ford.oil_life", "Oil life remaining", PCM, "7E0", "22054B", "%", 0) { b -> u(b, 0, 1) },
         r("ford.fuel_pump", "Fuel pump duty", PCM, "7E0", "220307", "%", 0) { b -> u(b, 0, 1)?.times(100)?.div(255) },
@@ -86,6 +95,14 @@ object EnhancedReadings {
         // in 1/256 °C above -40: from the transmission computer, or the engine computer on some cars.
         r("toyota.trans_temp", "Transmission fluid temperature", TCM, "7E1", "2182", "°C", 0) { b -> u(b, 0, 2)?.let { it / 256 - 40 } },
         r("toyota.trans_temp", "Transmission fluid temperature", PCM, "7E0", "2182", "°C", 0) { b -> u(b, 0, 2)?.let { it / 256 - 40 } },
+        // 2018 on (8- and 10-speed automatics and the Direct Shift CVT): the same 1/256 °C above -40, under a
+        // newer number, from the transmission computer at 701 or the engine computer at 700.
+        r("toyota.trans_temp", "Transmission fluid temperature", TCM, "701", "221627", "°C", 0) { b -> gearbox(u(b, 0, 2)?.let { it / 256 - 40 }) },
+        r("toyota.trans_temp", "Transmission fluid temperature", PCM, "700", "221627", "°C", 0) { b -> gearbox(u(b, 0, 2)?.let { it / 256 - 40 }) },
+        // Hybrids: the transaxle's oil temperature, from the hybrid control computer at 7D2 (third byte).
+        r("toyota.trans_temp", "Transmission fluid temperature", "Hybrid system", "7D2", "221040", "°C", 0) { b -> gearbox(u(b, 2, 1)?.minus(40)) },
+        // The GR Yaris and GR Corolla (manual gearbox), from the engine computer at 700.
+        r("toyota.trans_temp", "Transmission fluid temperature", PCM, "700", "221638", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) },
         r("toyota.converter_temp", "Torque converter fluid temperature", TCM, "7E1", "2182", "°C", 0) { b -> u(b, 2, 2)?.let { it / 256 - 40 } },
         r("toyota.converter_temp", "Torque converter fluid temperature", PCM, "7E0", "2182", "°C", 0) { b -> u(b, 2, 2)?.let { it / 256 - 40 } },
     )
@@ -171,6 +188,11 @@ object EnhancedReadings {
     private val GM = listOf(
         r("gm.trans_temp", "Transmission fluid temperature", TCM, "7E2", "221940", "°C", 0) { b -> u(b, 0, 1)?.minus(40) },
         r("gm.trans_temp", "Transmission fluid temperature", PCM, "7E0", "221940", "°C", 0) { b -> u(b, 0, 1)?.minus(40) },
+        // 2022 on (Silverado, Colorado, Tahoe and their GMC twins): the same number, but the transmission
+        // computer sits on a 29-bit address with GM's own priority (14) and answers from 142AF1xx;
+        // heavy-duty Silverados and the CT4 at xx = 11.
+        r("gm.trans_temp", "Transmission fluid temperature", TCM, "14DA18F1", "221940", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) }.copy(reply = "142AF118"),
+        r("gm.trans_temp", "Transmission fluid temperature", TCM, "14DA11F1", "221940", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) }.copy(reply = "142AF111"),
     )
 
     /**
@@ -204,12 +226,58 @@ object EnhancedReadings {
         r("honda.trans_temp", "Transmission fluid temperature", TCM, "18DA1EF1", "223083", "°C", 0) { b -> u(b, 14, 1)?.minus(40) },
         r("honda.trans_temp", "Transmission fluid temperature", TCM, "18DA1EF1", "222201", "°C", 0) { b -> u(b, 26, 1)?.minus(40) },
         r("honda.trans_temp", "Transmission fluid temperature", TCM, "18DA1DF1", "222201", "°C", 0) { b -> u(b, 26, 1)?.minus(40) },
+        // The 2016 on Civic's CVT, under its own number (same byte).
+        r("honda.trans_temp", "Transmission fluid temperature", TCM, "18DA1EF1", "222301", "°C", 0) { b -> gearbox(u(b, 26, 1)?.minus(40)) },
     )
 
     /** Mazda's own cars (the Ford-built ones get Ford's list): transmission fluid temperature, under the number Ford uses too. */
     private val MAZDA = listOf(
         r("mazda.trans_temp", "Transmission fluid temperature", TCM, "7E1", "221E1C", "°C", 1) { b -> s(b, 0, 2)?.div(16) },
         r("mazda.trans_temp", "Transmission fluid temperature", PCM, "7E0", "221E1C", "°C", 1) { b -> s(b, 0, 2)?.div(16) },
+    )
+
+    /**
+     * Jeep, Ram, Chrysler and Dodge from about 2012, and the Alfa Romeo Giulia and Maserati Ghibli (8- and
+     * 9-speed automatics): transmission fluid temperature from the transmission computer, at 7E1 or, on
+     * newer cars (2014 on Cherokee, Compass, Renegade, 2021 on Grand Cherokee, 2025 on Ram), at 18DA18F1.
+     */
+    private val FCA = listOf(
+        r("fca.trans_temp", "Transmission fluid temperature", TCM, "7E1", "2204FE", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) },
+        r("fca.trans_temp", "Transmission fluid temperature", TCM, "18DA18F1", "2204FE", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) },
+    )
+
+    /**
+     * The Mercedes-built 5-speed automatic in the 2012–2018 Wrangler (JK) and the older Challenger and
+     * Charger: A - 50 °C, the 5th byte of one request or the 12th of another (as on Mercedes' own 7-speed).
+     */
+    private val FCA_W5A580 = listOf(
+        r("fca.trans_temp", "Transmission fluid temperature", TCM, "7E1", "215C", "°C", 0) { b -> gearbox(u(b, 4, 1)?.minus(50)) },
+        r("fca.trans_temp", "Transmission fluid temperature", TCM, "7E1", "2130", "°C", 0) { b -> gearbox(u(b, 11, 1)?.minus(50)) },
+    )
+
+    /**
+     * The 6-speed automatic in the Journey, Grand Caravan (Grand Voyager) and older Rams, from the engine
+     * computer, in 1/64 °F.
+     */
+    private val FCA_62TE = listOf(
+        r("fca.trans_temp", "Transmission fluid temperature", PCM, "7E0", "22B010", "°C", 0) { b -> gearbox(u(b, 0, 2)?.let { (it / 64 - 32) * 5 / 9 }) },
+        r("fca.trans_temp", "Transmission fluid temperature", PCM, "7E0", "2118", "°C", 0) { b -> gearbox(u(b, 0, 2)?.let { (it / 64 - 32) * 5 / 9 }) },
+    )
+
+    /** Mercedes-Benz 7G-Tronic and 9G-Tronic: A - 50 °C, the 12th byte, under the newer request then the older. */
+    private val MERCEDES = listOf(
+        r("mercedes.trans_temp", "Transmission fluid temperature", TCM, "7E1", "220230", "°C", 0) { b -> gearbox(u(b, 11, 1)?.minus(50)) },
+        r("mercedes.trans_temp", "Transmission fluid temperature", TCM, "7E1", "2130", "°C", 0) { b -> gearbox(u(b, 11, 1)?.minus(50)) },
+    )
+
+    /** Peugeot's EAT6 and EAT8 automatics: the gearbox computer at 6A9, which answers from 689. */
+    private val PEUGEOT = listOf(
+        r("peugeot.trans_temp", "Transmission fluid temperature", TCM, "6A9", "22D550", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) }.copy(reply = "689"),
+    )
+
+    /** The 2022 on Mitsubishi Outlander, built with the 2021 on Nissan X-Trail: the same request as Nissan's newer cars. */
+    private val MITSUBISHI = listOf(
+        r("mitsubishi.trans_temp", "Transmission fluid temperature", TCM, "18DA18F1", "222170", "°C", 0) { b -> gearbox(u(b, 29, 1)?.minus(40)) },
     )
 
     /** Opel and Vauxhall: GM's own read service, 1A, on the engine computer. */
@@ -240,6 +308,15 @@ object EnhancedReadings {
         if (m == "nissan" && mo == "leaf" && (year == null || year <= 2017)) list += LEAF
         if (m == "renault" && mo == "zoe" && (year == null || year <= 2019)) list += ZOE
         if (m == "opel / vauxhall" || m == "opel" || m == "vauxhall") list += OPEL
+        val fca = m in setOf("jeep", "ram", "chrysler", "dodge") || (m == "alfa romeo" && mo == "giulia") || (m == "maserati" && mo == "ghibli")
+        if (fca) list += FCA
+        if ((m == "jeep" && mo == "wrangler" && (year == null || year <= 2018)) ||
+            (m == "dodge" && (mo == "challenger" || mo == "charger") && (year == null || year <= 2014))) list += FCA_W5A580
+        if ((m == "dodge" && (mo == "journey" || mo == "grand caravan")) || (m == "chrysler" && mo == "voyager / town & country") ||
+            (m == "ram" && (year == null || year <= 2016) && (mo == "1500" || mo == "2500 / 3500"))) list += FCA_62TE
+        if (m == "mercedes-benz") list += MERCEDES
+        if (m == "peugeot") list += PEUGEOT
+        if (m == "mitsubishi" && mo == "outlander" && (year == null || year >= 2022)) list += MITSUBISHI
         return list
     }
 
@@ -254,7 +331,8 @@ object EnhancedReadings {
     fun known(tried: List<Reading>): Int = tried.distinctBy { it.id }.size
 
     /** Every reading, for tests. */
-    val ALL: List<Reading> get() = FORD + TOYOTA + SUBARU + SUBARU_ENGINE + GM + NISSAN + HYUNDAI_KIA + HONDA + MAZDA + LEAF + ZOE + OPEL
+    val ALL: List<Reading> get() = FORD + TOYOTA + SUBARU + SUBARU_ENGINE + GM + NISSAN + HYUNDAI_KIA + HONDA + MAZDA + LEAF + ZOE + OPEL +
+        FCA + FCA_W5A580 + FCA_62TE + MERCEDES + PEUGEOT + MITSUBISHI
 
     /**
      * Module information: the identifiers every UDS module is meant to answer (ISO 14229), so it
