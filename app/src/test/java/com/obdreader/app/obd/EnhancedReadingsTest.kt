@@ -231,4 +231,20 @@ class EnhancedReadingsTest {
         assertTrue(sent.toString(), sent.containsAll(listOf("ATSH 7DF", "ATSP6")))
         assertTrue(sent.toString(), "222202" !in sent)
     }
+    @Test
+    fun noReadingIsEverAskedOfAnAirbagModule() {
+        // Every make and model the app lists, in every year it was sold: none of the enhanced readings it
+        // would ask for (Enhanced diagnostics, Gearbox temp) points at one of that make's airbag addresses.
+        VehicleCatalog.MAKES.forEach { make ->
+            val airbag = ModuleScan.airbagAddresses(make.name)
+            make.models.forEach { model ->
+                (model.from..model.to).forEach { year ->
+                    EnhancedReadings.forCar(make.name, model.name, year).forEach { r ->
+                        val h = r.header ?: return@forEach
+                        assertTrue("${make.name} ${model.name} $year: ${r.id} at $h", h !in airbag)
+                    }
+                }
+            }
+        }
+    }
 }
