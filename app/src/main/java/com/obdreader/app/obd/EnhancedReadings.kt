@@ -275,6 +275,21 @@ object EnhancedReadings {
         r("peugeot.trans_temp", "Transmission fluid temperature", TCM, "6A9", "22D550", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) }.copy(reply = "689"),
     )
 
+    /**
+     * Citroën, DS and the 2019 and later Opels and Vauxhalls: the same EAT6 and EAT8 gearboxes and gearbox
+     * computer as Peugeot's, so the same number. No answers recorded from these makes yet, so unconfirmed
+     * (George's choice, 2.5.36).
+     */
+    private val PEUGEOT_SIBLINGS = PEUGEOT.map { it.copy(confirmed = false) }
+
+    /**
+     * The 2013 and later Range Rover (ZF 8-speed): transmission fluid temperature from the transmission
+     * computer, A - 40 °C. Answers recorded from one model only, so unconfirmed (George's choice, 2.5.36).
+     */
+    private val RANGE_ROVER = listOf(
+        r("landrover.trans_temp", "Transmission fluid temperature", TCM, "7E1", "221E69", "°C", 0) { b -> gearbox(u(b, 0, 1)?.minus(40)) },
+    ).map { it.copy(confirmed = false) }
+
     /** The 2022 on Mitsubishi Outlander, built with the 2021 on Nissan X-Trail: the same request as Nissan's newer cars. */
     private val MITSUBISHI = listOf(
         r("mitsubishi.trans_temp", "Transmission fluid temperature", TCM, "18DA18F1", "222170", "°C", 0) { b -> gearbox(u(b, 29, 1)?.minus(40)) },
@@ -316,6 +331,9 @@ object EnhancedReadings {
             (m == "ram" && (year == null || year <= 2016) && (mo == "1500" || mo == "2500 / 3500"))) list += FCA_62TE
         if (m == "mercedes-benz") list += MERCEDES
         if (m == "peugeot") list += PEUGEOT
+        if (m == "citroën" || m == "citroen" || m == "ds" ||
+            ((m == "opel / vauxhall" || m == "opel" || m == "vauxhall") && (year == null || year >= 2019))) list += PEUGEOT_SIBLINGS
+        if (m == "land rover" && mo == "range rover" && (year == null || year >= 2013)) list += RANGE_ROVER
         if (m == "mitsubishi" && mo == "outlander" && (year == null || year >= 2022)) list += MITSUBISHI
         return list
     }
@@ -332,7 +350,7 @@ object EnhancedReadings {
 
     /** Every reading, for tests. */
     val ALL: List<Reading> get() = FORD + TOYOTA + SUBARU + SUBARU_ENGINE + GM + NISSAN + HYUNDAI_KIA + HONDA + MAZDA + LEAF + ZOE + OPEL +
-        FCA + FCA_W5A580 + FCA_62TE + MERCEDES + PEUGEOT + MITSUBISHI
+        FCA + FCA_W5A580 + FCA_62TE + MERCEDES + PEUGEOT + RANGE_ROVER + MITSUBISHI
 
     /**
      * Module information: the identifiers every UDS module is meant to answer (ISO 14229), so it

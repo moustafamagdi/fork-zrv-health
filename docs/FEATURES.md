@@ -77,7 +77,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 - **Your order:** drag graphs into the order you like.
 - **More readings:** fuel trims, oxygen sensors, fuel and rail pressure, EGR, catalyst and exhaust temperatures, fuel rate, ethanol, torque, pedal and throttle positions, gear ratio, odometer, AdBlue dosing and more, whichever your car reports.
 - **Readings that explain themselves:** fuel trims and oxygen sensors say in plain words what they tell you.
-- **Gearbox temp:** the transmission fluid temperature as a graph or a Dashboard readout, on Ford, Lincoln, Mazda, Toyota, Lexus, Subaru, Holden, Chevrolet, GMC, Cadillac, Buick, Nissan, Infiniti, Hyundai, Kia, Genesis, Honda, Acura, Jeep, Ram, Chrysler, Dodge, Alfa Romeo Giulia, Maserati Ghibli, Mercedes-Benz, Peugeot and the 2022 and later Mitsubishi Outlander, where the car reports it.
+- **Gearbox temp:** the transmission fluid temperature as a graph or a Dashboard readout, on Ford, Lincoln, Mazda, Toyota, Lexus, Subaru, Holden, Chevrolet, GMC, Cadillac, Buick, Nissan, Infiniti, Hyundai, Kia, Genesis, Honda, Acura, Jeep, Ram, Chrysler, Dodge, Alfa Romeo Giulia, Maserati Ghibli, Mercedes-Benz, Peugeot and the 2022 and later Mitsubishi Outlander, and (unconfirmed) Citroën, DS, newer Opel and Vauxhall and the Range Rover, where the car reports it.
 - **Record drive from Graphs:** start or stop a recording while watching the graphs.
 
 ## Driving score and trips
@@ -124,7 +124,7 @@ OBD2 Reader is free, has no account and no ads, and is strictly **read-only**: i
 
 ## Maker readings and EV battery
 
-- **Enhanced diagnostics:** readings makers added beyond standard OBD2, such as transmission temperature, oil temperature, oil life, gear and odometer, on Ford, Mazda, Toyota, Lexus, Subaru, Nissan, Infiniti, Honda, Acura, Hyundai, Kia, Genesis, GM, Holden, Jeep, Ram, Chrysler, Dodge, Alfa Romeo, Maserati, Mercedes-Benz, Peugeot, Mitsubishi, Opel, Vauxhall, Renault and older Volvos. Readings found by owners rather than the makers are marked as such.
+- **Enhanced diagnostics:** readings makers added beyond standard OBD2, such as transmission temperature, oil temperature, oil life, gear and odometer, on Ford, Mazda, Toyota, Lexus, Subaru, Nissan, Infiniti, Honda, Acura, Hyundai, Kia, Genesis, GM, Holden, Jeep, Ram, Chrysler, Dodge, Alfa Romeo, Maserati, Mercedes-Benz, Peugeot, Citroën, DS, Mitsubishi, Range Rover, Opel, Vauxhall, Renault and older Volvos. Readings found by owners rather than the makers are marked as such.
 - **EV battery:** the high-voltage battery's charge on hybrids and electric cars, and while charging, how fast it's going, about how many kW and when it'll reach 80 % or full, with a graph.
 - **Owner-found EV readings:** extra battery readings on some models, such as the early Nissan Leaf and Renault Zoe, marked Unofficial.
 

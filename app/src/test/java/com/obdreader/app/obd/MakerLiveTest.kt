@@ -31,6 +31,9 @@ class MakerLiveTest {
             Triple("Jeep", "Wrangler", 2020), Triple("Ram", "1500", 2020), Triple("Chrysler", "300 / 300C", 2016),
             Triple("Dodge", "Journey", 2012), Triple("Alfa Romeo", "Giulia", 2018), Triple("Maserati", "Ghibli", 2018),
             Triple("Mercedes-Benz", "E-Class", 2016), Triple("Peugeot", "308", 2020), Triple("Mitsubishi", "Outlander", 2023),
+            // Unconfirmed, by George's choice: no recorded answers (Citroën, DS, Opel) or one model's only (Range Rover).
+            Triple("Citroën", "C5 Aircross", 2020), Triple("DS", "DS7", 2020), Triple("Opel / Vauxhall", "Mokka", 2021),
+            Triple("Land Rover", "Range Rover", 2018),
         ).forEach { (make, model, year) ->
             val live = MakerLive.forCar(make, model, year)
             assertEquals("$make $model", listOf(MakerLive.TRANS_TEMP), live.map { it.first.key })
@@ -43,7 +46,7 @@ class MakerLiveTest {
     @Test fun makesAndModelsWithoutRealCarRecordingsDontGetIt() {
         listOf(
             Triple("Volkswagen", "Golf", 2018), Triple("Audi", "A3", 2018), Triple("BMW", "3 Series", 2018),
-            Triple("Volvo", "XC60", 2020), Triple("Land Rover", "Range Rover", 2020), Triple("Citroën", "C5 Aircross", 2020),
+            Triple("Volvo", "XC60", 2020), Triple("Land Rover", "Range Rover Sport", 2020), Triple("Opel / Vauxhall", "Astra", 2015),
             Triple("Suzuki", "Swift", 2020), Triple("Isuzu", "D-Max", 2020), Triple("Mazda", "BT-50", 2022),
             Triple("Mitsubishi", "Outlander", 2019), Triple("Mitsubishi", "Triton", 2020), Triple("Alfa Romeo", "Giulietta", 2015),
             Triple("Fiat", "500X", 2018), Triple("Nissan", "Leaf", 2020),
@@ -82,6 +85,17 @@ class MakerLiveTest {
         assertEquals(17.0, at("Peugeot", "308", 2019, "6A9", "22D550").decode(intArrayOf(0x39))!!, 1e-9)
         // A "no reading yet" answer at the top of the range isn't shown as a temperature.
         assertNull(at("Dodge", "Grand Caravan", 2017, "7E0", "22B010").decode(intArrayOf(0xFF, 0x40)))
+    }
+
+    @Test fun theUnconfirmedOnesAreMarkedSo() {
+        val c5 = MakerLive.forCar("Citroën", "C5 Aircross", 2020).single().second.single()
+        assertTrue(!c5.confirmed && c5.header == "6A9" && c5.reply == "689" && c5.request == "22D550")
+        val rr = MakerLive.forCar("Land Rover", "Range Rover", 2018).single().second.single()
+        assertTrue(!rr.confirmed && rr.header == "7E1" && rr.request == "221E69")
+        // A recorded Range Rover answer: 0x88 is 96 °C.
+        assertEquals(96.0, rr.decode(intArrayOf(0x88))!!, 1e-9)
+        // Peugeot's own stays confirmed.
+        assertTrue(MakerLive.forCar("Peugeot", "3008", 2020).single().second.single().confirmed)
     }
 
     @Test fun itIsATemperatureInTheEngineGroup() {

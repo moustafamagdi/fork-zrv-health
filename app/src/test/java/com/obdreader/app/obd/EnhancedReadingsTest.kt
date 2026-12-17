@@ -24,9 +24,9 @@ class EnhancedReadingsTest {
         assertEquals(setOf("mazda.trans_temp"), EnhancedReadings.forCar("Mazda", "Mazda3", 2015).map { it.id }.toSet())
         assertTrue(EnhancedReadings.forCar("Nissan", "Leaf", 2015).any { it.id == "leaf.soc" })
         assertTrue(EnhancedReadings.forCar("Nissan", "Leaf", 2020).none { it.id.startsWith("leaf") })
-        // Peugeot: only its gearbox's temperature (2.5.36); Citroën, with no recorded answers yet, gets nothing.
+        // Peugeot: only its gearbox's temperature (2.5.36); Citroën gets the same, marked unconfirmed.
         assertEquals(setOf("peugeot.trans_temp"), EnhancedReadings.forCar("Peugeot", "308", 2018).map { it.id }.toSet())
-        assertTrue(EnhancedReadings.forCar("Citroën", "C5 Aircross", 2020).isEmpty())
+        assertTrue(EnhancedReadings.forCar("Citroën", "C5 Aircross", 2020).all { it.id == "peugeot.trans_temp" && !it.confirmed })
         // Every request is a read the guard lets through, and no reading is listed twice under the same number.
         EnhancedReadings.ALL.forEach { assertTrue(it.request, ReadOnlyGuard.isAllowed(it.request)) }
         assertEquals(EnhancedReadings.ALL.size, EnhancedReadings.ALL.map { Triple(it.id, it.header, it.request) }.toSet().size)
@@ -86,8 +86,8 @@ class EnhancedReadingsTest {
         assertTrue(engine("Outback", 2016).isEmpty())
         assertTrue(engine("Crosstrek / XV", 2016).isEmpty())
         assertTrue(engine("Forester", 2016).none { it.confirmed })
-        // Everything else stays confirmed.
-        assertTrue(EnhancedReadings.ALL.filter { !it.id.startsWith("subaru.") || it.header != "7E0" }.all { it.confirmed })
+        // Everything else stays confirmed, but for the Range Rover's gearbox temperature (one model's answers only).
+        assertTrue(EnhancedReadings.ALL.filter { (!it.id.startsWith("subaru.") || it.header != "7E0") && it.id != "landrover.trans_temp" }.all { it.confirmed })
         // Oil temperature: the Forester/WRX number first, then the Ascent's; it counts once.
         val tried = EnhancedReadings.forCar("Subaru", "Ascent", 2020)
         assertEquals(listOf("2210AF", "229D5C"), tried.filter { it.id == "subaru.oil_temp" }.map { it.request })
