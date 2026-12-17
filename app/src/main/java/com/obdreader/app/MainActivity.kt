@@ -214,14 +214,23 @@ open class MainActivity : AppCompatActivity() {
      * the transmission temperature (Gearbox temp) on the makes Enhanced diagnostics reads it for.
      * Worked out again when the car changes, since choosing a car doesn't rebuild the screen.
      */
-    internal val makerLive: List<com.obdreader.app.obd.MakerLive.Live> get() {
+    internal val makerLive: List<com.obdreader.app.obd.MakerLive.Live> get() = makerLiveForCar().map { it.first }
+
+    /**
+     * The maker readings whose every request for the chosen car is unconfirmed (no owner's
+     * recorded answer yet), so the pickers can mark them the way Enhanced diagnostics does.
+     */
+    internal val makerUnconfirmed: Set<String> get() = makerLiveForCar().filter { it.second }.map { it.first.key }.toSet()
+
+    /** Each maker reading for the chosen car, with whether it's unconfirmed. */
+    private fun makerLiveForCar(): List<Pair<com.obdreader.app.obd.MakerLive.Live, Boolean>> {
         val car = com.obdreader.app.session.AppPrefs.savedCar(prefs)
         val id = car?.let { "${it.make}|${it.model}|${it.year}" } ?: "vin:${ObdSession.state.value.vin}"
         makerLiveFor?.takeIf { it.first == id }?.let { return it.second }
         return com.obdreader.app.obd.MakerLive.forCar(ObdSession.carMake(this), ObdSession.carModel(this), ObdSession.carYear(this))
-            .map { it.first }.also { makerLiveFor = id to it }
+            .map { (live, readings) -> live to readings.none { it.confirmed } }.also { makerLiveFor = id to it }
     }
-    private var makerLiveFor: Pair<String, List<com.obdreader.app.obd.MakerLive.Live>>? = null
+    private var makerLiveFor: Pair<String, List<Pair<com.obdreader.app.obd.MakerLive.Live, Boolean>>>? = null
 
     /** What the main readouts show, chosen under Diagnostics → Dashboard readouts. Coolant, fuel and battery to start with. */
     internal val slots: List<String> by lazy {

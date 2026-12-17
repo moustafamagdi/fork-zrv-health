@@ -222,11 +222,13 @@ internal fun MainActivity.showAddGraph() {
     val sheet = choiceSheet(getString(R.string.graphs_add_title)) { body, open ->
         sheetNote(body, getString(R.string.graphs_add_sub, MAX_GRAPHS))
         val byKey = graphChoices(ObdSession.state.value.supported).associateBy { it.key }
+        val unconfirmedKeys = makerUnconfirmed
         for ((group, keys) in com.obdreader.app.obd.ReadingGroups.sort(byKey.keys)) {
             sheetHeading(body, group.label)
             for (k in keys) {
                 val ch = byKey.getValue(k)
                 val label = graphLabel(k)
+                val unconfirmed = k in unconfirmedKeys
                 val check = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
                     isChecked = k in graphChosen; isClickable = false; isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -249,12 +251,19 @@ internal fun MainActivity.showAddGraph() {
                             info.className = android.widget.CheckBox::class.java.name
                         }
                     })
-                    contentDescription = label
+                    contentDescription = if (unconfirmed) "$label, ${getString(R.string.unconfirmed)}" else label
                     addView(View(this@showAddGraph).apply {
                         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(graphColour(k)) }
                     }, LinearLayout.LayoutParams(dp(10f).toInt(), dp(10f).toInt()).apply { marginEnd = dp(12f).toInt() })
-                    addView(TextView(this@showAddGraph).apply {
-                        text = label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(themeColor(R.attr.obdTextPrimary))
+                    addView(LinearLayout(this@showAddGraph).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(TextView(this@showAddGraph).apply {
+                            text = label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(themeColor(R.attr.obdTextPrimary))
+                        })
+                        // The same marking Enhanced diagnostics uses, on a second line under the name.
+                        if (unconfirmed) addView(TextView(this@showAddGraph).apply {
+                            text = getString(R.string.unconfirmed); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(themeColor(R.attr.obdTextSecondary))
+                        })
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8f).toInt() })
                     addView(check)
