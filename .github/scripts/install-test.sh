@@ -852,8 +852,11 @@ subaru_cvt_live() {   # $1 style
   local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
   local ok=1
   app_front; adb logcat -c
-  tap_tab Dashboard; sleep 2; tap_tab Graphs; sleep 3; scroll_top
-  tap_text "All" > /dev/null; sleep 1
+  tap_tab Dashboard; sleep 2; tap_tab Graphs; sleep 3
+  # Graphs keeps its scroll position, often at the bottom (Record drive): fling all the way to the top,
+  # since tap_scrolled only scrolls down.
+  for k in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 1
+  tap_exact "All" > /dev/null; sleep 1
   if tap_scrolled "+ Add a graph"; then
     sleep 2
     local got=0
@@ -867,6 +870,7 @@ subaru_cvt_live() {   # $1 style
       adb logcat -d -s OBD2Live:I > "$OUT/live-cvt-$slug.txt" 2>/dev/null
       grep -q "maker reading SCVT answered at 7E1 2210D2" "$OUT/live-cvt-$slug.txt" || { ok=0; echo "  (subaru cvt: graph added, but no answer logged)" >> "$OUT/result.txt"; }
       # Take the graph off again.
+      for k in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 1
       tap_scrolled "+ Add a graph" && { sleep 2; for i in 1 2 3 4 5 6; do tap_text "Gearbox temp" > /dev/null && break; adb shell input swipe 540 1600 540 1100 300; sleep 1; done; [ $oil = 1 ] && tap_text "Oil temp" > /dev/null; adb shell input keyevent KEYCODE_BACK; sleep 1; }
     else ok=0; echo "  (subaru cvt: not in Add a graph)" >> "$OUT/result.txt"; fi
   else ok=0; shot "17x-cvt-no-add-graph-$slug"; echo "  (subaru cvt: Add a graph not opened)" >> "$OUT/result.txt"; fi
