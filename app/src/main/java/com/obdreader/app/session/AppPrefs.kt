@@ -69,6 +69,9 @@ object AppPrefs {
     const val ZRV_ODOMETER = "zrv_odometer"
     const val ZRV_MAINT_ITEMS = "zrv_maint_items"
     const val ZRV_MAINT_HISTORY = "zrv_maint_history"
+    /** ZR-V Health experimental Honda probe: the last run's full log text and when it ran. */
+    const val ZRV_PROBE_LOG = "zrv_probe_log"
+    const val ZRV_PROBE_AT = "zrv_probe_at"
     const val ROUTE_YES = "route_yes"
     const val ROUTE_FILE = "obd_reader_route"
 
