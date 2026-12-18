@@ -44,9 +44,10 @@ object Pids {
      * supported-readings answer. They aren't on the Dashboard by default: they can be graphed and
      * picked for the Dashboard's readouts. Engine oil pressure and oil life aren't here because the
      * standard has no service 01 reading for them (some makers offer them as their own readings).
-     * Turbo speed, boost pressure control, diesel particulate filter pressure and temperature, and
-     * the NOx sensor aren't either: the standard lists them, but their layout and scaling aren't
-     * published openly, and the app doesn't guess.
+     * Turbo speed, diesel particulate filter pressure and temperature, and the NOx sensor aren't
+     * either: the standard lists them, but their layout and scaling aren't published openly, and
+     * the app doesn't guess. (Boost pressure control and wastegate control were added by the
+     * ZR-V Health fork, with layouts from the OBDb SAEJ1979 signal set.)
      *
      * Fuel system status (03) and fuel type (51) are codes, not amounts: they're read like the others
      * and shown as words (see [FuelInfo]), never graphed.
@@ -105,6 +106,21 @@ object Pids {
         Pid(0x61, "Driver demand torque", "%", 0, 1, false, -25.0, 100.0, null) { it[0] - 125.0 },
         Pid(0x62, "Actual torque", "%", 0, 1, false, -25.0, 100.0, null) { it[0] - 125.0 },
         Pid(0x63, "Reference torque", "Nm", 0, 2, false, 0.0, 1000.0, null) { (it[0] * 256 + it[1]).toDouble() },
+        // ZR-V Health: boost and wastegate, verified as supported on the petrol ZR-V. Layouts and
+        // scaling per SAE J1979 as listed in the OBDb SAEJ1979 signal set. One value per PID is
+        // shown (the actual), as readings are keyed by PID hex.
+        Pid(0x70, "Boost pressure (actual)", "kPa", 0, 10, false, 0.0, 300.0, null) { b ->
+            // Byte A: bit 0 = commanded A, bit 1 = actual A, bit 2 = A status, bits 3-5 the same
+            // for B. BC commanded A, DE actual A, FG commanded B, HI actual B, each
+            // (256 * hi + lo) / 32 kPa; J holds the control statuses.
+            if (b[0] and 2 == 0) Double.NaN else (b[3] * 256 + b[4]) / 32.0
+        },
+        Pid(0x72, "Wastegate position", "%", 0, 5, false, 0.0, 100.0, null) { b ->
+            // Byte A: bit 0 = commanded A, bit 1 = actual A, bit 2 = commanded B, bit 3 = actual B.
+            // B commanded A, C actual A, D commanded B, E actual B, each byte * 100 / 255 %.
+            // 0% is fully closed (full boost), 100% fully open (boost dumped).
+            if (b[0] and 2 == 0) Double.NaN else b[2] * 100.0 / 255.0
+        },
         Pid(0x78, "Exhaust gas temp, bank 1", "°C", 0, 9, false, 0.0, 1000.0, null) { egt(it) },
         Pid(0x79, "Exhaust gas temp, bank 2", "°C", 0, 9, false, 0.0, 1000.0, null) { egt(it) },
         Pid(0x8E, "Engine friction torque", "%", 0, 1, false, -25.0, 25.0, null) { it[0] - 125.0 },

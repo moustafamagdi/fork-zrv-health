@@ -46,11 +46,8 @@ import java.util.Locale
 
 // ---------- Your car ----------
 
-internal fun MainActivity.savedCar(): VehicleCatalog.Car? {
-    val make = prefs.getString(PREF_CAR_MAKE, null) ?: return null
-    val year = prefs.getInt(PREF_CAR_YEAR, 0).takeIf { it > 0 } ?: return null
-    return VehicleCatalog.Car(make, year, prefs.getString(PREF_CAR_MODEL, null), prefs.getString(PREF_CAR_ENGINE, null))
-}
+internal fun MainActivity.savedCar(): VehicleCatalog.Car? =
+    com.obdreader.app.session.AppPrefs.savedCar(prefs) // ZR-V Health: defaults to the ZR-V
 /** Scales the RPM dial to the chosen engine's redline, or the default 8,000 / 6,500 rpm. */
 internal fun MainActivity.applyRedline() {
     val redline = savedCar()?.let { VehicleCatalog.recommend(it).redline }

@@ -22,6 +22,24 @@ object CarCoverage {
             // Byte A says which sensors are fitted; B is sensor 1, C sensor 2.
             if (b[0] and 1 != 0) b[1] - 40.0 else b[2] - 40.0
         }, "the newer coolant sensor reading, in place of coolant temperature"),
+        // ZR-V Health: the petrol Honda ZR-V reports neither 0F nor 10, but reports the newer
+        // multi-sensor readings 68 and 66 (verified on the car, 2026-12-18). Layouts and scaling
+        // per SAE J1979 as listed in the OBDb SAEJ1979 signal set.
+        StandIn("0F", Pid(0x68, "Intake air (sensor)", "°C", 0, 7, false, -20.0, 80.0, 65.0) { b ->
+            // Byte A: bits 0-5 say which of the six sensors are fitted; B to G are their
+            // temperatures (byte - 40). The first fitted sensor is shown.
+            val i = (0..5).firstOrNull { b[0] and (1 shl it) != 0 }
+            if (i == null) Double.NaN else b[1 + i] - 40.0
+        }, "the newer intake air sensor reading, in place of intake air temperature"),
+        StandIn("10", Pid(0x66, "MAF airflow (sensor)", "g/s", 1, 5, true, 0.0, 100.0, null) { b ->
+            // Byte A: bit 0 = sensor A fitted, bit 1 = sensor B. BC is sensor A, DE sensor B,
+            // each (256 * hi + lo) / 32 g/s.
+            when {
+                b[0] and 1 != 0 -> (b[1] * 256 + b[2]) / 32.0
+                b[0] and 2 != 0 -> (b[3] * 256 + b[4]) / 32.0
+                else -> Double.NaN
+            }
+        }, "the newer MAF sensor reading, in place of MAF airflow"),
     )
 
     /** Stand-ins to use, given what the car supports. */
