@@ -611,6 +611,7 @@ open class MainActivity : AppCompatActivity() {
         setupGraphs()
         startSteps.mark("graphs")
         setupScore()
+        setupZrvV2() // ZR-V Health v2 cards
         // Drawn again in another style while connected: the traces carry on from the last 30 seconds.
         seedDashTraces()
         if (savedInstanceState == null) Exports.cleanUp(this) // shared reports and logs are temporary copies
@@ -994,7 +995,7 @@ open class MainActivity : AppCompatActivity() {
             ObdSession.Phase.ERROR -> Status.ERROR
         }
         setStatus(status, s.title, s.detail)
-        if (pageDiagnostics.visibility == View.VISIBLE) showZrvHealth(s) // ZR-V Health card
+        if (pageDiagnostics.visibility == View.VISIBLE) { showZrvHealth(s); showZrvV2Cards() } // ZR-V Health cards
         updateButtons(connected = s.isConnected, busy = s.phase == ObdSession.Phase.CONNECTING || s.phase == ObdSession.Phase.WAITING)
         if (pageGraphs.visibility == View.VISIBLE) graphRate.setIfChanged(when {
             s.isConnected && s.rate > 0 -> String.format(Locale.US, "%.0f readings a second from %s", s.rate, s.adapterName ?: "the car")
@@ -1314,7 +1315,7 @@ open class MainActivity : AppCompatActivity() {
         pageDashboard.visibility = if (itemId == R.id.nav_dashboard) View.VISIBLE else View.GONE
         pageGraphs.visibility = if (itemId == R.id.nav_graphs) View.VISIBLE else View.GONE
         pageDiagnostics.visibility = if (itemId == R.id.nav_diagnostics) View.VISIBLE else View.GONE
-        if (itemId == R.id.nav_diagnostics) showZrvHealth(ObdSession.state.value)
+        if (itemId == R.id.nav_diagnostics) { showZrvHealth(ObdSession.state.value); showZrvV2Cards() }
         if (itemId != R.id.nav_diagnostics && ::graphRate.isInitialized) {
             // Back on the Dashboard: its traces weren't drawn behind the other tab, so they catch up first.
             if (itemId == R.id.nav_dashboard) seedDashTraces()
