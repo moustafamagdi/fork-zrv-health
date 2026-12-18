@@ -1,0 +1,164 @@
+package com.obdreader.app.obd
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ZrvFuelTest {
+    @Test fun flowFromMafAndLambda() {
+        // 14.7 g/s air at lambda 1 = 1 g/s fuel = 3600/740 L/h.
+        assertEquals(4.8649, FuelMath.flowLph(14.7, 1.0)!!, 0.001)
+        // Warm-idle-like: 2.2 g/s, lambda 1.02.
+        assertEquals(0.7138, FuelMath.flowLph(2.2, 1.02)!!, 0.001)
+        // Richer mixture burns more for the same air.
+        assertTrue(FuelMath.flowLph(14.7, 0.85)!! > FuelMath.flowLph(14.7, 1.0)!!)
+    }
+
+    @Test fun missingLambdaAssumesStoichMissingMafIsNoEstimate() {
+        assertEquals(4.8649, FuelMath.flowLph(14.7, null)!!, 0.001)
+        assertEquals(4.8649, FuelMath.flowLph(14.7, 9.9)!!, 0.001)
+        assertNull(FuelMath.flowLph(null, 1.0))
+        assertNull(FuelMath.flowLph(Double.NaN, 1.0))
+        assertEquals(0.0, FuelMath.flowLph(0.0, 1.0)!!, 0.0)
+    }
+
+    @Test fun correctionIsClamped() {
+        assertEquals(4.8649 * 1.4, FuelMath.flowLph(14.7, 1.0, correction = 2.0)!!, 0.001)
+        assertEquals(4.8649 * 0.7, FuelMath.flowLph(14.7, 1.0, correction = 0.1)!!, 0.001)
+    }
+
+    @Test fun instantNeedsSpeed() {
+        assertEquals(10.0, FuelMath.instantL100(6.0, 60.0)!!, 0.001)
+        assertNull(FuelMath.instantL100(6.0, 3.0))
+        assertNull(FuelMath.instantL100(null, 60.0))
+    }
+
+    @Test fun trackerIntegratesIdleAndMoving() {
+        val idle = FuelTripTracker()
+        for (s in 0..3600) idle.update(s * 1000L, 14.7, 1.0, 0.0, 750.0, coolantC = 90.0)
+        val i = idle.snapshot()
+        assertEquals(4.8649, i.litresRaw, 0.01)
+        assertEquals(i.litresRaw, i.idleLitresRaw, 0.001)
+        assertEquals(0.0, i.distanceKm, 0.001)
+
+        val moving = FuelTripTracker()
+        for (s in 0..600) moving.update(s * 1000L, 29.4, 1.0, 60.0, 2000.0, coolantC = 90.0)
+        val m = moving.snapshot()
+        assertEquals(10.0, m.distanceKm, 0.01)
+        assertEquals(1.6216, m.litresRaw, 0.01)
+        assertEquals(16.216, m.avgL100(1.0)!!, 0.05)
+        assertEquals(0.0, m.idleLitresRaw, 0.001)
+    }
+
+    @Test fun trackerIgnoresGapsAndCountsSeverity() {
+        val t = FuelTripTracker()
+        t.update(0, 14.7, null, 0.0, 900.0, loadPct = 80.0, coolantC = 20.0)
+        t.update(1000, 14.7, null, 0.0, 900.0, loadPct = 80.0, coolantC = 105.0)
+        t.update(60_000, 14.7, 1.0, 0.0, 900.0) // long gap: not counted
+        val s = t.snapshot()
+        assertTrue(s.coldStart)
+        assertEquals(1, s.highLoadSeconds)
+        assertEquals(1, s.hotSeconds)
+        assertEquals(1.0, s.lambdaMissingShare, 0.001)
+        assertTrue(s.litresRaw < 0.01)
+    }
+
+    @Test fun calibrationFromFullFillUps() {
+        val fills = listOf(
+            FillUp(1, 40.0, 50_000.0, true, 2.18, 100.0),
+            FillUp(2, 10.0, 50_200.0, false, 2.18, 110.0),
+            FillUp(3, 30.0, 50_600.0, true, 2.18, 140.0),
+        )
+        val r = FuelCalibration.factor(fills)!!
+        assertEquals(40.0, r.actualLitres, 0.001)
+        assertEquals(40.0, r.estimatedLitres, 0.001)
+        assertEquals(1.0, r.factor, 0.001)
+        // Encode/decode round trip.
+        assertEquals(fills, FillUp.parse(FillUp.encodeAll(fills)))
+    }
+
+    @Test fun calibrationClampsAndNeedsTwoFulls() {
+        assertNull(FuelCalibration.factor(listOf(FillUp(1, 40.0, null, true, null, 0.0))))
+        assertNull(FuelCalibration.factor(listOf(
+            FillUp(1, 40.0, null, true, null, 100.0), FillUp(2, 5.0, null, true, null, 103.0))))
+        val r = FuelCalibration.factor(listOf(
+            FillUp(1, 40.0, null, true, null, 100.0), FillUp(2, 80.0, null, true, null, 140.0)))!!
+        assertEquals(2.0, r.rawFactor, 0.001)
+        assertEquals(1.4, r.factor, 0.001)
+    }
+}
+
+class ZrvMaintenanceTest {
+    private val now = 1_800_000_000_000L
+    private val day = 86_400_000L
+
+    @Test fun dueByKmAndDateWhicheverFirst() {
+        val oil = Maintenance.Item(Maintenance.ItemId.OIL, 10_000, 12, now - 30 * day, 50_000.0)
+        val d = Maintenance.due(oil, now, 55_000.0)
+        assertEquals(Maintenance.Status.OK, d.status)
+        assertEquals(5_000.0, d.remainingKm!!, 0.1)
+        assertTrue(d.remainingDays!! in 330..340)
+        // Date overdue even though km remain.
+        val old = oil.copy(lastDoneMs = now - 400 * day)
+        assertEquals(Maintenance.Status.OVERDUE, Maintenance.due(old, now, 55_000.0).status)
+        // Km overdue even though date remains.
+        assertEquals(Maintenance.Status.OVERDUE, Maintenance.due(oil, now, 61_000.0).status)
+        // Soon within 1,000 km.
+        assertEquals(Maintenance.Status.SOON, Maintenance.due(oil, now, 59_500.0).status)
+    }
+
+    @Test fun unknownWithoutBaseline() {
+        val item = Maintenance.Item(Maintenance.ItemId.AIR_FILTER)
+        assertEquals(Maintenance.Status.UNKNOWN, Maintenance.due(item, now, 60_000.0).status)
+        assertNull(Maintenance.nextDue(listOf(item), now, 60_000.0))
+    }
+
+    @Test fun itemsAndHistoryRoundTrip() {
+        val items = Maintenance.parseItems(null).map {
+            if (it.id == Maintenance.ItemId.OIL) it.copy(intervalKm = 8_000, lastDoneMs = now, lastDoneOdoKm = 55_000.0) else it
+        }
+        assertEquals(items, Maintenance.parseItems(Maintenance.encodeItems(items)))
+        val history = listOf(Maintenance.HistoryEntry(Maintenance.ItemId.OIL, now, 55_000.0, 320.0, "وكيل"))
+        assertEquals(history, Maintenance.parseHistory(Maintenance.encodeHistory(history)))
+    }
+
+    @Test fun odometerAdvancesAndCorrects() {
+        val odo = OdometerEstimate(55_000.0, now).advanced(12.5).advanced(-3.0)
+        assertEquals(55_012.5, odo.currentKm, 0.001)
+        assertEquals(56_000.0, odo.corrected(56_000.0, now).currentKm, 0.001)
+        assertEquals(odo, OdometerEstimate.decode(odo.encode()))
+        assertNull(OdometerEstimate.decode(null))
+    }
+
+    private fun trip(startedAt: Long, km: Double, cold: Boolean, idleSec: Int = 60, driveSec: Int = 900) = TripSummary(
+        startedAt, startedAt + 900_000, km, driveSec, driveSec + idleSec, idleSec, 90.0, 40.0, null,
+        emptyMap(), coldStart = cold,
+    )
+
+    @Test fun oilLifeBaselineAndSeverity() {
+        val oil = Maintenance.Item(Maintenance.ItemId.OIL, 10_000, 12, now - 90 * day, 50_000.0)
+        // Half the km used, gentle recorded use: about 50% left.
+        val gentle = OilLife.estimate(oil, now, 55_000.0, listOf(trip(now - day, 30.0, cold = false)))!!
+        assertEquals(50, gentle.remainingPct)
+        // Many cold short trips drain it faster and say why.
+        val harshTrips = (1..20).map { trip(now - it * day, 4.0, cold = true) }
+        val harsh = OilLife.estimate(oil, now, 55_000.0, harshTrips)!!
+        assertTrue(harsh.remainingPct < gentle.remainingPct)
+        assertTrue(harsh.reasonsAr.isNotEmpty())
+        // No baseline: insufficient data, not a made-up number.
+        assertNull(OilLife.estimate(Maintenance.Item(Maintenance.ItemId.OIL), now, 55_000.0, emptyList()))
+        // Long overdue clamps at zero.
+        assertEquals(0, OilLife.estimate(oil, now, 90_000.0, emptyList())!!.remainingPct)
+    }
+
+    @Test fun tripFuelFieldsRoundTrip() {
+        val t = trip(now, 25.0, cold = true).copy(fuelLitres = 2.5, fuelIdleLitres = 0.3, highLoadSeconds = 45, hotSeconds = 10)
+        val back = TripSummary.decode(t.encode())!!
+        assertEquals(2.5, back.fuelLitres!!, 0.001)
+        assertEquals(0.3, back.fuelIdleLitres!!, 0.001)
+        assertTrue(back.coldStart)
+        assertEquals(45, back.highLoadSeconds)
+        assertEquals(10, back.hotSeconds)
+    }
+}
