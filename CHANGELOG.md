@@ -2,6 +2,9 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.6.0 (18 December 2026)
+- **ZR-V Health.** First version of the fork for the petrol Honda ZR-V 1.5 turbo: Arabic health summary (trouble codes, coolant, charging voltage from PID 42, fuel trims, lambda), metric units and the ZR-V profile by default, and the newer standard readings the car reports — MAF sensor (66) and intake-air sensors (68) now stand in for MAF airflow and intake air, and boost pressure (70) and wastegate position (72) can be graphed.
+
 ## 2.5.36 (16 December 2026)
 - **Gearbox temp on many more makes.** The transmission fluid temperature you could graph and put in a Dashboard readout on a Subaru now works on Ford, Lincoln, Mazda, Toyota, Lexus, Holden, Chevrolet, GMC, Cadillac, Buick, Nissan, Infiniti, Hyundai, Kia, Genesis, Honda and Acura too, using the same reading Enhanced diagnostics already showed on those cars. Choose your car, then find Gearbox temp under Engine in Graphs → Add a graph, or pick it for a readout in Diagnostics → Dashboard readouts.
 - **Newer cars of those makes.** Makers often moved the reading on newer models, so the app now also knows where to find it on 2018 and later Toyotas and Lexuses (Camry, Corolla, RAV4, Kluger, HiLux, LandCruiser 300 and others), Toyota and Lexus hybrids, the GR Yaris and GR Corolla, Ford hybrids (such as the Escape and Kuga hybrids), 2022 and later Chevrolet and GMC trucks, and the 2016 and later Honda Civic. These show in Enhanced diagnostics as well.
