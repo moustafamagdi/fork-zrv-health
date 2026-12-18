@@ -2,6 +2,9 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.7.0 (18 December 2026)
+- **ZR-V Health v2: fuel use and maintenance center (Arabic).** Estimated fuel consumption calculated from the MAF sensor (66) and lambda — instant L/100 km, litres and average per trip, idle fuel, estimated cost at a user-entered price per litre, and calibration against full-tank fill-ups (the car reports neither fuel rate nor fuel level, so this is labelled an estimate until calibrated). A maintenance center with a user-entered odometer advanced by recorded trips, editable service intervals (placeholders, not Honda factory specifications), due/overdue status, service history, and an estimated oil-life percentage adjusted by recorded cold short trips, idling, high load/boost and hot coolant.
+
 ## 2.6.0 (18 December 2026)
 - **ZR-V Health.** First version of the fork for the petrol Honda ZR-V 1.5 turbo: Arabic health summary (trouble codes, coolant, charging voltage from PID 42, fuel trims, lambda), metric units and the ZR-V profile by default, and the newer standard readings the car reports — MAF sensor (66) and intake-air sensors (68) now stand in for MAF airflow and intake air, and boost pressure (70) and wastegate position (72) can be graphed.
 
