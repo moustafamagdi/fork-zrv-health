@@ -991,17 +991,17 @@ object ObdSession {
                 }
                 var result: com.obdreader.app.obd.ZrvProbe.Result? = null
                 var attempt = 0
-                while (attempt < 2) {
+                while (attempt < if (p.minDataBytes >= 39) 3 else 2) {
                     attempt++
                     val target = p.target
                     // On an 11-bit car the adapter briefly switches to the 29-bit form of the
                     // same CAN speed (the ZR-V already talks 29-bit, so usually no switch).
                     val switch = if (target != null && !carIs29Bit()) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
                     val setup = if (target == null) emptyList()
-                        else listOfNotNull(switch?.first) + probe.setupCommands(target)
+                        else listOfNotNull(switch?.first) + probe.setupCommands(target, attempt)
                     val restore = if (target == null) emptyList()
                         else probe.restoreCommands(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
-                    val cmds = setup.map { it to 1500L } + (p.request to 6000L)
+                    val cmds = setup.map { it to 1500L } + (p.request to if (p.minDataBytes >= 39) 12000L else 6000L)
                     val lines = c.sequence(cmds, restore).last()
                     result = probe.classify(p, lines).copy(attempts = attempt)
                     if (!probe.worthRetry(p, result)) break

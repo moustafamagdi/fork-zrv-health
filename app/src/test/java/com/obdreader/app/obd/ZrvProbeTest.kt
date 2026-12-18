@@ -96,14 +96,14 @@ class ZrvProbeTest {
 
     @Test fun headerCommandSequence() {
         assertEquals(
-            listOf("ATCP 18", "ATSH DA10F1", "ATCRA 18DAF110", "ATFCSH 18DA10F1", "ATFCSD 30010A", "ATFCSM 1"),
+            listOf("ATCP 18", "ATSH DA10F1", "ATCRA 18DAF110", "ATFCSH 18DA10F1", "ATAT0", "ATST FF", "ATFCSD 30010A", "ATFCSM 1"),
             ZrvProbe.setupCommands(0x10),
         )
         assertEquals(
-            listOf("ATCP 18", "ATSH DA1EF1", "ATCRA 18DAF11E", "ATFCSH 18DA1EF1", "ATFCSD 30010A", "ATFCSM 1"),
+            listOf("ATCP 18", "ATSH DA1EF1", "ATCRA 18DAF11E", "ATFCSH 18DA1EF1", "ATAT0", "ATST FF", "ATFCSD 30010A", "ATFCSM 1"),
             ZrvProbe.setupCommands(0x1E),
         )
-        assertEquals(listOf("ATFCSM 0", "ATCRA", "ATSH 18DB33F1"), ZrvProbe.restoreCommands("18DB33F1"))
+        assertEquals(listOf("ATFCSM 0", "ATAT1", "ATST 32", "ATCRA", "ATSH 18DB33F1"), ZrvProbe.restoreCommands("18DB33F1"))
     }
 
     @Test fun everyProbeRequestIsReadOnly() {
@@ -174,7 +174,7 @@ class ZrvProbeTest {
             "3:0000005C001A00", "4:5E79499100003F")
         val result = ZrvProbe.classify(probe("cvt_temp"), lines)
         assertEquals(ZrvProbe.Status.OK, result.status)
-        assertTrue(result.decoded!!.contains("المرشح الأساسي r29/d26): 33"))
+        assertTrue(result.decoded!!.contains("مؤكدة r29/d26): 33"))
         assertTrue(result.decoded.contains("مرفوض (r26/d23): -40"))
         assertTrue(result.decoded.contains("r25/d22): 26"))
         val data = ElmParser.extractData(lines, "622301")!!
@@ -232,5 +232,38 @@ class ZrvProbeTest {
         }
         // Engine/TCM probes still retry once.
         assertTrue(ZrvProbe.worthRetry(probe("cvt_temp"), ZrvProbe.classify(probe("cvt_temp"), listOf("NO DATA"))))
+    }
+
+    @Test fun warmOdometerTruncatedShowsCandidateAndRetries() {
+        val lines = listOf("01B", "0:622660801FFF", "1:F3FFF000000000", "2:00000000000000",
+            "3:00006EDA3B2201", "4:00040040408300")
+        val r = ZrvProbe.classify(probe("odo_ecm"), lines)
+        assertTrue(r.decoded!!.contains("28,378"))
+        assertTrue(r.detail!!.contains("فريم"))
+        assertTrue(ZrvProbe.worthRetry(probe("odo_ecm"), r))
+    }
+
+    @Test fun warmMisfireTruncatedRetries() {
+        val lines = listOf("01B", "0:622663F33FFC", "1:3FF0E0000E0F0F", "2:00000101000002",
+            "3:00910000000000", "4:00000000000000")
+        val r = ZrvProbe.classify(probe("misfire"), lines)
+        assertTrue(r.detail!!.contains("اتقطع"))
+        assertTrue(ZrvProbe.worthRetry(probe("misfire"), r))
+    }
+
+    @Test fun setupPacingVariantsAndTiming() {
+        assertTrue(ZrvProbe.setupCommands(0x10, 1).contains("ATFCSD 30010A"))
+        assertTrue(ZrvProbe.setupCommands(0x10, 2).contains("ATFCSD 30020A"))
+        assertTrue(ZrvProbe.setupCommands(0x10, 3).contains("ATFCSD 300132"))
+        assertTrue(ZrvProbe.setupCommands(0x10, 1).contains("ATAT0"))
+        assertTrue(ZrvProbe.restoreCommands(null).contains("ATAT1"))
+    }
+
+    @Test fun cvtConfirmedWarm() {
+        val lines = listOf("01B", "0:6223019E48AF", "1:2000000002E800", "2:00000008000000",
+            "3:00000080001B00", "4:5D366F90000045")
+        val r = ZrvProbe.classify(probe("cvt_temp"), lines)
+        assertTrue(r.decoded!!.contains("مؤكدة"))
+        assertTrue(r.decoded.contains("71"))
     }
 }

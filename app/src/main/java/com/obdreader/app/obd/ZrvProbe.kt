@@ -85,7 +85,13 @@ object ZrvProbe {
     val PROBES: List<Probe> = listOf(
         Probe("odo_ecm", "العداد من كمبيوتر الموتور", 0x10, "222660",
             "لازم يساوي عداد التابلوه بالكيلومتر بالضبط", minDataBytes = 43) { b ->
-            val km = u(b, 40, 3) ?: return@Probe null
+            // 2026-12-18: u16 at data[18] read 28,340 then 28,378 after a drive —
+            // plausible odometer km inside the truncated 31 bytes; candidate only
+            // until compared with the dash.
+            val cand = u(b, 19, 2)
+            val km = u(b, 40, 3) ?: return@Probe cand?.let {
+                "مرشح عداد من الجزء اللي وصل (d19): ${fmt(it.toDouble(), 0)} كم — قارنه بالتابلوه"
+            }
             val runS = u(b, 43, 2)
             "${fmt(km.toDouble(), 0)} كم" + (runS?.let { " · زمن تشغيل الموتور المسجل: $it ثانية" } ?: "")
         },
@@ -108,15 +114,15 @@ object ZrvProbe {
             // which falls as temperature rises) so the raw reply settles the offset.
             // Naming is unified everywhere (probe + telemetry): r = response byte
             // (incl. 62xxxx header), d = data byte after header, r = d + 3.
-            // 2026-12-18 in-car run (coolant 51 C): r29/d26 gave 33 C (plausible,
-            // primary), r26/d23 gave -40 C (impossible, rejected).
+            // Confirmed 2026-12-18: r29/d26 gave 33 C at coolant 51 C and 71 C at
+            // coolant 88 C (score 1); r26/d23 gave -40 C both times (rejected).
             val primary = u(b, 26, 1)?.minus(40)
             val rejected = u(b, 23, 1)?.minus(40)
             val sensor = u(b, 22, 1)
             val shaft = u(b, 6, 2)
             if (primary == null && rejected == null) return@Probe null
             listOfNotNull(
-                primary?.let { "حرارة CVT (المرشح الأساسي r29/d26): $it °C" },
+                primary?.let { "حرارة CVT (مؤكدة r29/d26): $it °C" },
                 rejected?.let { "مرشح مرفوض (r26/d23): $it °C — ثقة منخفضة" },
                 sensor?.let { "بايت حساس الحرارة الخام (r25/d22): $it (بيقل كل ما الحرارة تعلى)" },
                 shaft?.let { "سرعة عمود الدخول: ${fmt(it.toDouble(), 0)} rpm" },
@@ -198,7 +204,7 @@ object ZrvProbe {
      * The AT commands that point the adapter at [target] (29-bit Honda addressing):
      * priority byte, header, receive filter, and ISO-TP flow control to the module.
      */
-    fun setupCommands(target: Int): List<String> = listOf(
+    fun setupCommands(target: Int, attempt: Int = 1): List<String> = listOf(
         "ATCP 18",
         String.format(Locale.US, "ATSH DA%02XF1", target),
         String.format(Locale.US, "ATCRA 18DAF1%02X", target),
@@ -210,13 +216,18 @@ object ZrvProbe {
         // STmin=0) — short of the odometer km at data bytes 40-42 and the misfire
         // counts at data bytes 31-38. Pacing the module one frame at a time gives
         // the clone time to hand each frame over instead of dropping the tail.
-        "ATFCSD 30010A",
+        // Alternate pacing per attempt for long replies: BS=1/ST=10ms, then
+        // BS=2/ST=10ms, then BS=1/ST=50ms. ATAT0+ATST FF stop adaptive timing
+        // ending the reply early (clone truncated at frames 0-4 in both runs).
+        "ATAT0",
+        "ATST FF",
+        when (attempt) { 2 -> "ATFCSD 30020A"; 3 -> "ATFCSD 300132"; else -> "ATFCSD 30010A" },
         "ATFCSM 1",
     )
 
     /** Puts the adapter back to ordinary live-data addressing ([defaultHeader] for the car's protocol). */
     fun restoreCommands(defaultHeader: String?): List<String> =
-        listOfNotNull("ATFCSM 0", "ATCRA", defaultHeader?.let { "ATSH $it" })
+        listOfNotNull("ATFCSM 0", "ATAT1", "ATST 32", "ATCRA", defaultHeader?.let { "ATSH $it" })
 
     /** Negative-response codes that mean stop everything (security/session related). */
     val SECURITY_NRCS = setOf(0x33, 0x35, 0x36, 0x37)
@@ -261,7 +272,8 @@ object ZrvProbe {
             // The reply arrived but stops before the bytes the decoder needs: on this
             // adapter that is the multi-frame tail being dropped, not a short answer
             // from the car. Say so plainly, with both byte counts, in row and log.
-            val note = "الرد اتقطع (ناقص): وصل ${data.size} بايت بيانات، والفك محتاج ${probe.minDataBytes} بايت على الأقل"
+            val frames = lines.count { it.contains(":") }
+            val note = "الرد اتقطع (ناقص): وصل ${data.size} بايت بيانات في $frames فريم، والفك محتاج ${probe.minDataBytes} بايت على الأقل"
             return Result(probe.id, Status.OK,
                 note + (decoded?.let { " · اللي اتفك من الجزء اللي وصل: $it" } ?: ""), raw, 1, note)
         }
@@ -293,7 +305,8 @@ object ZrvProbe {
 
     /** Known-no-response probes (cluster ECU on this car) get exactly one attempt. */
     fun worthRetry(probe: Probe, result: Result): Boolean =
-        !probe.knownNoResponse && worthRetry(result)
+        !probe.knownNoResponse && (worthRetry(result) ||
+            (probe.minDataBytes >= 39 && result.detail?.contains("اتقطع") == true))
 
     /** The full shareable log: context, every probe with raw hex, and the OBDb credit. */
     fun logText(contextAr: String, results: List<Result>, atMs: Long): String {

@@ -2,6 +2,10 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.10.0 (18 December 2026)
+
+- Long Honda replies: adaptive timing off, max adapter timeout, three flow-control pacing attempts, frame-count logging; odometer candidate from truncated reply; CVT temperature confirmed.
+
 ## 2.9.0 (18 December 2026)
 - **ZR-V Health improvement update from the 2026-12-18 in-car probe.** CVT temperature: the r29/d26 candidate (33 °C at coolant 51 °C) is now primary and r26/d23 (-40 °C) is labelled rejected/low-confidence, with one unified r/d naming in the probe, telemetry inference and dashboard. Cluster-ECU probes (odometer, fuel litres, ambient, range, Maintenance Minder) confirmed NO DATA on this car: labelled advanced/no-response and never retried. Paced ISO-TP flow control (ATFCSD 30010A) plus truncation labelling for the 31-byte ECM/TCM replies, so odometer/misfire tails are no longer silently lost. Knock candidate moved to data byte 10 (0.494 on the real frame) and battery-voltage candidate to data byte 6 (14.45 V vs PID 42 14.34 V), both labelled unconfirmed; direct-injection fuel pressure no longer shows implausible values. Service-06 misfire parsing fixed to the CAN TID/UASID/value/min/max layout (real frames decode to 0/1, not 9216). Telemetry fix: candidate pid names now fit the Worker contract (the 18-char sensor name silently dropped every readings batch — sessions arrived, readings stayed 0), raw hex kept to 256 chars, and upload only counts a session sent when the server confirms every reading row was inserted. Opt-in anonymous telemetry remains off by default.
 
