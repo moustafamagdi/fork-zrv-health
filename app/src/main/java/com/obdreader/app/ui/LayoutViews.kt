@@ -27,7 +27,7 @@ object Channels {
     private val byPid = mapOf(
         "11" to "#34D17A", "04" to "#FFB000", "0F" to "#34C8E0", "0B" to "#B57CFF", "10" to "#FF7AC6",
         "0E" to "#E6E15A", "46" to "#9AA3AD", "5C" to "#FF8A3D", "VOLT" to "#7DD3A0", "BOOST" to "#C8A26B",
-        "GLON" to "#E879F9", "GLAT" to "#2DD4BF",
+        "GLON" to "#E879F9", "GLAT" to "#2DD4BF", "SCVT" to "#A3E635",
     ).mapValues { Color.parseColor(it.value) }
 
     fun forKey(key: String, fallback: Int): Int = byPid[key] ?: fallback

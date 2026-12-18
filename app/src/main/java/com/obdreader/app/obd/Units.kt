@@ -31,8 +31,8 @@ object Units {
     /** Readings that are pressures in kPa: manifold pressure, boost, fuel pressure and fuel rail pressure. */
     private val PRESSURES = setOf("0B", Boost.KEY, "0A", "22", "23", "59")
 
-    /** Readings that are temperatures: coolant, intake air, ambient air, oil, catalyst and exhaust gas. */
-    private val TEMPERATURES = setOf("05", "0F", "46", "5C", "3C", "3D", "3E", "3F", "78", "79")
+    /** Readings that are temperatures: coolant, intake air, ambient air, oil, catalyst, exhaust gas and Subaru's transmission fluid. */
+    private val TEMPERATURES = setOf("05", "0F", "46", "5C", "3C", "3D", "3E", "3F", "78", "79", MakerLive.SUBARU_TRANS_TEMP)
     private const val SPEED_KEY = "0D"
     /** Readings that are distances in km: the odometer. */
     private val DISTANCES = setOf("A6")

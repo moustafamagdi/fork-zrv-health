@@ -182,6 +182,7 @@ open class MainActivity : AppCompatActivity() {
 
     internal fun readout(key: String): Readout =
         (Pids.byHex(key)?.let { Readout(it.hex, it.label, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
+            ?: com.obdreader.app.obd.MakerLive.byKey(key)?.let { Readout(it.key, it.label, it.unit, it.decimals, it.min, it.max, null) }
             ?: if (key == Boost.KEY) Readout(Boost.KEY, Boost.LABEL, "kPa", 0, Boost.MIN, Boost.MAX, null)
             else if (key == GForce.FORWARD_KEY) Readout(key, getString(R.string.g_forward), "g", 2, -1.0, 1.0, null)
             else if (key == GForce.SIDE_KEY) Readout(key, getString(R.string.g_side), "g", 2, -1.0, 1.0, null)
@@ -199,13 +200,28 @@ open class MainActivity : AppCompatActivity() {
     )
 
     /** Every reading that can go in a main readout (not engine speed or speed, which have their own). */
-    internal val readoutChoices: List<Readout> by lazy {
+    internal val readoutChoices: List<Readout> get() = baseReadoutChoices + makerLive.map { readout(it.key) }
+    private val baseReadoutChoices: List<Readout> by lazy {
         Pids.dashboard.filter { it.hex != RPM_KEY && it.hex != SPEED_KEY }.map { readout(it.hex) } + readout(Boost.KEY) + readout(VOLTAGE_KEY) +
             // G-force from the phone's motion sensor.
             readout(GForce.FORWARD_KEY) + readout(GForce.SIDE_KEY) +
             // More standard readings, for cars that report them (N/A on the rest).
             Pids.extraNumbers.map { readout(it.hex) }
     }
+
+    /**
+     * The maker readings the chosen car can graph or show in a readout (see [com.obdreader.app.obd.MakerLive]):
+     * Subaru's transmission temperature on a Subaru. Worked out again when the car changes, since
+     * choosing a car doesn't rebuild the screen.
+     */
+    internal val makerLive: List<com.obdreader.app.obd.MakerLive.Live> get() {
+        val car = com.obdreader.app.session.AppPrefs.savedCar(prefs)
+        val id = car?.let { "${it.make}|${it.model}|${it.year}" } ?: "vin:${ObdSession.state.value.vin}"
+        makerLiveFor?.takeIf { it.first == id }?.let { return it.second }
+        return com.obdreader.app.obd.MakerLive.forCar(ObdSession.carMake(this), ObdSession.carModel(this), ObdSession.carYear(this))
+            .map { it.first }.also { makerLiveFor = id to it }
+    }
+    private var makerLiveFor: Pair<String, List<com.obdreader.app.obd.MakerLive.Live>>? = null
 
     /** What the main readouts show, chosen under Diagnostics → Dashboard readouts. Coolant, fuel and battery to start with. */
     internal val slots: List<String> by lazy {
@@ -737,7 +753,10 @@ open class MainActivity : AppCompatActivity() {
     /** The channels that can be graphed, with a colour each so stacked charts are easy to tell apart. */
     internal data class Channel(val key: String, val label: String, val unit: String, val decimals: Int, val min: Double, val max: Double)
 
-    internal val channels: List<Channel> by lazy {
+    internal val channels: List<Channel> get() = baseChannels +
+        // Maker readings, only for the car they're tied to.
+        makerLive.map { Channel(it.key, it.label, Units.unit(it.key, it.unit), Units.decimals(it.key, it.decimals), Units.value(it.key, it.min), Units.value(it.key, it.max)) }
+    private val baseChannels: List<Channel> by lazy {
         Pids.dashboard.map { Channel(it.hex, if (it.number == Pids.RPM) "RPM" else it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
             Channel(Boost.KEY, Boost.LABEL, Units.unit(Boost.KEY, "kPa"), Units.decimals(Boost.KEY, 0), Units.value(Boost.KEY, Boost.MIN), Units.value(Boost.KEY, Boost.MAX)) +
             Channel(VOLTAGE_KEY, "Battery", "V", 1, 11.0, 15.0) +

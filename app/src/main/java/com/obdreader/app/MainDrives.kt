@@ -27,12 +27,16 @@ import kotlinx.coroutines.withContext
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
 
+/** Graphs' Record drive before connecting: greyed out, as Material dims a disabled button (its colours are set by hand). */
+private const val DISABLED_ALPHA = 0.38f
+
 internal fun MainActivity.renderRecording(r: LogRecorder.Recording?) {
     recordBtn.isEnabled = r != null || ObdSession.state.value.isConnected
     showRecordGroup(ObdSession.state.value.isConnected)
     recordBtn.text = getString(if (r == null) R.string.record_drive else R.string.stop_recording)
     recordBtn.kind = if (r == null) SkewButton.Kind.PRIMARY else SkewButton.Kind.DANGER
     graphRecordBtn.isEnabled = recordBtn.isEnabled
+    graphRecordBtn.alpha = if (recordBtn.isEnabled) 1f else DISABLED_ALPHA
     graphRecordBtn.text = recordBtn.text
     // While recording it's a stop button, in the danger colour like the Dashboard's red one.
     val graphColour = themeColor(if (r == null) R.attr.obdAccentText else R.attr.obdDangerText)
@@ -45,13 +49,16 @@ internal fun MainActivity.renderRecording(r: LogRecorder.Recording?) {
     }
 }
 /**
- * Record drive lives on the Dashboard, and on the Graphs tab under Saved drives, shown only while
- * connected (or recording, so it can be stopped).
+ * Record drive lives on the Dashboard, shown only while connected (or recording, so it can be
+ * stopped). On the Graphs tab, under Saved drives, it's always there, so it can be found before
+ * connecting (hidden, it looked as if it had gone): greyed out until connected.
  */
 internal fun MainActivity.showRecordGroup(connected: Boolean) {
+    graphRecordBtn.alpha = if (graphRecordBtn.isEnabled) 1f else DISABLED_ALPHA
     val show = connected || LogRecorder.active.value != null
     val want = if (show) View.VISIBLE else View.GONE
-    for (v in listOf(findViewById<View>(R.id.recordGroup), graphRecordBtn)) if (v.visibility != want) v.visibility = want
+    findViewById<View>(R.id.recordGroup).let { if (it.visibility != want) it.visibility = want }
+    if (graphRecordBtn.visibility != View.VISIBLE) graphRecordBtn.visibility = View.VISIBLE
 }
 /** Lists recorded drives: tap one to share it, or delete it. */
 internal fun MainActivity.showSavedDrives() {

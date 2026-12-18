@@ -247,9 +247,9 @@ class DemoTransport(
         return when {
             engine && did == "1E1C" -> two(((70 + min(12.0, seconds() / 20)) * 16).toInt())
             engine && did == "054B" -> "41"
-            // A Subaru (the tour's unconfirmed-readings check): CVT fluid 85 °C on the transmission
-            // computer, and two of the unconfirmed engine readings, oil 90 °C and knock -1.5°.
-            h == "7E1" && did == "10D2" -> "87"
+            // A Subaru (the tour's unconfirmed-readings check): CVT fluid warming from 70 to 85 °C on the
+            // transmission computer, and two of the unconfirmed engine readings, oil 90 °C and knock -1.5°.
+            h == "7E1" && did == "10D2" -> String.format(Locale.US, "%02X", (70 + min(15.0, seconds() / 20)).toInt() + 50)
             engine && did == "10AF" -> "82"
             engine && did == "3018" -> "7A"
             h == "726" && did == "DD01" -> "01E240"

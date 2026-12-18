@@ -405,6 +405,8 @@ shot 1-opened
 alive && log "open: OK" || { log "open: FAILED (app not running)"; FAIL=1; }
 app_views "$OUT/views-start.txt"
 if grep "app:id/recordGroup" "$OUT/views-start.txt" | grep -q "{[0-9a-f]* G"; then log "record drive: hidden until connected"; else log "record drive: FAILED (shown before connecting)"; FAIL=1; fi
+# 2.5.35: the Graphs tab's Record drive is always there (greyed out until connected), so it can be found.
+if grep "app:id/graphRecordButton" "$OUT/views-start.txt" | grep -q "{[0-9a-f]* V"; then log "record drive: on Graphs before connecting (greyed out)"; else log "record drive: FAILED (not on Graphs before connecting)"; FAIL=1; fi
 # The daily update check runs a few seconds after opening. If an older build is being tested
 # and GitHub has a newer one, it offers the update: say Later so the tour can carry on.
 sleep 6
@@ -843,6 +845,107 @@ enhanced_unconfirmed() {   # $1 style
   if [ $ok = 1 ] && grep -q "unconfirmed" "$OUT/ui-unconfirmed-$slug.xml"; then log "enhanced unconfirmed ($1): shown"
   else log "enhanced unconfirmed ($1): FAILED ($(tail -1 "$OUT/deep-unconfirmed-$slug.txt" 2>/dev/null | cut -c1-120))"; FAIL=1; fi
 }
+# Subaru's transmission (CVT) fluid temperature, "Gearbox temp", as a graph and a Dashboard readout (2.5.35): with the Subaru demo
+# car still chosen, add its graph, then put it in Readout 2; the demo answers it (70 °C warming to 85).
+# Both are put back afterwards, so the rest of the tour sees the usual graphs and readouts.
+# Opens Graphs → Add a graph (All, from the top of the page), taps each reading named after $1 to add
+# or remove its graph, takes shot $1 (if not empty) and closes the sheet. Returns 2 if the sheet didn't
+# open, 1 if a reading wasn't found. Call it disconnected: while connected the graphs' live lines keep
+# the screen busy and screen dumps (so every tap by text) fail.
+graph_sheet() {   # $1 shot name or "", then the readings
+  local name="$1"; shift
+  tap_tab Graphs; sleep 3
+  # Graphs keeps its scroll position, often at the bottom (Record drive): fling all the way to the top,
+  # since tap_scrolled only scrolls down.
+  for k in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 1
+  tap_exact "All" > /dev/null; sleep 1
+  tap_scrolled "+ Add a graph" || return 2
+  sleep 2
+  local missed=0 r i got
+  for r in "$@"; do
+    got=0
+    for i in 1 2 3 4 5 6 7 8 9; do
+      adb shell rm -f /sdcard/ui.xml
+      tap_text "$r" > /dev/null && { got=1; break; }
+      # An empty screen dump (a slow phone still drawing the sheet) is no reason to scroll past it: try again.
+      [ -s "$OUT/ui.xml" ] || { sleep 2; continue; }
+      adb shell input swipe 540 1600 540 1100 300; sleep 1
+    done
+    [ $got = 1 ] || { missed=1; echo "  ($r not found in Add a graph)" >> "$OUT/result.txt"; }
+  done
+  [ -n "$name" ] && shot "$name"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  return $missed
+}
+# The top of the Graphs page, after a fling (it keeps its scroll position).
+graphs_top() { tap_tab Graphs; sleep 2; for k in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 1; }
+# Lower-case, dashes for spaces and commas: "Jeep,2020,Wrangler" -> "jeep-wrangler" (with cut).
+slug_of() { echo "$1" | tr ' ,' '--' | tr 'A-Z' 'a-z'; }
+subaru_cvt_live() {   # $1 style
+  local slug; slug=$(slug_of "$1")
+  local ok=1
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  # Add the graph while disconnected (with Oil temp, so the two temperatures people graph together
+  # are seen side by side), then connect and check the app read it.
+  graph_sheet "17a-cvt-add-graph-$slug" "Oil temp" "Gearbox temp"; local g=$?
+  if [ $g != 2 ]; then
+    [ $g = 0 ] || { ok=0; echo "  (subaru cvt: not in Add a graph)" >> "$OUT/result.txt"; }
+    tap_tab Dashboard; sleep 1; adb logcat -c
+    connect_demo || { ok=0; echo "  (subaru cvt: no Demo car)" >> "$OUT/result.txt"; }
+    graphs_top
+    local found=0
+    for i in $(seq 1 15); do
+      adb logcat -d -s OBD2Live:I > "$OUT/live-cvt-$slug.txt" 2>/dev/null
+      grep -q "maker reading SCVT answered at 7E1 2210D2" "$OUT/live-cvt-$slug.txt" && { found=1; break; }; sleep 2
+    done
+    # Gearbox temp is the fifth graph (after RPM, Speed, Throttle body and Oil temp): bring it on screen.
+    sleep 4; drag_up_600; drag_up_600; drag_up_600; shot "17b-cvt-graph-$slug"
+    [ $found = 1 ] || { ok=0; echo "  (subaru cvt: graph added, but no answer logged)" >> "$OUT/result.txt"; }
+    # Take the graphs off again.
+    tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+    graph_sheet "" "Oil temp" "Gearbox temp" || true
+  else ok=0; shot "17x-cvt-no-add-graph-$slug"; echo "  (subaru cvt: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  graphs_top; tap_exact "All" > /dev/null
+  tap_tab Dashboard; sleep 1
+  connect_demo || { ok=0; echo "  (subaru cvt: no Demo car for the readout)" >> "$OUT/result.txt"; }
+  diag_top
+  if tap_scrolled "Dashboard readouts" && tap_contains "Readout 2"; then
+    local got=0
+    for i in $(seq 1 16); do tap_text "Gearbox temp" > /dev/null && { got=1; break; }; adb shell input swipe 540 2000 540 600 300; sleep 1; done
+    if [ $got = 1 ] && tap_text "Save"; then
+      sleep 4; tap_tab Dashboard; sleep 8; scroll_top
+      shot "17c-cvt-readout-$slug"
+      shot_360dp "cvt-readout-$slug"
+      adb shell run-as $PKG cat shared_prefs/obd_reader.xml 2>/dev/null | grep -q 'dash_slots">[^<]*SCVT' || { ok=0; echo "  (subaru cvt: readout not saved)" >> "$OUT/result.txt"; }
+      diag_top
+      tap_scrolled "Dashboard readouts" && tap_contains "Readout 2" && tap_text "Fuel level" && tap_text "Save" && sleep 4
+    else ok=0; echo "  (subaru cvt: not in the readout picker)" >> "$OUT/result.txt"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+  else ok=0; echo "  (subaru cvt: readout picker not opened)" >> "$OUT/result.txt"; fi
+  alive || ok=0
+  if [ $ok = 1 ]; then log "subaru cvt temp ($1): graphed and in a readout"; else log "subaru cvt temp ($1): FAILED"; FAIL=1; fi
+}
+# Record drive on the Graphs tab in the 2.5.34 styles (George, 2.5.35: it went missing there):
+# connected to the demo car, it must show under Saved drives.
+graph_record_style() {   # $1 style
+  local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  if open_style; then sleep 1; list_pick "$1"; sleep 3; else log "graphs record drive ($1): FAILED (style not picked)"; FAIL=1; return; fi
+  # Not connected yet: the button is there, greyed out.
+  tap_tab Graphs; sleep 3
+  view_center_bottom graphRecordButton pageGraphs > /dev/null
+  shot "17e-graphs-record-off-$slug"
+  [ "$(view_flag graphRecordButton)" = V ] || { log "graphs record drive ($1): FAILED (not shown before connecting)"; FAIL=1; }
+  scroll_top; tap_tab Dashboard; sleep 1
+  connect_demo || { log "graphs record drive ($1): FAILED (no Demo car)"; FAIL=1; return; }
+  tap_tab Graphs; sleep 4
+  local XY; XY=$(view_center_bottom graphRecordButton pageGraphs)
+  shot "17d-graphs-record-$slug"
+  local flag; flag=$(view_flag graphRecordButton)
+  if [ -n "$XY" ] && [ "$flag" = V ]; then log "graphs record drive ($1): shown"
+  else log "graphs record drive ($1): FAILED (flag $flag, at ${XY:-nowhere})"; FAIL=1; fi
+  app_views "$OUT/views-graphs-$slug.txt"
+  scroll_top; tap_tab Dashboard; sleep 1
+}
 # The top bar on a 360dp-wide phone, where the app name, time and the car and style buttons are
 # tightest, for the design check: the name and the time should be the same size and both whole.
 shot_360dp() {   # $1 style slug
@@ -953,8 +1056,12 @@ drives_by_car() {   # $1 style
   if [ $ok = 1 ]; then log "drive history by car ($1): OK"; else log "drive history by car ($1): FAILED"; FAIL=1; fi
 }
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
-  enhanced_unconfirmed "Pit lane"; enhanced_unconfirmed "Asphalt"
+  enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
+  graph_record_style "Pit lane"; graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
+  # Asphalt again, as the rest of the tour expects.
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  if open_style; then sleep 1; list_pick "Asphalt"; sleep 3; fi
   # Back to no car chosen, as the rest of the tour expects.
   app_front; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2
