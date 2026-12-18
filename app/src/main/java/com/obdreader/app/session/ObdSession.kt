@@ -576,6 +576,8 @@ object ObdSession {
     private val makerFound = mutableMapOf<String, com.obdreader.app.obd.EnhancedReadings.Reading>()
     private val makerProbes = mutableMapOf<String, Int>()
     private val makerLastMs = mutableMapOf<String, Long>()
+    /** True while the experimental Honda probe runs: live polling waits so nothing interleaves. */
+    @Volatile private var hondaProbeActive = false
     private val chargingWatch = ChargingStatus.Watch()
     private val batteryWatch = com.obdreader.app.obd.BatteryCheck.Watch()
 
@@ -966,6 +968,57 @@ object ObdSession {
         return ElmParser.extractData(lines, r.replyHeader)?.let { r.value(it) }
     }
 
+    /**
+     * ZR-V Health experimental Honda enhanced-PID probe (تجريبي): one parked-car pass over
+     * [com.obdreader.app.obd.ZrvProbe.PROBES], read-only service 22/06 requests only. Live
+     * polling pauses for the run; each probe is its own atomic sequence that points the adapter
+     * at the module and always restores normal live-data addressing afterwards (even on cancel,
+     * via [ElmClient.sequence]'s finally). One retry on timeout/NO DATA; a security-related
+     * refusal aborts the rest. [progress] is called after each probe with the results so far.
+     */
+    suspend fun runHondaProbe(progress: (List<com.obdreader.app.obd.ZrvProbe.Result>) -> Unit): List<com.obdreader.app.obd.ZrvProbe.Result> {
+        val c = client ?: throw IOException("Not connected")
+        val probe = com.obdreader.app.obd.ZrvProbe
+        val results = mutableListOf<com.obdreader.app.obd.ZrvProbe.Result>()
+        hondaProbeActive = true
+        try {
+            var aborted = false
+            for (p in probe.PROBES) {
+                if (aborted) {
+                    results += com.obdreader.app.obd.ZrvProbe.Result(p.id, com.obdreader.app.obd.ZrvProbe.Status.SKIPPED, null, "", 0, "اتوقفت بعد رفض أمان من وحدة قبلها")
+                    progress(results.toList())
+                    continue
+                }
+                var result: com.obdreader.app.obd.ZrvProbe.Result? = null
+                var attempt = 0
+                while (attempt < 2) {
+                    attempt++
+                    val target = p.target
+                    // On an 11-bit car the adapter briefly switches to the 29-bit form of the
+                    // same CAN speed (the ZR-V already talks 29-bit, so usually no switch).
+                    val switch = if (target != null && !carIs29Bit()) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
+                    val setup = if (target == null) emptyList()
+                        else listOfNotNull(switch?.first) + probe.setupCommands(target)
+                    val restore = if (target == null) emptyList()
+                        else probe.restoreCommands(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
+                    val cmds = setup.map { it to 1500L } + (p.request to 6000L)
+                    val lines = c.sequence(cmds, restore).last()
+                    result = probe.classify(p, lines).copy(attempts = attempt)
+                    if (!probe.worthRetry(result)) break
+                }
+                val final = result!!
+                results += final
+                appendLog("= Honda probe ${p.id} (${p.requestAddress ?: "functional"} ${p.request}): ${final.status}" +
+                    (final.decoded?.let { " — $it" } ?: "") + (final.detail?.let { " — $it" } ?: ""))
+                if (probe.isSecurityRefusal(final)) aborted = true
+                progress(results.toList())
+            }
+        } finally {
+            hondaProbeActive = false
+        }
+        return results
+    }
+
     suspend fun readVin(): String? {
         val c = client ?: throw IOException("Not connected")
         val vin = c.readVin()
@@ -1010,6 +1063,9 @@ object ObdSession {
         var nextCodeCheck = SystemClock.elapsedRealtime() + FIRST_CODE_CHECK_MS
 
         while (currentCoroutineContext().isActive) {
+            // The experimental Honda probe points the adapter at other modules; live polling
+            // waits it out (the probe restores normal addressing after every request anyway).
+            while (hondaProbeActive && currentCoroutineContext().isActive) delay(200)
             val roundStart = SystemClock.elapsedRealtime()
             val seen = watched
             // A tab's chosen readings only matter while it's on screen: in the background every
