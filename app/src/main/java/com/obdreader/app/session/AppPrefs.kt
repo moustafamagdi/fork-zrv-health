@@ -100,21 +100,24 @@ object AppPrefs {
     }
 
     /** The chosen units, or until one is chosen, what the phone's country uses. */
-    fun mph(prefs: SharedPreferences): Boolean = prefs.getBoolean(UNITS_MPH, com.obdreader.app.obd.Units.defaultMph(phoneCountry()))
-    fun fahrenheit(prefs: SharedPreferences): Boolean = prefs.getBoolean(UNITS_FAHRENHEIT, com.obdreader.app.obd.Units.defaultFahrenheit(phoneCountry()))
+    fun mph(prefs: SharedPreferences): Boolean = prefs.getBoolean(UNITS_MPH, false) // ZR-V Health: metric by default
+    fun fahrenheit(prefs: SharedPreferences): Boolean = prefs.getBoolean(UNITS_FAHRENHEIT, false) // ZR-V Health: metric by default
     fun pressure(prefs: SharedPreferences): com.obdreader.app.obd.Units.Pressure =
-        prefs.getString(UNITS_PRESSURE, null)?.let { com.obdreader.app.obd.Units.Pressure.from(it) } ?: com.obdreader.app.obd.Units.defaultPressure(phoneCountry())
+        prefs.getString(UNITS_PRESSURE, null)?.let { com.obdreader.app.obd.Units.Pressure.from(it) } ?: com.obdreader.app.obd.Units.Pressure.KPA // ZR-V Health: metric by default
 
     /** The phone's country, from its region setting. */
     fun phoneCountry(): String? = java.util.Locale.getDefault().country.takeIf { it.isNotEmpty() }
 
     /** The saved market, or the one for the phone's country. */
     fun market(prefs: SharedPreferences): com.obdreader.app.obd.Market =
-        com.obdreader.app.obd.Market.byName(prefs.getString(MARKET, null)) ?: com.obdreader.app.obd.Market.fromCountry(phoneCountry())
+        com.obdreader.app.obd.Market.byName(prefs.getString(MARKET, null)) ?: com.obdreader.app.obd.Market.OTHER // ZR-V Health: Saudi-market car by default
+
+    /** ZR-V Health: the car this fork is built for, until the user picks another in the car sheet. */
+    val DEFAULT_CAR = VehicleCatalog.Car("Honda", 2025, "ZR-V", "1.5 turbo")
 
     fun savedCar(prefs: SharedPreferences): VehicleCatalog.Car? {
-        val make = prefs.getString(CAR_MAKE, null) ?: return null
-        val year = prefs.getInt(CAR_YEAR, 0).takeIf { it > 0 } ?: return null
+        val make = prefs.getString(CAR_MAKE, null) ?: return DEFAULT_CAR
+        val year = prefs.getInt(CAR_YEAR, 0).takeIf { it > 0 } ?: return DEFAULT_CAR
         return VehicleCatalog.Car(make, year, prefs.getString(CAR_MODEL, null), prefs.getString(CAR_ENGINE, null))
     }
 

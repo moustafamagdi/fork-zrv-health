@@ -26,7 +26,7 @@ import java.net.URL
 object Updater {
 
     /** The repo's name since the owner's account was renamed (CalmAussie → zakwakian, December 2026). */
-    const val REPO = "zakwakian/obd2-reader"
+    const val REPO = "moustafamagdi/fork-zrv-health" // ZR-V Health fork
     private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     const val RELEASES_PAGE = "https://github.com/$REPO/releases/latest"
     private const val APK_NAME = "OBD2Reader.apk"
