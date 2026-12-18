@@ -668,6 +668,42 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <!-- ZR-V Health experimental Honda enhanced-PID probe (Arabic), filled in MainZrvProbe. -->
+                    <LinearLayout
+                        android:id="@+id/probeCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="فحص Honda PIDs (تجريبي)"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/probeSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="فحص قراءة فقط لقراءات هوندا الخاصة: العداد، البنزين باللتر، حرارة الـCVT وغيرها. العربية واقفة وانت بتشغّله."
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+
+                        <Button
+                            android:id="@+id/probeOpenButton"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="فتح وضع الفحص" />
+                    </LinearLayout>
+
                     <com.obdreader.app.ui.MilBannerView
                         android:id="@+id/milBanner"
                         android:layout_width="match_parent"
