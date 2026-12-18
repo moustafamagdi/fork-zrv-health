@@ -38,7 +38,9 @@ import com.obdreader.app.ui.applyTitleFonts
 import com.obdreader.app.ui.panelBackground
 import com.obdreader.app.ui.themeColor
 import com.obdreader.app.ui.uiTypeface
+
 import java.util.Locale
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
 
 // Your car, the protocol setting and the check-engine rows.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
@@ -163,14 +165,14 @@ internal fun MainActivity.showCarPicker(firstRun: Boolean = false, prefill: Vehi
 
     fun refreshResult() {
         val rec = VehicleCatalog.recommend(carNow())
-        protocolView.text = rec.likely?.name ?: "Automatic search"
+        protocolView.text = rec.likely?.name ?: lt("بحث تلقائي", "Automatic search")
         noteView.text = rec.note.orEmpty()
         noteView.visibility = if (rec.note == null) View.GONE else View.VISIBLE
         redlineView.text = rec.redline?.let {
             val r = String.format(Locale.US, "%,d", it)
             val dial = "${rec.dialMax / 1000}k"
-            if (rec.redlineExact) "RPM dial redline set to $r rpm for this engine (dial to $dial)."
-            else "RPM dial redline set to $r rpm, the highest for this model (dial to $dial). Choose your engine for its own redline."
+            if (rec.redlineExact) lt("الخط الأحمر لعداد الـRPM اتظبط على $r لفة/دقيقة للموتور ده (العداد لحد $dial).", "RPM dial redline set to $r rpm for this engine (dial to $dial).")
+            else lt("الخط الأحمر لعداد الـRPM اتظبط على $r لفة/دقيقة، الأعلى للموديل ده (العداد لحد $dial). اختار موتورك عشان خطه الأحمر نفسه.", "RPM dial redline set to $r rpm, the highest for this model (dial to $dial). Choose your engine for its own redline.")
         }.orEmpty()
         redlineView.visibility = if (rec.redline == null) View.GONE else View.VISIBLE
     }
@@ -221,8 +223,8 @@ internal fun MainActivity.showCarPicker(firstRun: Boolean = false, prefill: Vehi
         val after = {
             when {
                 onDone != null -> onDone()
-                firstRun -> toast("Saved. Tap Connect when you're in the car, or try the demo car.")
-                else -> toast(if (ObdSession.client != null) "Saved. Disconnect and connect again to use it." else "Saved. Tap Connect to try again.")
+                firstRun -> toast(lt("اتحفظ. دوس «اتصال» لما تكون في العربية، أو جرّب العربية التجريبية.", "Saved. Tap Connect when you're in the car, or try the demo car."))
+                else -> toast(if (ObdSession.client != null) lt("اتحفظ. افصل ووصّل تاني عشان تستخدمه.", "Saved. Disconnect and connect again to use it.") else lt("اتحفظ. دوس «اتصال» عشان تجرّب تاني.", "Saved. Tap Connect to try again."))
             }
         }
         // What may not work with this car, before anything else happens.
@@ -257,7 +259,7 @@ internal fun MainActivity.showExpectations(car: VehicleCatalog.Car, onClose: (()
         setPadding(pad, dp(4f).toInt(), pad, dp(8f).toInt())
     }
     list.addView(TextView(this).apply {
-        text = "Based on what cars like yours usually report. When you connect, the app asks your car and shows everything it does report."
+        text = lt("على حسب اللي عربيات زي عربيتك بتبلّغ عنه عادة. لما توصّل، التطبيق بيسأل عربيتك وبيورّي كل اللي بتبلّغ عنه فعلًا.", "Based on what cars like yours usually report. When you connect, the app asks your car and shows everything it does report.")
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(themeColor(R.attr.obdTextSecondary))
     })
@@ -289,9 +291,9 @@ internal fun MainActivity.showExpectations(car: VehicleCatalog.Car, onClose: (()
         })
     }
     MaterialAlertDialogBuilder(this)
-        .setTitle("What may not work with your ${car.label}")
+        .setTitle(lt("اللي ممكن ميشتغلش مع ${car.label} بتاعتك", "What may not work with your ${car.label}"))
         .setView(android.widget.ScrollView(this).apply { addView(list) })
-        .setPositiveButton("Got it", null)
+        .setPositiveButton(lt("تمام", "Got it"), null)
         .setOnDismissListener { onClose?.invoke() }
         .show()
     return true
@@ -317,7 +319,7 @@ internal fun MainActivity.showProtocolPicker() {
             prefs.edit().putString(PREF_PROTOCOL, options[which].first).apply()
             updateProtocolSetting()
             sheet.dismiss()
-            if (ObdSession.client != null) toast("Disconnect and connect again to use the new protocol")
+            if (ObdSession.client != null) toast(lt("افصل ووصّل تاني عشان تستخدم البروتوكول الجديد", "Disconnect and connect again to use the new protocol"))
         }
     }
 }
@@ -365,7 +367,7 @@ internal fun MainActivity.addDtcRow(code: String, pending: Boolean) {
             setTextColor(context.themeColor(R.attr.obdTextPrimary))
         })
         addView(TextView(context).apply {
-            text = (if (pending) "Pending, not yet confirmed" else "Stored, check-engine light on") + ". " + info.severity.label + "."
+            text = (if (pending) lt("لسه مش مؤكد", "Pending, not yet confirmed") else lt("متخزّن، لمبة فحص الموتور منوّرة", "Stored, check-engine light on")) + ". " + info.severity.label + "."
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(context.themeColor(R.attr.obdTextSecondary))
             setPadding(0, dp(2f).toInt(), 0, 0)
@@ -419,16 +421,16 @@ internal fun MainActivity.addDtcRow(code: String, pending: Boolean) {
         setPadding(0, dp(14f).toInt(), 0, 0)
     })
     para(info.severity.advice)
-    heading("What it means")
+    heading(lt("معناه إيه", "What it means"))
     para(info.meaning, secondary = false)
-    if (info.symptoms.isNotEmpty()) { heading("You might notice"); para(info.symptoms.joinToString("\n") { "•  $it" }) }
-    if (info.causes.isNotEmpty()) { heading("Common causes"); para(info.causes.joinToString("\n") { "•  $it" }) }
-    if (info.checks.isNotEmpty()) { heading("What to check"); para(info.checks.mapIndexed { i, c -> "${i + 1}.  $c" }.joinToString("\n")) }
+    if (info.symptoms.isNotEmpty()) { heading(lt("ممكن تلاحظ", "You might notice")); para(info.symptoms.joinToString("\n") { "•  $it" }) }
+    if (info.causes.isNotEmpty()) { heading(lt("أسباب شائعة", "Common causes")); para(info.causes.joinToString("\n") { "•  $it" }) }
+    if (info.checks.isNotEmpty()) { heading(lt("تفحص إيه", "What to check")); para(info.checks.mapIndexed { i, c -> "${i + 1}.  $c" }.joinToString("\n")) }
     // The engine's snapshot from the moment this code was set, if the car kept one for it.
     lastCodes?.freezeFrame?.takeIf { it.code == code && !pending }?.let { frame ->
-        heading("When it was set (freeze frame)")
+        heading(lt("لما اتسجّل (لقطة التجميد)", "When it was set (freeze frame)"))
         para(frame.lines().joinToString("\n"), secondary = false)
-        para("The car's own snapshot of the engine when this code was stored. Show it to your mechanic: it says what the engine was doing when the fault happened.")
+        para(lt("لقطة العربية نفسها للموتور لما الكود ده اتخزّن. ورّيها للميكانيكي بتاعك: بتقول الموتور كان بيعمل إيه لما العطل حصل.", "The car's own snapshot of the engine when this code was stored. Show it to your mechanic: it says what the engine was doing when the fault happened."))
     }
     if (info.system.isNotEmpty()) para("$code: ${info.system}.")
     card.addView(details)
@@ -436,7 +438,7 @@ internal fun MainActivity.addDtcRow(code: String, pending: Boolean) {
     fun setOpen(open: Boolean) {
         details.visibility = if (open) View.VISIBLE else View.GONE
         chevron.rotation = if (open) 90f else 0f
-        card.contentDescription = "$code, ${info.title}. ${if (open) "Tap to hide details" else "Tap for details"}"
+        card.contentDescription = "$code, ${info.title}. ${if (open) lt("دوس عشان تخفي التفاصيل", "Tap to hide details") else lt("دوس عشان التفاصيل", "Tap for details")}"
     }
     setOpen(dtcContainer.childCount == 0) // the first code opens straight away
     card.setOnClickListener { setOpen(details.visibility != View.VISIBLE) }

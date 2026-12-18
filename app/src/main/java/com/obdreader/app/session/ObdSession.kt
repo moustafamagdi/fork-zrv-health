@@ -87,7 +87,7 @@ object ObdSession {
 
     data class State(
         val phase: Phase = Phase.IDLE,
-        val title: String = "Not connected",
+        val title: String = AppLanguage.t("غير متصل","Not connected"),
         val detail: String = IDLE_HINT,
         val adapterName: String? = null,
         val isDemo: Boolean = false,
@@ -121,10 +121,10 @@ object ObdSession {
     data class Sample(val key: String, val value: Double, val timeMs: Long)
 
     const val VOLTAGE_KEY = "VOLT"
-    const val IDLE_HINT = "Plug your adapter into the car and turn the ignition on, or try demo mode."
+    val IDLE_HINT: String get() = AppLanguage.t("وصّل الأدابتر بالعربية وشغّل الكونتاكت، أو جرّب وضع العرض التجريبي.","Plug your adapter into the car and turn the ignition on, or try demo mode.")
     private const val MAX_LOG_LINES = 200
     /** Shown when the connection stopped over a problem in the app itself, not the adapter or the car. */
-    const val UNEXPECTED_ERROR = "Something went wrong in the app. Tap Connect to try again. If it keeps happening, share the adapter log from the Diagnostics tab with the developer."
+    val UNEXPECTED_ERROR: String get() = AppLanguage.t("حصلت مشكلة في البرنامج. دوس اتصال وحاول تاني، ولو استمرت شارك سجل الأدابتر من تبويب التشخيص.","Something went wrong in the app. Tap Connect to try again. If it keeps happening, share the adapter log from the Diagnostics tab with the developer.")
     private const val FIRST_CODE_CHECK_MS = 8_000L
     private const val MISSES_BEFORE_NA = 3
     /** How often the codes are read again while connected, so a new one shows up within half a minute. */

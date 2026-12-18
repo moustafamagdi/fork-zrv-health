@@ -2,6 +2,11 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.10.2 (18 December 2026)
+
+- Complete Arabic translation audit: trip summary, driving-score parts/styles, live-data PID labels, connection status, dashboard/graphs/widget/car screens, settings, diagnostics and dialogs now follow the chosen language; RTL date and /100 score layout fixed.
+- Odometer: 28,340/28,378 relabelled unknown counter (dash is over 31,000 km); real odometer bytes are in the truncated reply tail.
+
 ## 2.10.1 (18 December 2026)
 
 - Full Arabic/English switching including ZR-V health card, fuel/maintenance center, Honda PID probe, telemetry opt-in and inference messages (RTL/LTR follows the chosen language).

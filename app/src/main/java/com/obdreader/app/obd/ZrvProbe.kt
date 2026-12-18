@@ -93,12 +93,13 @@ object ZrvProbe {
     val PROBES: List<Probe> = listOf(
         Probe("odo_ecm", "العداد من كمبيوتر الموتور", "Odometer from engine computer", 0x10, "222660",
             "لازم يساوي عداد التابلوه بالكيلومتر بالضبط", "Must exactly match the dash odometer in km", minDataBytes = 43) { b ->
-            // 2026-12-18: u16 at data[18] read 28,340 then 28,378 after a drive —
-            // plausible odometer km inside the truncated 31 bytes; candidate only
-            // until compared with the dash.
+            // 2026-12-18: u16 at d19 read 28,340 then 28,378, but the dash shows
+            // over 31,000 km — NOT the odometer; an unknown counter. No changing
+            // 31-32k value exists in the received bytes, so the odometer bytes
+            // are in the truncated tail (needs the full 43-byte reply).
             val cand = u(b, 19, 2)
             val km = u(b, 40, 3) ?: return@Probe cand?.let {
-                t("مرشح عداد من الجزء اللي وصل (d19): ${fmt(it.toDouble(), 0)} كم — قارنه بالتابلوه","Odometer candidate from the part received (d19): ${fmt(it.toDouble(), 0)} km — compare with the dash")
+                t("عداد مجهول من الجزء اللي وصل (d19): ${fmt(it.toDouble(), 0)} — مش عداد الكيلومترات (التابلوه فوق 31,000)، وقيمة العداد الحقيقية في ذيل الرد المقطوع","Unknown counter from the part received (d19): ${fmt(it.toDouble(), 0)} — not the odometer (dash is over 31,000 km); the real odometer value is in the truncated tail")
             }
             val runS = u(b, 43, 2)
             t("${fmt(km.toDouble(), 0)} كم","${fmt(km.toDouble(), 0)} km") + (runS?.let { t(" · زمن تشغيل الموتور المسجل: $it ثانية"," · recorded engine run time: $it s") } ?: "")

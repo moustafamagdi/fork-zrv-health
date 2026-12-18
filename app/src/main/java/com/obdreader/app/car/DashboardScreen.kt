@@ -18,6 +18,7 @@ import com.obdreader.app.obd.CarReadings
 import com.obdreader.app.obd.DemoTransport
 import com.obdreader.app.obd.Pids
 import com.obdreader.app.obd.Units
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.DriveScorer
 import com.obdreader.app.session.ObdSession
@@ -47,6 +48,8 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
         val smooth = SmoothValue(tauMs = 140f, settle = if (decimals > 0) 0.05f else 0.5f, maxStepMs = 300L, firstStepMs = REFRESH_MS)
     }
 
+    private fun t(ar: String, en: String) = AppLanguage.t(ar, en)
+
     private var tilesFor: String? = null
     private var tiles: List<Tile> = emptyList()
 
@@ -59,21 +62,22 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
             Tile(k, title, Units.unit(k, it.unit), Units.decimals(k, it.decimals), u(k, it.min), max?.let { m -> u(k, m.toDouble()) } ?: u(k, it.max), warn ?: it.warnAbove?.let { w -> u(k, w) })
         }
         fun tile(k: String): Tile = when (k) {
-            ObdSession.VOLTAGE_KEY -> Tile(k, "Battery", "V", 1, 11f, 15f, null)
-            Boost.KEY -> Tile(k, Boost.LABEL, Units.unit(k, "kPa"), Units.decimals(k, 0), u(k, Boost.MIN), u(k, Boost.MAX), null)
-            else -> Pids.dashboard.first { it.hex == k }.let { pidTile(it.number, SHORT[k] ?: it.label) }
+            ObdSession.VOLTAGE_KEY -> Tile(k, t("البطارية", "Battery"), "V", 1, 11f, 15f, null)
+            Boost.KEY -> Tile(k, Pids.localizeLabel(Boost.LABEL), Units.unit(k, "kPa"), Units.decimals(k, 0), u(k, Boost.MIN), u(k, Boost.MAX), null)
+            else -> Pids.dashboard.first { it.hex == k }.let { pidTile(it.number, SHORT[k]?.let { short -> Pids.localizeLabel(short) } ?: it.displayLabel) }
         }
         // The rev roundel follows the car's engine, as the phone's dial does.
         val rec = AppPrefs.savedCar(AppPrefs.of(carContext))?.let { com.obdreader.app.obd.VehicleCatalog.recommend(it) }
         return listOf(
             // Speed first, so engine speed sits top centre of the grid in every style.
-            pidTile(Pids.SPEED, "Speed", 240f),
-            pidTile(Pids.RPM, "Engine speed", max = com.obdreader.app.obd.VehicleCatalog.dialMax(rec?.redline).toFloat(), warn = (rec?.redline ?: 6500).toFloat()),
+            pidTile(Pids.SPEED, t("السرعة", "Speed"), 240f),
+            pidTile(Pids.RPM, t("سرعة المحرك", "Engine speed"), max = com.obdreader.app.obd.VehicleCatalog.dialMax(rec?.redline).toFloat(), warn = (rec?.redline ?: 6500).toFloat()),
         ) + chosen.map { tile(it) }
     }
 
     /** The tiles, rebuilt when the chosen readings change (new titles count as a new template, so only then). */
     private fun currentTiles(): List<Tile> {
+        AppLanguage.current(carContext)
         val saved = AppPrefs.of(carContext).getString(AppPrefs.CAR_READINGS, null).orEmpty()
         if (saved != tilesFor || tiles.isEmpty()) {
             tiles = buildTiles(CarReadings.decode(saved))
@@ -190,14 +194,14 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
             val high = raw != null && t.warnAt != null && raw >= t.warnAt
             val text = when {
                 i == iRpm && !s.isConnected -> statusLine(s)
-                unsupported -> "Not supported"
-                high -> "High"
+                unsupported -> AppLanguage.t("غير مدعومة", "Not supported")
+                high -> AppLanguage.t("عالية", "High")
                 // The drive's top speed under the speed (tile text can change freely; only titles must stay fixed).
-                t.key == HEX_SPEED && top != null -> "Top ${top.roundToInt()} ${t.unit}"
+                t.key == HEX_SPEED && top != null -> AppLanguage.t("الأقصى ${top.roundToInt()} ${t.unit}", "Top ${top.roundToInt()} ${t.unit}")
                 // Battery: the estimated charging status under the voltage.
-                t.key == ObdSession.VOLTAGE_KEY && s.isConnected && s.charging != null -> "${t.unit} · ${s.charging.short} (est.)"
+                t.key == ObdSession.VOLTAGE_KEY && s.isConnected && s.charging != null -> "${t.unit} · ${chargingAr(s.charging.short)}" + AppLanguage.t(" (تقديري)", " (est.)")
                 // Boost against sea level when the car doesn't give the outside air pressure.
-                t.key == Boost.KEY && s.isConnected && Boost.KEY in s.standIns -> "${t.unit} (est.)"
+                t.key == Boost.KEY && s.isConnected && Boost.KEY in s.standIns -> "${t.unit}" + AppLanguage.t(" (تقديري)", " (est.)")
                 else -> t.unit
             }
             var picture: android.graphics.Bitmap? = null
@@ -234,11 +238,25 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
         return Frame(template, pictures, texts)
     }
 
+    /** ChargingStatus.State.short in the app's language (that file is outside this change). */
+    private fun chargingAr(short: String): String = if (!AppLanguage.isArabic()) short else when (short) {
+        "charging" -> "بتشحن"; "charging weakly" -> "بتشحن بضعف"; "not charging" -> "مش بتشحن"
+        "overcharging" -> "شحن زايد"; "engine off" -> "المحرك مطفي"; "engine off, low" -> "المحرك مطفي، ضعيفة"
+        else -> short
+    }
+
     private fun statusLine(s: ObdSession.State): String = when (s.phase) {
-        ObdSession.Phase.CONNECTING -> "Connecting…"
-        ObdSession.Phase.WAITING -> s.title // "Ignition off" or "Waiting for the car"
-        ObdSession.Phase.ERROR -> s.title
-        else -> if (ObdSession.lastAdapterName(carContext) != null) "Not connected" else "Pair on phone"
+        ObdSession.Phase.CONNECTING -> t("جارٍ الاتصال…", "Connecting…")
+        // ObdSession's titles are English; map the ones this screen shows.
+        ObdSession.Phase.WAITING, ObdSession.Phase.ERROR -> when (s.title) {
+            "Ignition off" -> t("الكونتاكت مطفي", s.title)
+            "Waiting for the car" -> t("مستني السيارة", s.title)
+            "Couldn't connect" -> t("ما قدرش يتصل", s.title)
+            "Connection lost" -> t("الاتصال اتقطع", s.title)
+            "Stopped reconnecting" -> t("وقف إعادة الاتصال", s.title)
+            else -> s.title
+        }
+        else -> if (ObdSession.lastAdapterName(carContext) != null) t("مش متصل", "Not connected") else t("اعمل اقتران من التليفون", "Pair on phone")
     }
 
     private fun actions(s: ObdSession.State): ActionStrip {
@@ -248,20 +266,20 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
                 val codes = s.codes
                 strip.addAction(
                     Action.Builder()
-                        .setTitle(when { codes == null -> "Codes"; codes.total == 0 -> "No codes"; else -> "Codes (${codes.total})" })
+                        .setTitle(when { codes == null -> t("الأكواد", "Codes"); codes.total == 0 -> t("مفيش أكواد", "No codes"); else -> t("الأكواد (${codes.total})", "Codes (${codes.total})") })
                         .setOnClickListener { screenManager.push(CodesScreen(carContext)) }
                         .build(),
                 )
-                strip.addAction(Action.Builder().setTitle("Disconnect").setOnClickListener { ObdSession.disconnect() }.build())
+                strip.addAction(Action.Builder().setTitle(t("قطع الاتصال", "Disconnect")).setOnClickListener { ObdSession.disconnect() }.build())
             }
             ObdSession.Phase.CONNECTING, ObdSession.Phase.WAITING -> {
-                strip.addAction(Action.Builder().setTitle("Stop").setOnClickListener { ObdSession.disconnect() }.build())
+                strip.addAction(Action.Builder().setTitle(t("إيقاف", "Stop")).setOnClickListener { ObdSession.disconnect() }.build())
             }
             else -> {
                 if (ObdSession.lastAdapterName(carContext) != null) {
-                    strip.addAction(Action.Builder().setTitle("Connect").setOnClickListener { connectLast() }.build())
+                    strip.addAction(Action.Builder().setTitle(t("اتصال", "Connect")).setOnClickListener { connectLast() }.build())
                 }
-                strip.addAction(Action.Builder().setTitle("Demo").setOnClickListener { ObdSession.connect(carContext, DemoTransport(com.obdreader.app.obd.VinDecoder.sampleVin(com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.make, com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.year))) }.build())
+                strip.addAction(Action.Builder().setTitle(t("تجريبي", "Demo")).setOnClickListener { ObdSession.connect(carContext, DemoTransport(com.obdreader.app.obd.VinDecoder.sampleVin(com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.make, com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.year))) }.build())
             }
         }
         return strip.build()
@@ -270,7 +288,7 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
     private fun connectLast() {
         val t = ObdSession.lastAdapter(carContext)
         if (t == null) {
-            CarToast.makeText(carContext, "Open OBD2 Reader on your phone to connect", CarToast.LENGTH_LONG).show()
+            CarToast.makeText(carContext, AppLanguage.t("افتح التطبيق على تليفونك عشان تتصل", "Open OBD2 Reader on your phone to connect"), CarToast.LENGTH_LONG).show()
         } else {
             ObdSession.connect(carContext, t)
         }

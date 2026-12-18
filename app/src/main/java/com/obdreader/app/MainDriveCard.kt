@@ -15,6 +15,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.obdreader.app.MainActivity.Companion.COMPARE_MAX_BYTES
 import com.obdreader.app.obd.TripSummary
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.LogRecorder
 import com.obdreader.app.ui.DashLayout
@@ -42,7 +43,7 @@ internal fun MainActivity.readingNotice(): () -> Unit {
     var shown: Toast? = null
     val job = lifecycleScope.launch {
         kotlinx.coroutines.delay(300)
-        shown = Toast.makeText(this@readingNotice, "Reading the drive…", Toast.LENGTH_SHORT).also { it.show() }
+        shown = Toast.makeText(this@readingNotice, AppLanguage.t("جارٍ قراءة المشوار…", "Reading the drive…"), Toast.LENGTH_SHORT).also { it.show() }
     }
     return { job.cancel(); shown?.cancel() }
 }
@@ -86,7 +87,10 @@ internal fun MainActivity.showDriveCard(trip: TripSummary, route: com.obdreader.
         image.setImageDrawable(null); preview?.recycle()
         preview = DriveCardRenderer(this).render(trip, card, cardCar(trip), f, route, roast, hideRoast = true)
         image.setImageBitmap(preview)
-        use.text = f.label.substringAfter(") ").replaceFirstChar { it.uppercase() }
+        use.text = when (f) {
+            DriveCardRenderer.Format.STORY -> AppLanguage.t("لـShorts وTikTok وReels", "For Shorts, TikTok and Reels")
+            DriveCardRenderer.Format.SQUARE -> AppLanguage.t("لمنشور إنستجرام", "For an Instagram post")
+        }
     }
     val group = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
         isSingleSelection = true; isSelectionRequired = true
@@ -94,7 +98,12 @@ internal fun MainActivity.showDriveCard(trip: TripSummary, route: com.obdreader.
     val ids = formats.associateWith { View.generateViewId() }
     formats.forEach { f ->
         group.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            id = ids.getValue(f); text = f.label.substringBefore(" for"); isAllCaps = false
+            id = ids.getValue(f)
+            text = when (f) {
+                DriveCardRenderer.Format.STORY -> AppLanguage.t("ستوري (9:16)", "Story (9:16)")
+                DriveCardRenderer.Format.SQUARE -> AppLanguage.t("مربع (1:1)", "Square (1:1)")
+            }
+            isAllCaps = false
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
     group.check(ids.getValue(format))
@@ -111,7 +120,7 @@ internal fun MainActivity.showDriveCard(trip: TripSummary, route: com.obdreader.
         .setTitle(R.string.share_picture)
         .setView(androidx.core.widget.NestedScrollView(this).apply { addView(body) })
         .setPositiveButton(R.string.share_preview_share) { _, _ -> sendDriveCard(trip, card, format, route, roast) }
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(android.R.string.cancel, null)
         .setOnDismissListener { image.setImageDrawable(null); preview?.recycle(); preview = null }
         .show()
 }
@@ -129,8 +138,15 @@ internal fun MainActivity.sendDriveCard(trip: TripSummary, card: com.obdreader.a
     Exports.saveToPictures(this, file)
     // The post's text: just the score and the tag. The line on the card stays on the card.
     val score = card.score
-    val text = listOfNotNull(score?.let { "My drive: $it/100 ${card.kind.label.lowercase(Locale.getDefault())} score." }, "#OBD2Reader").joinToString(" ")
-    Exports.share(this, file, "image/png", "My drive", text = text)
+    val kind = when (card.kind) {
+        com.obdreader.app.obd.ShareScore.Kind.RACING -> AppLanguage.t("سباقات", "racing")
+        com.obdreader.app.obd.ShareScore.Kind.DRIVE -> AppLanguage.t("قيادة", "drive")
+    }
+    val text = listOfNotNull(
+        score?.let { AppLanguage.t("مشواري: \u2066$it/100\u2069 نتيجة $kind.", "My drive: $it/100 $kind score.") },
+        "#OBD2Reader",
+    ).joinToString(" ")
+    Exports.share(this, file, "image/png", AppLanguage.t("مشواري", "My drive"), text = text)
 }
 /**
  * Same route as before? When [trip] was recorded with its route and an earlier recorded drive
@@ -182,7 +198,13 @@ internal fun MainActivity.addRouteComparison(body: LinearLayout, trip: TripSumma
             setPadding(0, dp(16f).toInt(), 0, dp(2f).toInt())
         })
         box.addView(TextView(this@addRouteComparison).apply {
-            text = getString(R.string.same_route_since, "${day.format(java.util.Date(foundAt))}, ${time.format(java.util.Date(foundAt))}")
+            text = getString(
+                R.string.same_route_since,
+                AppLanguage.t(
+                    "${day.format(java.util.Date(foundAt))}، \u2066${time.format(java.util.Date(foundAt))}\u2069",
+                    "${day.format(java.util.Date(foundAt))}, ${time.format(java.util.Date(foundAt))}",
+                ),
+            )
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(themeColor(R.attr.obdTextSecondary))
             setPadding(0, 0, 0, dp(8f).toInt())
         })
@@ -194,14 +216,14 @@ internal fun MainActivity.addRouteComparison(body: LinearLayout, trip: TripSumma
             table.addView(LinearLayout(this@addRouteComparison).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(7f).toInt(), 0, dp(7f).toInt())
-                addView(TextView(context).apply { text = line.label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(themeColor(R.attr.obdTextSecondary)) },
+                addView(TextView(context).apply { text = routeLabel(line.label); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(themeColor(R.attr.obdTextSecondary)) },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(TextView(context).apply {
                     text = line.now; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = uiTypeface(600); fontFeatureSettings = "tnum"
                     setTextColor(themeColor(R.attr.obdTextPrimary)); setPadding(dp(8f).toInt(), 0, dp(12f).toInt(), 0)
                 })
                 addView(TextView(context).apply {
-                    text = line.change; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); fontFeatureSettings = "tnum"; gravity = Gravity.END
+                    text = routeChange(line.change); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); fontFeatureSettings = "tnum"; gravity = Gravity.END
                     setTextColor(themeColor(when (line.better) { true -> R.attr.obdOkText; false -> R.attr.obdDangerText; null -> R.attr.obdTextSecondary }))
                 }, LinearLayout.LayoutParams(dp(118f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
             })
@@ -264,4 +286,24 @@ internal fun MainActivity.scoreColour(score: Int): Int = when {
     score >= 80 -> themeColor(R.attr.obdOkText)
     score >= 55 -> themeColor(R.attr.obdWarnText)
     else -> themeColor(R.attr.obdDangerText)
+}
+
+/** Same-route line labels, translated here because RouteCompare builds them in English. */
+private fun routeLabel(label: String): String = when (label) {
+    "Time" -> AppLanguage.t("الوقت", label)
+    "Average speed" -> AppLanguage.t("متوسط السرعة", label)
+    "Idling" -> AppLanguage.t("وقت الوقوف", label)
+    "Top speed" -> AppLanguage.t("أقصى سرعة", label)
+    "Drive score" -> AppLanguage.t("نتيجة القيادة", label)
+    else -> label
+}
+
+/** Same-route change text ("2 min quicker", "+4 km/h", "About the same"), translated word-wise. */
+private fun routeChange(change: String): String {
+    if (!AppLanguage.isArabic()) return change
+    if (change == "About the same") return "تقريبًا زي ما هو"
+    return change
+        .replace("quicker", "أسرع").replace("slower", "أبطأ")
+        .replace("less", "أقل").replace("more", "أكتر")
+        .replace("points", "نقطة").replace("point", "نقطة")
 }

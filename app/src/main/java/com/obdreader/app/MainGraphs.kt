@@ -25,6 +25,7 @@ import com.obdreader.app.MainActivity.Companion.SPEED_KEY
 import com.obdreader.app.obd.GForce
 import com.obdreader.app.obd.Pids
 import com.obdreader.app.obd.Units
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.LiveHistory
 import com.obdreader.app.session.LogRecorder
 import com.obdreader.app.session.ObdSession
@@ -101,7 +102,7 @@ internal fun MainActivity.setupGraphs() {
     buildGraphs(graphChosen)
 }
 internal fun MainActivity.graphLabel(key: String): String =
-    ObdSession.state.value.relabels[key] ?: channels.firstOrNull { it.key == key }?.label ?: key
+    Pids.localizeLabel(ObdSession.state.value.relabels[key] ?: channels.firstOrNull { it.key == key }?.label ?: key)
 internal fun MainActivity.graphColour(key: String): Int = onPanels(when (key) {
     RPM_KEY -> Channels.RPM
     SPEED_KEY -> Channels.SPEED
@@ -132,7 +133,7 @@ internal fun MainActivity.showGraphTabs(groups: List<com.obdreader.app.obd.Readi
         graphTabs.clearOnTabSelectedListeners()
         graphTabs.removeAllTabs()
         for (g in names) graphTabs.addTab(graphTabs.newTab().apply {
-            tag = g; text = g?.short ?: getString(R.string.graphs_all)
+            tag = g; text = g?.let { Pids.localizeLabel(it.short) } ?: getString(R.string.graphs_all)
         }, g == graphTab)
         graphTabs.getTabAt(names.indexOf(graphTab))?.select()
         graphTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
@@ -224,7 +225,7 @@ internal fun MainActivity.showAddGraph() {
         val byKey = graphChoices(ObdSession.state.value.supported).associateBy { it.key }
         val unconfirmedKeys = makerUnconfirmed
         for ((group, keys) in com.obdreader.app.obd.ReadingGroups.sort(byKey.keys)) {
-            sheetHeading(body, group.label)
+            sheetHeading(body, Pids.localizeLabel(group.label))
             for (k in keys) {
                 val ch = byKey.getValue(k)
                 val label = graphLabel(k)
@@ -280,12 +281,12 @@ internal fun MainActivity.showAddGraph() {
 internal fun MainActivity.refreshGraphNotes(s: ObdSession.State) {
     val status = s.readings["03"]?.let { com.obdreader.app.obd.FuelInfo.status(it.toInt()) }
     graphStrips.forEach { g ->
-        channels.firstOrNull { it.key == g.key }?.let { ch -> g.label = s.relabels[g.key] ?: ch.label }
+        channels.firstOrNull { it.key == g.key }?.let { ch -> g.label = Pids.localizeLabel(s.relabels[g.key] ?: ch.label) }
         val about = Pids.about(g.key)
         val isTrim = g.key in setOf("06", "07", "08", "09")
         g.hint = when {
             about == null -> null
-            isTrim && status != null -> "$about Now: ${status.replaceFirstChar { it.lowercase() }}."
+            isTrim && status != null -> AppLanguage.t("$about دلوقتي: $status.", "$about Now: ${status.replaceFirstChar { it.lowercase() }}.")
             else -> about
         }
         g.notReported = s.isConnected && g.key in s.unsupported
@@ -294,7 +295,7 @@ internal fun MainActivity.refreshGraphNotes(s: ObdSession.State) {
 /** Lets the user move the chosen graphs up and down; saved straight away. */
 internal fun MainActivity.showGraphOrder(chosen: MutableList<String>) {
     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12f).toInt(), dp(4f).toInt(), dp(12f).toInt(), 0) }
-    fun label(k: String) = channels.first { it.key == k }.label
+    fun label(k: String) = graphLabel(k)
     fun refresh() {
         list.removeAllViews()
         chosen.forEachIndexed { i, k ->
@@ -307,7 +308,7 @@ internal fun MainActivity.showGraphOrder(chosen: MutableList<String>) {
             fun move(by: Int, glyph: String, word: String) = MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
                 text = glyph
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                contentDescription = "Move ${label(k)} $word"
+                contentDescription = AppLanguage.t("حرّك ${label(k)} $word", "Move ${label(k)} $word")
                 minWidth = dp(48f).toInt(); minimumWidth = dp(48f).toInt()
                 val j = i + by
                 isEnabled = j in chosen.indices
@@ -318,8 +319,8 @@ internal fun MainActivity.showGraphOrder(chosen: MutableList<String>) {
                     refresh()
                 }
             }
-            row.addView(move(-1, "▲", "up"))
-            row.addView(move(1, "▼", "down"))
+            row.addView(move(-1, "▲", AppLanguage.t("لفوق", "up")))
+            row.addView(move(1, "▼", AppLanguage.t("لتحت", "down")))
             list.addView(row)
         }
     }
@@ -401,12 +402,12 @@ internal fun MainActivity.enableGraphDrag(strip: View, keys: MutableList<String>
         }
     }
     // Screen readers: the same moves as actions on the graph.
-    ViewCompat.addAccessibilityAction(strip, "Move $label up") { _, _ ->
+    ViewCompat.addAccessibilityAction(strip, AppLanguage.t("حرّك $label لفوق", "Move $label up")) { _, _ ->
         val i = keys.indexOf(strip.tag as? String ?: return@addAccessibilityAction false)
         if (i <= 0) return@addAccessibilityAction false
         java.util.Collections.swap(keys, i, i - 1); prefs.edit().putString(PREF_GRAPHS, keys.joinToString(",")).apply(); buildGraphs(keys); true
     }
-    ViewCompat.addAccessibilityAction(strip, "Move $label down") { _, _ ->
+    ViewCompat.addAccessibilityAction(strip, AppLanguage.t("حرّك $label لتحت", "Move $label down")) { _, _ ->
         val i = keys.indexOf(strip.tag as? String ?: return@addAccessibilityAction false)
         if (i < 0 || i >= keys.size - 1) return@addAccessibilityAction false
         java.util.Collections.swap(keys, i, i + 1); prefs.edit().putString(PREF_GRAPHS, keys.joinToString(",")).apply(); buildGraphs(keys); true
@@ -425,7 +426,7 @@ internal fun MainActivity.buildGraphs(keys: List<String>) {
             SPEED_KEY -> Channels.SPEED
             else -> Channels.forKey(ch.key, fallback)
         })
-        val strip = GraphStripView(this, ch.key, ch.label, ch.unit, ch.decimals, ch.min, ch.max, colour).apply {
+        val strip = GraphStripView(this, ch.key, graphLabel(ch.key), ch.unit, ch.decimals, ch.min, ch.max, colour).apply {
             tag = ch.key
             windowMs = graphWindowMs
             paused = graphsPaused
@@ -434,7 +435,7 @@ internal fun MainActivity.buildGraphs(keys: List<String>) {
             bottomMargin = dp(8f).toInt()
         })
         graphStrips += strip
-        if (keys is MutableList<String>) enableGraphDrag(strip, keys, ch.label)
+        if (keys is MutableList<String>) enableGraphDrag(strip, keys, graphLabel(ch.key))
     }
     refreshGraphNotes(ObdSession.state.value)
     updateFocus()

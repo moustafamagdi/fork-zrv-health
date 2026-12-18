@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // Trouble codes, battery checks and the VIN.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -57,13 +59,13 @@ internal fun MainActivity.readDtcs() {
     if (ObdSession.client == null) return
     lifecycleScope.launch {
         dtcContainer.removeAllViews()
-        setDtcStatus("Reading trouble codes…", "Asking the engine computer for stored and pending codes.")
+        setDtcStatus(lt("بيقرا أكواد الأعطال…", "Reading trouble codes…"), lt("بيسأل كمبيوتر الموتور عن الأكواد المتخزنة واللي لسه مش مؤكدة.", "Asking the engine computer for stored and pending codes."))
         try {
             renderCodes(ObdSession.readCodes())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            setDtcStatus("Couldn't read codes", e.message ?: "The adapter didn't answer.")
+            setDtcStatus(lt("معرفش يقرا الأكواد", "Couldn't read codes"), e.message ?: lt("الأدابتر مردش.", "The adapter didn't answer."))
         }
     }
 }
@@ -73,11 +75,11 @@ internal fun MainActivity.renderCodes(codes: ObdSession.Codes) {
     setCodeBadge(codes.total)
     roundel?.checkEngine = codes.stored.isNotEmpty()
     if (codes.total == 0) {
-        setDtcStatus("No trouble codes", "The engine computer has no stored or pending faults.", MilBannerView.State.OK)
+        setDtcStatus(lt("مفيش أكواد أعطال", "No trouble codes"), lt("كمبيوتر الموتور معندوش أعطال متخزنة ولا لسه مش مؤكدة.", "The engine computer has no stored or pending faults."), MilBannerView.State.OK)
     } else {
         setDtcStatus(
-            if (codes.total == 1) "1 trouble code" else "${codes.total} trouble codes",
-            if (codes.stored.isNotEmpty()) "Stored codes are keeping the check-engine light on." else "Pending codes only, so the light isn't on yet.",
+            if (codes.total == 1) lt("كود عطل واحد", "1 trouble code") else lt("${codes.total} كود عطل", "${codes.total} trouble codes"),
+            if (codes.stored.isNotEmpty()) lt("الأكواد المتخزنة هي اللي منوّرة لمبة فحص الموتور.", "Stored codes are keeping the check-engine light on.") else lt("أكواد لسه مش مؤكدة بس، فاللمبة لسه مش منوّرة.", "Pending codes only, so the light isn't on yet."),
             if (codes.stored.isNotEmpty()) MilBannerView.State.ON else MilBannerView.State.NONE,
         )
         codes.stored.forEach { addDtcRow(it, pending = false) }
@@ -94,13 +96,13 @@ internal fun MainActivity.renderCodes(codes: ObdSession.Codes) {
 internal fun MainActivity.readVin() {
     if (ObdSession.client == null) return
     lifecycleScope.launch {
-        vinText.text = "Reading…"
+        vinText.text = lt("بيقرا…", "Reading…")
         try {
             showVin(ObdSession.readVin())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            vinText.text = "Couldn't read it"
+            vinText.text = lt("معرفش يقراه", "Couldn't read it")
         }
     }
 }
@@ -128,10 +130,10 @@ internal fun MainActivity.showBatteryCheck(fresh: com.obdreader.app.obd.BatteryC
     }))
     text.text = "${latest.summary()}, $when_. ${latest.rating.advice}"
     val older = history.drop(1).take(5)
-    past.text = if (older.isEmpty()) "" else "Before: " + older.joinToString(" · ") { String.format(Locale.US, "%.1f V", it.crankingV) }
+    past.text = if (older.isEmpty()) "" else lt("قبل كده: ", "Before: ") + older.joinToString(" · ") { String.format(Locale.US, "%.1f V", it.crankingV) }
     past.visibility = if (older.isEmpty()) View.GONE else View.VISIBLE
     if (fresh != null && fresh != shownBatteryCheck) {
-        toast("Battery check: ${fresh.rating.label.lowercase(Locale.getDefault())}, ${String.format(Locale.US, "%.1f V", fresh.crankingV)} while starting")
+        toast(lt("فحص البطارية: ${fresh.rating.label.lowercase(Locale.getDefault())}، ${String.format(Locale.US, "%.1f V", fresh.crankingV)} وقت الدوارة", "Battery check: ${fresh.rating.label.lowercase(Locale.getDefault())}, ${String.format(Locale.US, "%.1f V", fresh.crankingV)} while starting"))
     }
     shownBatteryCheck = fresh ?: shownBatteryCheck
 }
@@ -146,8 +148,8 @@ internal fun MainActivity.showBatteryNight() {
     val off = prefs.getLong(AppPrefs.BATTERY_NIGHT_OFF, 0L)
     val drain = com.obdreader.app.obd.BatteryRest.drain(samples, off)
     night.text = when {
-        drain != null -> "Last time the car was off: " + drain.summary()
-        samples.isNotEmpty() -> "Watching: ${samples.size} readings so far, latest ${com.obdreader.app.obd.BatteryRest.describe(samples.last().volts)}. A result needs about 5 hours with the car off."
+        drain != null -> lt("آخر مرة العربية كانت مطفية: ", "Last time the car was off: ") + drain.summary()
+        samples.isNotEmpty() -> lt("بيراقب: ${samples.size} قراءة لحد دلوقتي، وآخرها ${com.obdreader.app.obd.BatteryRest.describe(samples.last().volts)}. النتيجة محتاجة حوالي 5 ساعات والعربية مطفية.", "Watching: ${samples.size} readings so far, latest ${com.obdreader.app.obd.BatteryRest.describe(samples.last().volts)}. A result needs about 5 hours with the car off.")
         else -> ""
     }
     night.setTextColor(themeColor(if (drain?.draining == true) R.attr.obdWarn else R.attr.obdTextPrimary))
@@ -185,7 +187,7 @@ internal fun MainActivity.showVin(carVin: String?) {
     val revealed = vin != null && vin == vinRevealed && setting != com.obdreader.app.obd.VinPrivacy.Mode.FULL
     val mode = if (revealed) com.obdreader.app.obd.VinPrivacy.Mode.FULL else setting
     vinText.text = when {
-        vin == null -> "Not reported"
+        vin == null -> lt("مش متبلّغ عنه", "Not reported")
         mode == com.obdreader.app.obd.VinPrivacy.Mode.HIDDEN -> getString(R.string.vin_hidden)
         else -> com.obdreader.app.obd.VinPrivacy.mask(vin, mode)
     }
@@ -197,9 +199,9 @@ internal fun MainActivity.showVin(carVin: String?) {
     val note = findViewById<TextView>(R.id.vinNote)
     note.text = when {
         userVin != null && carVin != null && carVin != userVin ->
-            "Your car's engine computer reports ${if (mode == com.obdreader.app.obd.VinPrivacy.Mode.HIDDEN) "a different VIN" else com.obdreader.app.obd.VinPrivacy.mask(carVin, mode)}, which doesn't match your VIN plate. That happens on some cars: the VIN stored in the computer can have a typo from when it was programmed, or come from another car if the computer was replaced. It doesn't affect live data or trouble codes."
+            lt("كمبيوتر موتور عربيتك بيبلّغ عن ${if (mode == com.obdreader.app.obd.VinPrivacy.Mode.HIDDEN) "VIN مختلف" else com.obdreader.app.obd.VinPrivacy.mask(carVin, mode)}، وده مش مطابق للوحة الـVIN بتاعتك. ده بيحصل في عربيات معينة: الـVIN المتخزن في الكمبيوتر ممكن يكون فيه غلطة من وقت برمجته، أو جاي من عربية تانية لو الكمبيوتر اتغيّر. ده مش بيأثر على البيانات الحية ولا أكواد الأعطال.", "Your car's engine computer reports ${if (mode == com.obdreader.app.obd.VinPrivacy.Mode.HIDDEN) "a different VIN" else com.obdreader.app.obd.VinPrivacy.mask(carVin, mode)}, which doesn't match your VIN plate. That happens on some cars: the VIN stored in the computer can have a typo from when it was programmed, or come from another car if the computer was replaced. It doesn't affect live data or trouble codes.")
         userVin == null && carVin != null && !checked ->
-            "This VIN fails its check digit, so it may not be your car's. If it doesn't match your VIN plate, enter the right one below."
+            lt("الـVIN ده مش عدي رقم التحقق بتاعه، فممكن ميكونش بتاع عربيتك. لو مش مطابق للوحة الـVIN، دخّل الصح تحت.", "This VIN fails its check digit, so it may not be your car's. If it doesn't match your VIN plate, enter the right one below.")
         else -> null
     }
     note.visibility = if (note.text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -213,13 +215,13 @@ internal fun MainActivity.showVin(carVin: String?) {
     detailsButton.visibility = if (details != null) View.VISIBLE else View.GONE
     detailsButton.setOnClickListener { details?.let { showVinDetails(it) } }
     vehicleText.text = when {
-        !checked -> "Make and year not taken from this VIN"
+        !checked -> lt("الشركة والسنة مش مأخوذين من الـVIN ده", "Make and year not taken from this VIN")
         details?.model != null && details.make != null -> details.title
-        info?.make != null && info.modelYear != null -> "${info.make}, ${info.modelYear} model year"
+        info?.make != null && info.modelYear != null -> lt("${info.make}، موديل ${info.modelYear}", "${info.make}, ${info.modelYear} model year")
         info?.make != null -> info.make
-        vin != null -> "Make not recognised from VIN"
-        savedCar() != null -> "Your car: ${savedCar()?.label}. It doesn't report a VIN."
-        else -> "Older cars often don't report a VIN. Live data and codes still work."
+        vin != null -> lt("الشركة مش معروفة من الـVIN", "Make not recognised from VIN")
+        savedCar() != null -> lt("عربيتك: ${savedCar()?.label}. مش بتبلّغ عن VIN.", "Your car: ${savedCar()?.label}. It doesn't report a VIN.")
+        else -> lt("العربيات القديمة غالبًا مش بتبلّغ عن VIN. البيانات الحية والأكواد شغالين عادي.", "Older cars often don't report a VIN. Live data and codes still work.")
     }
 }
 /**
@@ -301,7 +303,7 @@ internal fun MainActivity.showVinMismatch(info: VinDecoder.Info?, details: com.o
     note.visibility = View.GONE; fix.visibility = View.GONE
     if (car == null) {
         if (suggestion != null) {
-            fix.text = "Use the ${suggestion.label} as my car"
+            fix.text = lt("استخدم ${suggestion.label} كعربيتي", "Use the ${suggestion.label} as my car")
             fix.visibility = View.VISIBLE
             fix.setOnClickListener { showCarPicker(prefill = suggestion) }
         }
@@ -309,9 +311,9 @@ internal fun MainActivity.showVinMismatch(info: VinDecoder.Info?, details: com.o
     }
     if (!makeDiffers && !yearDiffers) return
     val fromVin = suggestion?.label ?: listOfNotNull(vinYear?.toString(), vinMake?.substringBefore(" (")).joinToString(" ")
-    note.text = "This car's VIN says it's a $fromVin, but your car is set to ${car.label}. Fault codes are explained for the car you choose."
+    note.text = lt("الـVIN بتاع العربية دي بيقول إنها $fromVin، بس عربيتك متظبطة على ${car.label}. أكواد الأعطال بتتشرح على حسب العربية اللي بتختارها.", "This car's VIN says it's a $fromVin, but your car is set to ${car.label}. Fault codes are explained for the car you choose.")
     note.visibility = View.VISIBLE
-    fix.text = "Set my car to $fromVin"
+    fix.text = lt("ظبّط عربيتي على $fromVin", "Set my car to $fromVin")
     fix.visibility = View.VISIBLE
     fix.setOnClickListener {
         if (suggestion != null) { showCarPicker(prefill = suggestion); return@setOnClickListener }
@@ -321,7 +323,7 @@ internal fun MainActivity.showVinMismatch(info: VinDecoder.Info?, details: com.o
         updateCarSetting(); applyRedline()
         showVinMismatch(info, details)
         lastCodes?.let { renderCodes(it) }
-        toast("Your car is now set to $make. Add the model under Your car if you like.")
+        toast(lt("عربيتك بقت متظبطة على $make. زوّد الموديل من «عربيتك» لو حابب.", "Your car is now set to $make. Add the model under Your car if you like."))
     }
 }
 /**
@@ -333,14 +335,14 @@ internal fun MainActivity.showVinDetails(d: com.obdreader.app.obd.VinDetails.Det
     infoSheet(getString(R.string.vin_details_title)) { heading, line, body ->
         line(d.title.ifEmpty { na }, false)
         fun row(name: String, value: String?) = line("$name: ${value ?: na}", value == null)
-        heading("The car")
-        row("Make", d.make); row("Model", d.model); row("Model year", d.modelYear?.toString())
-        row("Trim", d.trim); row("Body", d.body); row("Vehicle type", d.vehicleTypeName)
-        heading("Engine and drive")
-        row("Engine", d.engine); row("Engine code", d.engineCode); row("Fuel", d.fuel)
-        row("Drive", d.drive); row("Transmission", d.transmission)
-        heading("Where it was built")
-        row("Built in", d.plant); row("Made by", d.manufacturer?.let { makerName(it) })
+        heading(lt("العربية", "The car"))
+        row(lt("الشركة", "Make"), d.make); row(lt("الموديل", "Model"), d.model); row(lt("سنة الموديل", "Model year"), d.modelYear?.toString())
+        row(lt("الفئة", "Trim"), d.trim); row(lt("الهيكل", "Body"), d.body); row(lt("نوع العربية", "Vehicle type"), d.vehicleTypeName)
+        heading(lt("الموتور والدفع", "Engine and drive"))
+        row(lt("الموتور", "Engine"), d.engine); row(lt("كود الموتور", "Engine code"), d.engineCode); row(lt("الوقود", "Fuel"), d.fuel)
+        row(lt("الدفع", "Drive"), d.drive); row(lt("الفتيس", "Transmission"), d.transmission)
+        heading(lt("مكان التصنيع", "Where it was built"))
+        row(lt("اتصنعت في", "Built in"), d.plant); row(lt("المصنّع", "Made by"), d.manufacturer?.let { makerName(it) })
         val suggestion = com.obdreader.app.obd.VinDetails.suggestedCar(d)
         val car = savedCar()
         if (suggestion != null && (car == null || car.make != suggestion.make || car.year != suggestion.year ||

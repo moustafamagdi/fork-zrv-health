@@ -13,8 +13,10 @@ import com.obdreader.app.R
 import com.obdreader.app.obd.ShareScore
 import com.obdreader.app.obd.TopSpeeds
 import com.obdreader.app.obd.TripSummary
+import com.obdreader.app.obd.Pids
 import com.obdreader.app.obd.VehicleCatalog
 import com.obdreader.app.obd.WidgetContent
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.DriveScorer
 import com.obdreader.app.session.ObdSession
@@ -173,6 +175,7 @@ class ObdWidget : AppWidgetProvider() {
         @Volatile private var lastDrawn: WidgetContent.Content? = null
 
         fun content(context: Context, shownReadings: Map<String, Double?>? = null): WidgetContent.Content {
+            AppLanguage.current(context) // the widget process may not have loaded the in-app language yet
             val prefs = AppPrefs.of(context)
             val s = ObdSession.state.value
             val phase = when (s.phase) {
@@ -183,7 +186,7 @@ class ObdWidget : AppWidgetProvider() {
             }
             val trip = TripSummary.decode(prefs.getString(DriveScorer.PREF_LAST_TRIP, null))
             val car = AppPrefs.savedCar(prefs)
-            return WidgetContent.build(
+            return localize(WidgetContent.build(
                 phase = phase,
                 adapterName = s.adapterName,
                 isDemo = s.isDemo,
@@ -199,6 +202,46 @@ class ObdWidget : AppWidgetProvider() {
                 live = WidgetContent.decodeReadings(prefs.getString(PREF_READINGS, null)),
                 redline = car?.let { VehicleCatalog.recommend(it).redline },
                 topSpeedKmh = car?.let { TopSpeeds.forCar(it)?.first },
+            ))
+        }
+
+        /**
+         * [WidgetContent] builds its text in English; this puts the widget (and picture-in-picture,
+         * which reads the same content) into the app's language: reading labels, status, the
+         * last-seen lines and the button. Numbers and units pass through.
+         */
+        private fun localize(c: WidgetContent.Content): WidgetContent.Content {
+            if (!AppLanguage.isArabic()) return c
+            fun ago(text: String): String = when {
+                text == "just now" -> "دلوقتي"
+                text == "Not read yet" -> "لسه ما اتقرتش"
+                text == "Not checked yet" -> "لسه ما اتفحصتش"
+                text == "No drives yet" -> "لسه مفيش مشاوير"
+                else -> text
+                    .replace(Regex("^(\\d+) min ago$"), "من $1 دقيقة")
+                    .replace(Regex("^(\\d+) h ago$"), "من $1 ساعة")
+                    .replace(Regex("^(\\d+) days ago$"), "من $1 يوم")
+                    .replace(Regex("^Score (\\d+) · "), "النتيجة $1 · ")
+            }
+            fun value(text: String): String = when {
+                text == "None" -> "مفيش"
+                else -> text
+                    .replace(Regex("^(\\d+) stored$"), "$1 مخزّن")
+                    .replace(Regex("^(\\d+) pending$"), "$1 منتظر")
+            }
+            val status = when {
+                c.status == "Not connected" -> "مش متصل"
+                c.status == "Connecting…" -> "جارٍ الاتصال…"
+                c.status == "Demo car" -> "سيارة تجريبية"
+                c.status == "Ignition off" -> "الكونتاكت مطفي"
+                c.status == "Connected" -> "متصل"
+                c.status.startsWith("Connected · ") -> "متصل · " + c.status.removePrefix("Connected · ")
+                else -> c.status
+            }
+            return c.copy(
+                status = status,
+                cells = c.cells.map { it.copy(label = Pids.localizeLabel(it.label), value = value(it.value), sub = ago(it.sub)) },
+                button = if (c.button == "Connect") "اتصال" else "قطع الاتصال",
             )
         }
 
@@ -246,11 +289,11 @@ class ObdWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widgetRoot, open)
                 if (size.button) {
                     // Connect is the style's accent; Disconnect an outline-coloured button, as in the app.
-                    if (c.button == "Connect") p.tint(R.id.widgetButtonBg, d.accent, n.accent) else p.tint(R.id.widgetButtonBg, d.outline, n.outline)
+                    if (c.button == AppLanguage.t("اتصال", "Connect")) p.tint(R.id.widgetButtonBg, d.accent, n.accent) else p.tint(R.id.widgetButtonBg, d.outline, n.outline)
                     setTextViewText(R.id.widgetButtonText, c.button)
-                    if (c.button == "Connect") p.text(R.id.widgetButtonText, d.onAccent, n.onAccent) else p.text(R.id.widgetButtonText, d.text, n.text)
+                    if (c.button == AppLanguage.t("اتصال", "Connect")) p.text(R.id.widgetButtonText, d.onAccent, n.onAccent) else p.text(R.id.widgetButtonText, d.text, n.text)
                     setContentDescription(R.id.widgetButton, c.button)
-                    val button = if (c.button == "Connect") {
+                    val button = if (c.button == AppLanguage.t("اتصال", "Connect")) {
                         PendingIntent.getActivity(context, 1, Intent(context, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_CONNECT, true), flags)
                     } else {
                         PendingIntent.getBroadcast(context, 2, Intent(context, ObdWidget::class.java).setAction(ACTION_DISCONNECT), flags)

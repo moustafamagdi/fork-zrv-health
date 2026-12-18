@@ -9,6 +9,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.model.CarIcon
 import androidx.core.graphics.drawable.IconCompat
 import com.obdreader.app.R
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.ui.AppThemes
 import com.obdreader.app.ui.CockpitRingView
@@ -151,7 +152,7 @@ class CarTiles(private val car: Context, private val isNight: () -> Boolean) {
                     com.obdreader.app.ui.RallyBlockView(c, "", r.unit, r.decimals, r.warnAt?.toDouble(),
                         if (slot == 2) com.obdreader.app.ui.RallyBlockView.Style.ORANGE else com.obdreader.app.ui.RallyBlockView.Style.OUTLINE)
                 } as com.obdreader.app.ui.RallyBlockView
-                if (isSpeed) v.note = top?.let { "Top ${it.roundToInt()}" }
+                if (isSpeed) v.note = top?.let { AppLanguage.t("الأقصى ${it.roundToInt()}", "Top ${it.roundToInt()}") }
                 if (r.unsupported) v.setUnsupported() else v.setValue(r.value?.toDouble())
                 draw(v, dp(170f))
             }

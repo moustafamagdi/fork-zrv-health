@@ -19,6 +19,7 @@ import com.obdreader.app.obd.ChargingStatus
 import com.obdreader.app.obd.GForce
 import com.obdreader.app.obd.Pids
 import com.obdreader.app.obd.Units
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.LiveHistory
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.ui.Channels
@@ -125,7 +126,7 @@ internal fun MainActivity.setupDashboard() {
     if (Boost.KEY !in shownBig) readout(Boost.KEY).let { r ->
         addTile(Boost.KEY, TowerRowView(this, r.label, r.unit, r.min, r.max, r.warn, r.decimals, onPanels(Channels.forKey(Boost.KEY, themeColor(R.attr.obdStripe1)))))
     }
-    if (VOLTAGE_KEY !in shownBig) addTile(VOLTAGE_KEY, TowerRowView(this, "Battery", "V", 11.0, 15.0, 15.0, 1, onPanels(Channels.forKey(VOLTAGE_KEY, themeColor(R.attr.obdStripe1)))))
+    if (VOLTAGE_KEY !in shownBig) addTile(VOLTAGE_KEY, TowerRowView(this, AppLanguage.t("البطارية", "Battery"), "V", 11.0, 15.0, 15.0, 1, onPanels(Channels.forKey(VOLTAGE_KEY, themeColor(R.attr.obdStripe1)))))
     // G-force from the phone, at the end of the list.
     GForce.KEYS.filter { it !in shownBig }.forEach { k ->
         val r = readout(k)
@@ -144,7 +145,7 @@ private fun MainActivity.buildLivery() {
         findViewById<FrameLayout>(holder).addView(d)
         decals[key] = d
     }
-    decal(R.id.decalSpeed, SPEED_KEY, Readout(SPEED_KEY, "Speed", Units.speedUnit, speed.decimals, 0.0, Units.speed(240.0), null), true)
+    decal(R.id.decalSpeed, SPEED_KEY, Readout(SPEED_KEY, getString(R.string.speed), Units.speedUnit, speed.decimals, 0.0, Units.speed(240.0), null), true)
     decal(R.id.decalCoolant, slots[0], readout(slots[0]), false)
     decal(R.id.decalFuel, slots[1], readout(slots[1]), false)
 }
@@ -163,7 +164,7 @@ private fun MainActivity.buildTelemetry() {
     teleSpeed.sample = "888"
     val teleCoolant = findViewById<FitTextView>(R.id.teleCoolant)
     val teleFuel = findViewById<FitTextView>(R.id.teleFuel)
-    teleCoolant.sample = "Coolant     888 °C"
+    teleCoolant.sample = AppLanguage.t("حرارة المية     888 °C", "Coolant     888 °C")
     val blank = getString(R.string.dash)
     teleRpmText = SmoothText(teleRpm, blank, settle = 2f) { String.format(Locale.US, "%,d", ((it / 10f).roundToInt() * 10)) }
     teleSpeedText = SmoothText(teleSpeed, blank) { it.roundToInt().toString() }
@@ -173,7 +174,7 @@ private fun MainActivity.buildTelemetry() {
         val gap = if (r.label.length > 8) "   " else "     "
         view.sample = "${r.label}${gap}888.8 ${r.unit}"
         teleLabels[key] = "${r.label}$gap"
-        if (key == VOLTAGE_KEY) view.sample = "Battery · charging weakly 88.8 ${r.unit}"
+        if (key == VOLTAGE_KEY) view.sample = AppLanguage.t("البطارية · شحن ضعيف 88.8 ${r.unit}", "Battery · charging weakly 88.8 ${r.unit}")
         teleTexts[key] = SmoothText(view, "${r.label}$gap$blank ${r.unit}", settle = if (r.decimals > 0) 0.01f else 0.05f) {
             "${teleLabels[key].orEmpty()}${String.format(Locale.US, "%.${r.decimals}f", it)} ${r.unit}"
         }
@@ -190,7 +191,7 @@ private fun MainActivity.buildTelemetry() {
             setSpan(ForegroundColorSpan(colour), start, length, 0)
             append(label).append("   ")
         }
-        key("rpm", Channels.RPM); key(Units.speedUnit, Channels.SPEED); key("throttle body", Channels.THROTTLE); append("Last\u00A030\u00A0s") // non-breaking spaces: it wraps as one piece
+        key("rpm", Channels.RPM); key(Units.speedUnit, Channels.SPEED); key(AppLanguage.t("بوابة الهواء", "throttle body"), Channels.THROTTLE); append(AppLanguage.t("آخر\u00A030\u00A0ث", "Last\u00A030\u00A0s")) // non-breaking spaces: it wraps as one piece
     }
     teleSpeedUnit = findViewById<TextView>(R.id.teleSpeedUnit).apply { text = Units.speedUnit }
 }
@@ -258,7 +259,7 @@ private fun MainActivity.buildRetro() {
 private fun MainActivity.buildRally() {
     rallyRev = findViewById(R.id.rallyRev)
     val rallyRow = findViewById<LinearLayout>(R.id.rallyBlocks)
-    val speedBlock = com.obdreader.app.ui.RallyBlockView(this, "Speed", Units.speedUnit, 0, null, com.obdreader.app.ui.RallyBlockView.Style.OUTLINE)
+    val speedBlock = com.obdreader.app.ui.RallyBlockView(this, getString(R.string.speed), Units.speedUnit, 0, null, com.obdreader.app.ui.RallyBlockView.Style.OUTLINE)
     rallyRow.addView(speedBlock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
     rallyBlocks[SPEED_KEY] = speedBlock
     readout(slots[0]).let { r ->
@@ -377,8 +378,8 @@ internal fun MainActivity.showTopSpeed(top: Double?) {
     retroDash?.top = t?.toFloat()
     hairlineDial?.top = t?.toFloat()
     wasteDash?.top = t?.toFloat()
-    rallyBlocks[SPEED_KEY]?.note = t?.let { "Top ${it.roundToInt()}" }
-    teleSpeedUnit?.setIfChanged(t?.let { "${Units.speedUnit} · top ${it.roundToInt()}" } ?: Units.speedUnit)
+    rallyBlocks[SPEED_KEY]?.note = t?.let { AppLanguage.t("أقصى ${it.roundToInt()}", "Top ${it.roundToInt()}") }
+    teleSpeedUnit?.setIfChanged(t?.let { AppLanguage.t("${Units.speedUnit} · أقصى ${it.roundToInt()}", "${Units.speedUnit} · top ${it.roundToInt()}") } ?: Units.speedUnit)
 }
 /** Shows the estimated charging status beside the battery voltage, wherever the battery is shown. */
 internal fun MainActivity.showCharging(state: ChargingStatus.State?) {
@@ -406,9 +407,9 @@ internal fun MainActivity.showNoReading(key: String) {
     rallyBlocks[key]?.setUnsupported()
     hairlineRows[key]?.setUnsupported()
     wasteSlots[key]?.setUnsupported()
-    glass[key]?.showText("N/A")
+    glass[key]?.showText(AppLanguage.t("غير متاح", "N/A"))
     glassUnits[key]?.visibility = View.GONE
-    teleTexts[key]?.showText("${teleLabels[key].orEmpty()}N/A")
+    teleTexts[key]?.showText("${teleLabels[key].orEmpty()}${AppLanguage.t("غير متاح", "N/A")}")
 }
 internal fun MainActivity.setBigReading(key: String, reading: Double?) {
     // The odometer shows in thousands in the readouts (see Readout.inThousands).

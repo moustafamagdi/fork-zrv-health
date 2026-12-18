@@ -18,6 +18,8 @@ import com.obdreader.app.ui.themeColor
 import com.obdreader.app.ui.titleTypeface
 import com.obdreader.app.ui.uiTypeface
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // Units, and the building blocks of the swipe-down settings sheets.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -41,16 +43,16 @@ internal fun MainActivity.showUnitsPicker() {
             }
             body.addView(radios)
         }
-        group("Speed and distance", listOf("Kilometres (km/h, km)", "Miles (mph, mi)"), if (mph) 1 else 0) { mph = it == 1 }
-        group("Temperature", listOf("Celsius (°C)", "Fahrenheit (°F)"), if (fahrenheit) 1 else 0) { fahrenheit = it == 1 }
+        group(lt("السرعة والمسافة", "Speed and distance"), listOf(lt("كيلومترات (km/h، km)", "Kilometres (km/h, km)"), lt("أميال (mph، mi)", "Miles (mph, mi)")), if (mph) 1 else 0) { mph = it == 1 }
+        group(lt("الحرارة", "Temperature"), listOf(lt("مئوية (°C)", "Celsius (°C)"), lt("فهرنهايت (°F)", "Fahrenheit (°F)")), if (fahrenheit) 1 else 0) { fahrenheit = it == 1 }
         group("اللغة / Language", listOf("العربية", "English"),
             if (com.obdreader.app.session.AppLanguage.isArabic(this)) 0 else 1) { i ->
             com.obdreader.app.session.AppLanguage.set(this, if (i == 0) "ar" else "en")
             sheet.dismiss(); recreate()
         }
-        group("Pressure (boost, manifold)", listOf("Kilopascals (kPa)", "Pounds per square inch (psi)", "Bar"), pressure.ordinal) { pressure = Units.Pressure.values()[it] }
-        sheetNote(body, "Recorded drives (CSV) and the adapter log stay in the car's own metric units.")
-        sheetButtons(body, "Save" to {
+        group(lt("الضغط (البوست والمانيفولد)", "Pressure (boost, manifold)"), listOf(lt("كيلوباسكال (kPa)", "Kilopascals (kPa)"), lt("رطل لكل بوصة مربعة (psi)", "Pounds per square inch (psi)"), lt("بار", "Bar")), pressure.ordinal) { pressure = Units.Pressure.values()[it] }
+        sheetNote(body, lt("الرحلات المتسجلة (CSV) وسجل الأدابتر بيفضلوا بوحدات العربية المترية.", "Recorded drives (CSV) and the adapter log stay in the car's own metric units."))
+        sheetButtons(body, getString(R.string.save) to {
             val changed = mph != Units.mph || fahrenheit != Units.fahrenheit || pressure != Units.pressure
             // Saved even when unchanged, so the choice stays put if the phone's country changes.
             prefs.edit().putBoolean(AppPrefs.UNITS_MPH, mph).putBoolean(AppPrefs.UNITS_FAHRENHEIT, fahrenheit)
@@ -197,6 +199,6 @@ internal fun <K> MainActivity.placesSheet(
                 }
             }
         }
-        sheetButtons(body, "Reset" to { reset(); sheet.dismiss() }, "Save" to { save(chosen.toList()); sheet.dismiss() })
+        sheetButtons(body, lt("إعادة تعيين", "Reset") to { reset(); sheet.dismiss() }, getString(R.string.save) to { save(chosen.toList()); sheet.dismiss() })
     }
 }

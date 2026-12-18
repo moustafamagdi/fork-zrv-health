@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -48,10 +49,15 @@ data class TripSummary(
         val peak: Double get() = maxOf(peakBrake, peakAccel, peakSide)
         val harsh: Int get() = harshBrakes + harshAccels + harshCorners
 
-        /** "1 harsh brake, 2 harsh corners" or "No harsh moments". */
+        /** "1 harsh brake, 2 harsh corners" / "1 فرملة عنيفة، 2 منعطف عنيف", or the no-harsh-moments line. */
         fun harshText(): String {
-            fun n(count: Int, what: String) = if (count == 0) null else "$count harsh $what" + if (count == 1) "" else "s"
-            return listOfNotNull(n(harshBrakes, "brake"), n(harshAccels, "start"), n(harshCorners, "corner")).joinToString(", ").ifEmpty { "No harsh moments" }
+            fun n(count: Int, ar: String, en: String) =
+                if (count == 0) null else AppLanguage.t("$count $ar", "$count harsh $en" + if (count == 1) "" else "s")
+            return listOfNotNull(
+                n(harshBrakes, "فرملة عنيفة", "brake"),
+                n(harshAccels, "انطلاقة عنيفة", "start"),
+                n(harshCorners, "منعطف عنيف", "corner"),
+            ).joinToString(AppLanguage.t("، ", ", ")).ifEmpty { AppLanguage.t("مافيش لحظات عنيفة", "No harsh moments") }
         }
 
         companion object {
@@ -130,15 +136,17 @@ data class TripSummary(
             }
         }
 
-        /** "45 s", "28 min" or "1 h 12 min". */
+        /** "45 s" / "45 ث", "28 min" / "28 د" or "1 h 12 min" / "1 س 12 د". */
         fun duration(seconds: Int): String = when {
-            seconds < 60 -> "$seconds s"
-            seconds < 3600 -> "${(seconds / 60.0).roundToInt()} min"
-            else -> "${seconds / 3600} h ${(seconds % 3600) / 60} min"
+            seconds < 60 -> AppLanguage.t("$seconds ث", "$seconds s")
+            seconds < 3600 -> AppLanguage.t("${(seconds / 60.0).roundToInt()} د", "${(seconds / 60.0).roundToInt()} min")
+            else -> AppLanguage.t("${seconds / 3600} س ${(seconds % 3600) / 60} د", "${seconds / 3600} h ${(seconds % 3600) / 60} min")
         }
 
-        /** "0.4 km", "12.4 km" or "128 km". */
-        fun distance(km: Double): String =
-            if (km >= 100) "${km.roundToInt()} km" else String.format(Locale.US, "%.1f km", km)
+        /** "0.4 km" / "0.4 كم", "12.4 km" or "128 km". */
+        fun distance(km: Double): String {
+            val unit = AppLanguage.t("كم", "km")
+            return if (km >= 100) "${km.roundToInt()} $unit" else String.format(Locale.US, "%.1f $unit", km)
+        }
     }
 }

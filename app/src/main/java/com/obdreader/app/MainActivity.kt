@@ -38,6 +38,7 @@ import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.Updater
 import com.obdreader.app.session.LogRecorder
+
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.ui.GraphStripView
 import com.google.android.material.chip.ChipGroup
@@ -90,6 +91,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
 
 open class MainActivity : AppCompatActivity() {
 
@@ -185,12 +187,12 @@ open class MainActivity : AppCompatActivity() {
     internal data class Readout(val key: String, val label: String, val unit: String, val decimals: Int, val min: Double, val max: Double, val warn: Double?)
 
     internal fun readout(key: String): Readout =
-        (Pids.byHex(key)?.let { Readout(it.hex, it.label, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
+        (Pids.byHex(key)?.let { Readout(it.hex, it.displayLabel, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
             ?: com.obdreader.app.obd.MakerLive.byKey(key)?.let { Readout(it.key, it.label, it.unit, it.decimals, it.min, it.max, null) }
-            ?: if (key == Boost.KEY) Readout(Boost.KEY, Boost.LABEL, "kPa", 0, Boost.MIN, Boost.MAX, null)
+            ?: if (key == Boost.KEY) Readout(Boost.KEY, Pids.localizeLabel(Boost.LABEL), "kPa", 0, Boost.MIN, Boost.MAX, null)
             else if (key == GForce.FORWARD_KEY) Readout(key, getString(R.string.g_forward), "g", 2, -1.0, 1.0, null)
             else if (key == GForce.SIDE_KEY) Readout(key, getString(R.string.g_side), "g", 2, -1.0, 1.0, null)
-            else Readout(VOLTAGE_KEY, "Battery", "V", 1, 11.0, 15.0, null)).inUnits().inThousands()
+            else Readout(VOLTAGE_KEY, lt("البطارية", "Battery"), "V", 1, 11.0, 15.0, null)).inUnits().inThousands()
 
     /** The readout in the chosen units (°F, mph, psi, miles) where that applies. */
     internal fun Readout.inUnits(): Readout = if (!Units.isTemperature(key) && !Units.isSpeed(key) && !Units.isPressure(key) && !Units.isDistance(key)) this else copy(
@@ -287,7 +289,7 @@ open class MainActivity : AppCompatActivity() {
             val action = afterPermissions
             afterPermissions = null
             if (result.values.all { it }) action?.invoke()
-            else toast("Permission is needed to find and talk to the adapter")
+            else toast(lt("محتاج إذن عشان يلاقي الأدابتر ويتكلم معاه", "Permission is needed to find and talk to the adapter"))
         }
 
     /** Location for a recorded drive's route: asked when recording starts, never otherwise. */
@@ -296,7 +298,7 @@ open class MainActivity : AppCompatActivity() {
             val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
             // "Save route" counts only once location is allowed, so allowing it later for the compass strip doesn't save routes.
             AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, fine).apply()
-            if (!fine) toast("Recording without the route")
+            if (!fine) toast(lt("بيسجّل من غير الطريق", "Recording without the route"))
             beginRecording(withLocation = fine)
         }
 
@@ -523,7 +525,7 @@ open class MainActivity : AppCompatActivity() {
         shrinkClockAmPm()
         startSteps.mark("buttons")
         findViewById<View>(R.id.logShare).setOnClickListener {
-            offerFile(Exports.adapterLog(this, ObdSession.fullLog(), ObdSession.state.value), "OBD2 Reader adapter log")
+            offerFile(Exports.adapterLog(this, ObdSession.fullLog(), ObdSession.state.value), lt("سجل الأدابتر", "OBD2 Reader adapter log"))
         }
         shareReportBtn = findViewById(R.id.shareReportButton)
         shareReportBtn.setOnClickListener {
@@ -532,7 +534,7 @@ open class MainActivity : AppCompatActivity() {
                 if (ObdSession.state.value.isConnected && ObdSession.state.value.cleared == null) {
                     try { ObdSession.readClearedCheck() } catch (e: CancellationException) { throw e } catch (ignored: Exception) { }
                 }
-                offerFile(Exports.codeReport(this@MainActivity, ObdSession.state.value, savedCar()?.label), "OBD2 Reader trouble code report")
+                offerFile(Exports.codeReport(this@MainActivity, ObdSession.state.value, savedCar()?.label), lt("تقرير أكواد الأعطال", "OBD2 Reader trouble code report"))
             }
         }
         findViewById<MaterialSwitch>(R.id.reconnectSwitch).apply {
@@ -772,14 +774,14 @@ open class MainActivity : AppCompatActivity() {
         // Maker readings, only for the car they're tied to.
         makerLive.map { Channel(it.key, it.label, Units.unit(it.key, it.unit), Units.decimals(it.key, it.decimals), Units.value(it.key, it.min), Units.value(it.key, it.max)) }
     private val baseChannels: List<Channel> by lazy {
-        Pids.dashboard.map { Channel(it.hex, if (it.number == Pids.RPM) "RPM" else it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
-            Channel(Boost.KEY, Boost.LABEL, Units.unit(Boost.KEY, "kPa"), Units.decimals(Boost.KEY, 0), Units.value(Boost.KEY, Boost.MIN), Units.value(Boost.KEY, Boost.MAX)) +
-            Channel(VOLTAGE_KEY, "Battery", "V", 1, 11.0, 15.0) +
+        Pids.dashboard.map { Channel(it.hex, if (it.number == Pids.RPM) "RPM" else it.displayLabel, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
+            Channel(Boost.KEY, Pids.localizeLabel(Boost.LABEL), Units.unit(Boost.KEY, "kPa"), Units.decimals(Boost.KEY, 0), Units.value(Boost.KEY, Boost.MIN), Units.value(Boost.KEY, Boost.MAX)) +
+            Channel(VOLTAGE_KEY, lt("البطارية", "Battery"), "V", 1, 11.0, 15.0) +
             // G-force from the phone's motion sensor (no car reading needed beyond speed).
             Channel(GForce.FORWARD_KEY, getString(R.string.g_forward), "g", 2, -1.0, 1.0) +
             Channel(GForce.SIDE_KEY, getString(R.string.g_side), "g", 2, -1.0, 1.0) +
             // More standard readings, read only when the car lists them.
-            Pids.extraNumbers.map { Channel(it.hex, it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) }
+            Pids.extraNumbers.map { Channel(it.hex, it.displayLabel, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) }
     }
 
     /** The graphs shown, in order: a newly added reading goes to the bottom, and Change order moves them. */
@@ -843,7 +845,7 @@ open class MainActivity : AppCompatActivity() {
             intent.removeExtra("update_notice_demo")
             val build = Updater.installedBuild(this).toInt() + 1
             com.obdreader.app.session.UpdateCheckJob.post(applicationContext, com.obdreader.app.obd.UpdateCheck.Release(
-                "v9.9.9-build$build", "9.9.9", build, "• A sample of what's new.", Updater.RELEASES_PAGE, 0L, Updater.RELEASES_PAGE))
+                "v9.9.9-build$build", "9.9.9", build, lt("• مثال على الجديد.", "• A sample of what's new."), Updater.RELEASES_PAGE, 0L, Updater.RELEASES_PAGE))
             return
         }
         if (intent?.getBooleanExtra(com.obdreader.app.session.UpdateCheckJob.EXTRA_SHOW_UPDATE, false) != true) return
@@ -889,7 +891,7 @@ open class MainActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
         } catch (e: android.content.ActivityNotFoundException) {
-            toast("No web browser found to open the form")
+            toast(lt("مفيش متصفح يفتح النموذج", "No web browser found to open the form"))
         }
     }
 
@@ -1006,8 +1008,8 @@ open class MainActivity : AppCompatActivity() {
             com.obdreader.app.session.AppPrefs.savedCar(prefs)?.label) // ZR-V telemetry live sessions (opt-in)
         updateButtons(connected = s.isConnected, busy = s.phase == ObdSession.Phase.CONNECTING || s.phase == ObdSession.Phase.WAITING)
         if (pageGraphs.visibility == View.VISIBLE) graphRate.setIfChanged(when {
-            s.isConnected && s.rate > 0 -> String.format(Locale.US, "%.0f readings a second from %s", s.rate, s.adapterName ?: "the car")
-            s.isConnected -> "Connected. Readings appear here as they arrive."
+            s.isConnected && s.rate > 0 -> String.format(Locale.US, lt("%.0f قراءة في الثانية من %s", "%.0f readings a second from %s"), s.rate, s.adapterName ?: lt("العربية", "the car"))
+            s.isConnected -> lt("متصل. القراءات هتظهر هنا أول ما توصل.", "Connected. Readings appear here as they arrive.")
             s.phase == ObdSession.Phase.WAITING -> s.title + ". " + s.detail
             else -> getString(R.string.graphs_hint)
         })
@@ -1091,7 +1093,7 @@ open class MainActivity : AppCompatActivity() {
         }
         // A stand-in reading is labelled for what it really is.
         if (s.standIns != lastStandIns) {
-            tiles.forEach { (k, t) -> if (k != VOLTAGE_KEY && k !in GForce.KEYS) t.labelOverride = s.standIns[k] }
+            tiles.forEach { (k, t) -> if (k != VOLTAGE_KEY && k !in GForce.KEYS) t.labelOverride = s.standIns[k]?.let { Pids.localizeLabel(it) } }
             decals.forEach { (k, d) -> if (k != VOLTAGE_KEY) d.labelOverride = s.standIns[k] }
             lastStandIns = s.standIns
         }
@@ -1107,7 +1109,7 @@ open class MainActivity : AppCompatActivity() {
             lastUnsupported = s.unsupported
         }
         if (s.isConnected) {
-            protocolText.setIfChanged("Protocol: " + (ObdProtocols.byCode(s.protocolCode)?.name ?: s.summary.orEmpty()))
+            protocolText.setIfChanged(lt("البروتوكول: ", "Protocol: ") + (ObdProtocols.byCode(s.protocolCode)?.name ?: s.summary.orEmpty()))
         }
         if (s.isConnected != lastProtocolConnected || s.protocolCode != lastProtocolCode) {
             lastProtocolConnected = s.isConnected; lastProtocolCode = s.protocolCode
