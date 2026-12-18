@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OBD2 Reader</string>
+    <string name="app_name">ZR-V Health</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="live_data">Live data</string>
@@ -228,7 +228,7 @@
     <string name="ev_unofficial_note">Readings marked Unofficial come from owners testing them on their own cars, not from the maker, so check one against your car before relying on it.</string>
     <string name="ev_about">Read-only: the app only reads what the car reports. It never wakes, switches or commands the high-voltage system.</string>
     <string name="enhanced_module_info">Read module information</string>
-    <string name="widget_label">OBD2 Reader</string>
+    <string name="widget_label">ZR-V Health</string>
     <string name="widget_description">Live speed, coolant and battery while connected; otherwise your last battery reading, code check and drive. Connect or disconnect from the home screen.</string>
     <string name="widget_readings">Widget readings</string>
     <string name="car_readings">Android Auto readings</string>

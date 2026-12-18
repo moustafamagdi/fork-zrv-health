@@ -159,6 +159,18 @@ class MoreReadingsTest {
         assertFalse(Pids.extraNumbers.any { it.hex in Pids.TEXT_ONLY })
     }
 
+    // ZR-V Health: boost pressure control (70) and wastegate control (72), supported on the
+    // petrol ZR-V. Layouts per SAE J1979 / OBDb SAEJ1979 signal set.
+    @Test fun boostAndWastegateDecode() {
+        // Actual boost A fitted (byte A bit 1): DE = 0x1900 = 6400, 6400 / 32 = 200 kPa.
+        assertEquals(200.0, decode("70", 0x02, 0, 0, 0x19, 0x00, 0, 0, 0, 0, 0), 1e-9)
+        // Only commanded boost fitted: no actual to show.
+        assertTrue(decode("70", 0x01, 0x19, 0x00, 0, 0, 0, 0, 0, 0, 0).isNaN())
+        // Actual wastegate A fitted: C = 128, 128 * 100 / 255 = 50.2 %.
+        assertEquals(50.2, decode("72", 0x02, 0, 128, 0, 0), 0.05)
+        assertTrue(decode("72", 0x01, 128, 0, 0, 0).isNaN())
+    }
+
     @Test fun trimsAndOxygenSensorsSayWhatTheyTellYou() {
         listOf("06", "07", "08", "09", "14", "15", "1B", "24", "2B").forEach { assertNotNull(it, Pids.about(it)) }
         assertTrue(Pids.about("14")!!.contains("0.1 V"))

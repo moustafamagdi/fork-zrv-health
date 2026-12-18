@@ -20,6 +20,32 @@ class CarCoverageTest {
         assertEquals(85.0, s.pid.decode(intArrayOf(0x02, 0, 125)), 1e-9)
     }
 
+    // ZR-V Health: the petrol ZR-V reports 66/68 instead of 10/0F (verified 2026-12-18).
+    @Test fun mafAndIntakeStandInsForZrv() {
+        val got = CarCoverage.standInsFor(setOf(0x0C, 0x66, 0x68))
+        assertEquals(listOf("0F", "10"), got.map { it.forHex }.sorted())
+        // No stand-in when the car reports the dashboard reading itself.
+        assertTrue(CarCoverage.standInsFor(setOf(0x0F, 0x10, 0x66, 0x68)).isEmpty())
+    }
+
+    @Test fun mafSensorDecodes() {
+        val s = CarCoverage.STAND_INS.first { it.forHex == "10" }
+        // Sensor A fitted: BC = 0x00C8 = 200, 200 / 32 = 6.25 g/s.
+        assertEquals(6.25, s.pid.decode(intArrayOf(0x01, 0x00, 0xC8, 0, 0)), 1e-9)
+        // Only sensor B fitted: DE = 0x0190 = 400, 400 / 32 = 12.5 g/s.
+        assertEquals(12.5, s.pid.decode(intArrayOf(0x02, 0, 0, 0x01, 0x90)), 1e-9)
+        assertTrue(s.pid.decode(intArrayOf(0, 0, 0, 0, 0)).isNaN())
+    }
+
+    @Test fun intakeSensorDecodes() {
+        val s = CarCoverage.STAND_INS.first { it.forHex == "0F" }
+        // Sensor 1 fitted: B = 65, 65 - 40 = 25 °C.
+        assertEquals(25.0, s.pid.decode(intArrayOf(0x01, 65, 0, 0, 0, 0, 0)), 1e-9)
+        // Only sensor 3 fitted: D = 70, 70 - 40 = 30 °C.
+        assertEquals(30.0, s.pid.decode(intArrayOf(0x04, 0, 0, 70, 0, 0, 0)), 1e-9)
+        assertTrue(s.pid.decode(intArrayOf(0, 0, 0, 0, 0, 0, 0)).isNaN())
+    }
+
     @Test fun fordProbesUsePcmHeaderOnPwm() {
         val list = CarCoverage.enhancedFor("Ford", "Falcon", "1")
         assertTrue(list.isNotEmpty())
