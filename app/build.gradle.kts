@@ -18,8 +18,11 @@ val releaseStoreFile = signingValue("OBD_KEYSTORE_FILE", "storeFile")?.let { roo
 
 // Every GitHub build gets a higher version code, so a newer APK installs as an update.
 // The version name comes from gradle.properties and matches CHANGELOG.md.
-val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val appVersion = (findProperty("obdVersion") as String?) ?: "1.0"
+// Monotonic versionCode derived from the version name (2.11.0 -> 21100), so a newer
+// release always installs as an update over an older one, local or CI built alike.
+val buildNumber = appVersion.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+    .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
 
 android {
     namespace = "com.obdreader.app"

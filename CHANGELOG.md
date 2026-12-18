@@ -2,6 +2,11 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.11.0 (18 December 2026)
+
+- Arabic RTL fix: bundled Latin fonts no longer forced on Arabic text (they clipped the first/rightmost letters of headings and cards); Arabic now uses the system font with correct shaping, no letter-spacing, and heading start padding.
+- Automatic updates from GitHub Releases of moustafamagdi/fork-zrv-health: checked on launch and manually in settings, with release notes, in-app APK download and installer hand-off (install-permission flow included). Version code is now derived from the version name so newer releases always install as updates.
+
 ## 2.10.2 (18 December 2026)
 
 - Complete Arabic translation audit: trip summary, driving-score parts/styles, live-data PID labels, connection status, dashboard/graphs/widget/car screens, settings, diagnostics and dialogs now follow the chosen language; RTL date and /100 score layout fixed.

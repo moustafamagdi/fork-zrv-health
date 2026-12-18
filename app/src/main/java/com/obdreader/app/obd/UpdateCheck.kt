@@ -19,11 +19,17 @@ object UpdateCheck {
         val pageUrl: String,
     )
 
-    private val TAG = Regex("^v?([0-9][0-9A-Za-z.]*)-build([0-9]+)$")
+    private val TAG = Regex("^v?([0-9][0-9A-Za-z.]*?)(?:-build([0-9]+))?$")
 
     /** The version and build number in a release tag, or null if it isn't one of the app's tags. */
     fun parseTag(tag: String): Pair<String, Int>? =
-        TAG.matchEntire(tag.trim())?.let { m -> m.groupValues[2].toIntOrNull()?.let { m.groupValues[1] to it } }
+        TAG.matchEntire(tag.trim())?.let { m ->
+            val version = m.groupValues[1]
+            val build = m.groupValues[2].toIntOrNull() ?: version.split(".")
+                .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+                .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
+            version to build
+        }
 
     fun isNewer(release: Release, installedBuild: Long): Boolean = release.build > installedBuild
 

@@ -106,7 +106,10 @@ object Updater {
             val tag = json.getString("tag_name")
             val (version, build) = UpdateCheck.parseTag(tag) ?: throw IOException("Unexpected release tag $tag")
             val assets = json.getJSONArray("assets")
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == APK_NAME }
+            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                .sortedByDescending { it.optString("name") == APK_NAME }
+                .firstOrNull()
                 ?: throw IOException("The release has no APK")
             UpdateCheck.Release(
                 tag, version, build, UpdateCheck.notes(json.optString("body")),

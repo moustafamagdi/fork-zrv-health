@@ -67,8 +67,14 @@ private fun Context.font(@FontRes res: Int, fallback: Typeface): Typeface =
         fallback
     }
 
+/** Arabic has no glyphs in the bundled Latin display fonts; forcing them makes Android
+ *  synthesise an italic fallback whose first (rightmost, RTL) letters clip at the edge.
+ *  In Arabic use the system bold font, which shapes and measures Arabic correctly. */
+fun Context.isArabicUi(): Boolean = com.obdreader.app.session.AppLanguage.isArabic(this)
+
 /** The theme's font for big numbers and headings (wide black italic, condensed or light). */
 fun Context.displayTypeface(): Typeface {
+    if (isArabicUi()) return Typeface.DEFAULT_BOLD
     val tv = TypedValue()
     val res = if (theme.resolveAttribute(R.attr.obdDisplayFont, tv, true)) tv.resourceId else 0
     return if (res != 0) font(res, Typeface.DEFAULT_BOLD) else font(R.font.archivo_expanded_black_italic, Typeface.DEFAULT_BOLD)
@@ -79,6 +85,7 @@ fun Context.lcdTypeface(): Typeface = font(R.font.dseg7_classic_bold_italic, Typ
 
 /** The theme's heading font (obdTitleFont). */
 fun Context.titleTypeface(): Typeface {
+    if (isArabicUi()) return Typeface.DEFAULT_BOLD
     val tv = TypedValue()
     val res = if (theme.resolveAttribute(R.attr.obdTitleFont, tv, true)) tv.resourceId else 0
     return if (res != 0) font(res, Typeface.DEFAULT_BOLD) else displayTypeface()
@@ -92,15 +99,32 @@ fun Context.titleTypeface(): Typeface {
 fun android.view.View.applyTitleFonts() {
     val tag = context.getString(R.string.tag_title_font)
     val face = context.titleTypeface()
+    val arabic = context.isArabicUi()
     fun walk(v: android.view.View) {
-        if (v is android.widget.TextView && v.tag == tag) v.typeface = face
+        if (v is android.widget.TextView) {
+            if (arabic) {
+                // Bundled Latin fonts have no Arabic glyphs; the synthesised fallback
+                // clips the first (rightmost) letters and letter-spacing breaks joining.
+                val bold = (v.typeface?.style ?: 0) and Typeface.BOLD != 0 || v.tag == tag
+                v.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                v.letterSpacing = 0f
+                v.includeFontPadding = true
+                if (v.tag == tag && v.getTag(R.id.rtl_pad_applied) == null) {
+                    val extra = (6 * v.resources.displayMetrics.density).toInt()
+                    v.setPaddingRelative(v.paddingStart + extra, v.paddingTop, v.paddingEnd, v.paddingBottom)
+                    v.setTag(R.id.rtl_pad_applied, true)
+                }
+            } else if (v.tag == tag) v.typeface = face
+        }
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
     }
     walk(this)
 }
 
 /** Archivo at a normal width, for labels and body text. */
-fun Context.uiTypeface(weight: Int = 400): Typeface = when {
+fun Context.uiTypeface(weight: Int = 400): Typeface = if (isArabicUi()) {
+    if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+} else when {
     weight >= 600 -> font(R.font.archivo_semibold, Typeface.DEFAULT_BOLD)
     weight >= 500 -> font(R.font.archivo_medium, Typeface.DEFAULT)
     weight <= 300 -> font(R.font.archivo_light, Typeface.DEFAULT)
