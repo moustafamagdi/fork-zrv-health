@@ -116,6 +116,23 @@
                                 android:visibility="gone" />
                         </FrameLayout>
 
+                        <Button
+                            android:id="@+id/languageToggleButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="2dp"
+                            android:background="@drawable/bg_pill"
+                            android:contentDescription="اللغة / Language"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="0dp"
+                            android:text="العربية | English"
+                            android:textAllCaps="false"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
                         <ImageButton
                             android:id="@+id/themeButton"
                             android:layout_width="44dp"
