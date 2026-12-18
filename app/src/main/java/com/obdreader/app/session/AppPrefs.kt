@@ -72,6 +72,9 @@ object AppPrefs {
     /** ZR-V Health experimental Honda probe: the last run's full log text and when it ran. */
     const val ZRV_PROBE_LOG = "zrv_probe_log"
     const val ZRV_PROBE_AT = "zrv_probe_at"
+    /** ZR-V Health telemetry opt-in (default OFF) + anonymous per-install UUID. */
+    const val ZRV_TELEMETRY_OPTIN = "zrv_telemetry_optin"
+    const val ZRV_INSTALL_ID = "zrv_install_id"
     const val ROUTE_YES = "route_yes"
     const val ROUTE_FILE = "obd_reader_route"
 

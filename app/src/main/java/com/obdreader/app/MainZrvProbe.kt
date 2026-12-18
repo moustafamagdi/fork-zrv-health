@@ -16,6 +16,10 @@ import com.obdreader.app.obd.ZrvProbe
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.ObdSession
+import com.obdreader.app.session.ZrvTelemetry
+import android.widget.Switch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.obdreader.app.ui.panelBackground
 import com.obdreader.app.ui.themeColor
 import com.obdreader.app.ui.titleTypeface
@@ -88,6 +92,23 @@ internal fun MainActivity.zrvProbeSheet() {
         13f, R.attr.obdTextSecondary, topPad = 6f))
     val contextLine = text(zrvProbeContext(), 13f, R.attr.obdTextSecondary, topPad = 8f)
     body.addView(contextLine)
+
+    val telemetrySwitch = Switch(this).apply {
+        text = "مشاركة قراءات مجهولة لتحسين البرنامج (اختياري)"
+        isChecked = ZrvTelemetry.enabled(this@zrvProbeSheet)
+        setTextColor(themeColor(R.attr.obdTextPrimary))
+        setPadding(0, dp(12f).toInt(), 0, 0)
+        setOnCheckedChangeListener { _, on ->
+            ZrvTelemetry.setEnabled(this@zrvProbeSheet, on)
+            toast(if (on) "اتفعّلت المشاركة المجهولة" else "اتوقفت المشاركة")
+        }
+    }
+    body.addView(telemetrySwitch)
+    body.addView(text(
+        "لو فعّلتها: كل فحص بيتسجل كجلسة (قراءات العربية والـPIDs المرشحة بس، بمعرّف عشوائي مجهول لكل تثبيت) " +
+            "وبيترفع لما يكون فيه نت عشان نحسّن فهم قراءات هوندا. مفيش رقم شاسيه ولا موقع ولا اسم. مقفولة افتراضيًا، وتقدر تقفلها أي وقت. " +
+            "جلسات مستنية الرفع: ${ZrvTelemetry.pendingCount(this)}",
+        12f, R.attr.obdTextSecondary, topPad = 4f))
 
     val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12f).toInt(), 0, 0) }
     body.addView(rows)
@@ -184,6 +205,13 @@ internal fun MainActivity.zrvProbeSheet() {
                 val atMs = System.currentTimeMillis()
                 lastLog = ZrvProbe.logText(contextAr, results, atMs)
                 prefs.edit().putString(AppPrefs.ZRV_PROBE_LOG, lastLog).putLong(AppPrefs.ZRV_PROBE_AT, atMs).apply()
+                val telemetryNote = ZrvTelemetry.recordProbeSession(
+                    this@zrvProbeSheet, results, ObdSession.state.value.readings.mapNotNull { (k, v) -> v?.let { k to it } }.toMap(),
+                    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown", AppPrefs.savedCar(prefs)?.label, atMs)
+                if (telemetryNote != null) {
+                    val (sent, remaining) = withContext(Dispatchers.IO) { ZrvTelemetry.uploadQueued(this@zrvProbeSheet) }
+                    toast("$telemetryNote · اترفع $sent، مستني $remaining")
+                }
                 shareButton.isEnabled = true
                 copyButton.isEnabled = true
                 showZrvProbeCard()
