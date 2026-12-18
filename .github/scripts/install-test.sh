@@ -924,6 +924,67 @@ subaru_cvt_live() {   # $1 style
   alive || ok=0
   if [ $ok = 1 ]; then log "subaru cvt temp ($1): graphed and in a readout"; else log "subaru cvt temp ($1): FAILED"; FAIL=1; fi
 }
+# Gearbox temp on other makes (2.5.36): with a demo car of that make chosen, add the Gearbox temp graph
+# and check the app found it under that make's own request (the demo answers 70 °C warming to 85).
+gearbox_live_make() {   # $1 demo car (make,year,model)  $2 the address and request it must answer at
+  local slug; slug=$(slug_of "$(echo "$1" | cut -d, -f1,3)")
+  local ok=1
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  adb shell am force-stop $PKG; sleep 2
+  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
+  graph_sheet "" "Gearbox temp"; local g=$?
+  if [ $g = 0 ]; then
+    tap_tab Dashboard; sleep 1; adb logcat -c
+    connect_demo || { log "gearbox temp ($1): FAILED (no Demo car)"; FAIL=1; return; }
+    graphs_top
+    local found=0
+    for i in $(seq 1 15); do
+      adb logcat -d -s OBD2Live:I > "$OUT/live-gearbox-$slug.txt" 2>/dev/null
+      grep -q "maker reading SCVT answered at $2" "$OUT/live-gearbox-$slug.txt" && { found=1; break; }; sleep 2
+    done
+    # Gearbox temp is the fourth graph (after RPM, Speed and Throttle body): bring it on screen.
+    sleep 4; drag_up_600; drag_up_600; shot "17f-gearbox-graph-$slug"
+    [ $found = 1 ] || { ok=0; echo "  (gearbox temp $1: no answer at $2 logged)" >> "$OUT/result.txt"; }
+    tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+    graph_sheet "" "Gearbox temp" || true
+  elif [ $g = 1 ]; then ok=0; echo "  (gearbox temp $1: not in Add a graph)" >> "$OUT/result.txt"
+  else ok=0; echo "  (gearbox temp $1: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  graphs_top; tap_exact "All" > /dev/null
+  tap_tab Dashboard; sleep 1; connect_demo > /dev/null || true
+  alive || ok=0
+  if [ $ok = 1 ]; then log "gearbox temp ($1): answered at $2"; else log "gearbox temp ($1): FAILED"; FAIL=1; fi
+}
+# A make whose gearbox number is unconfirmed (DS, tried on Peugeot's request): Add a graph and the
+# readout picker mark Gearbox temp "unconfirmed" on a second line (design gate, 2.5.36).
+gearbox_unconfirmed() {   # $1 demo car (make,year,model)
+  local slug; slug=$(slug_of "$(echo "$1" | cut -d, -f1,3)")
+  local ok=1
+  app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
+  adb shell am force-stop $PKG; sleep 2
+  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
+  # Disconnected, so the screen is still and screen dumps work.
+  graphs_top
+  tap_exact "All" > /dev/null; sleep 1
+  if tap_scrolled "+ Add a graph"; then
+    sleep 2
+    if find_scrolled 'text="unconfirmed"' "$OUT/ui-gearbox-unconfirmed.xml"; then shot "17g-gearbox-unconfirmed-add-graph-$slug"
+    else ok=0; shot "17g-gearbox-unconfirmed-add-graph-$slug"; echo "  (gearbox unconfirmed $1: no marking in Add a graph)" >> "$OUT/result.txt"; fi
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+  else ok=0; echo "  (gearbox unconfirmed $1: Add a graph not opened)" >> "$OUT/result.txt"; fi
+  graphs_top; tap_exact "All" > /dev/null
+  diag_top
+  if tap_scrolled "Dashboard readouts" && tap_contains "Readout 2"; then
+    sleep 1
+    if find_scrolled 'unconfirmed' "$OUT/ui-gearbox-unconfirmed-readout.xml"; then shot "17h-gearbox-unconfirmed-readout-$slug"
+    else ok=0; shot "17h-gearbox-unconfirmed-readout-$slug"; echo "  (gearbox unconfirmed $1: no marking in the readout picker)" >> "$OUT/result.txt"; fi
+    # Close both sheets without saving.
+    adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+  else ok=0; echo "  (gearbox unconfirmed $1: readout picker not opened)" >> "$OUT/result.txt"; fi
+  # Connected again, as the steps after expect.
+  tap_tab Dashboard; sleep 1; connect_demo > /dev/null || true
+  alive || ok=0
+  if [ $ok = 1 ]; then log "gearbox temp unconfirmed ($1): marked in Add a graph and the readout picker"; else log "gearbox temp unconfirmed ($1): FAILED"; FAIL=1; fi
+}
 # Record drive on the Graphs tab in the 2.5.34 styles (George, 2.5.35: it went missing there):
 # connected to the demo car, it must show under Saved drives.
 graph_record_style() {   # $1 style
@@ -1057,6 +1118,8 @@ drives_by_car() {   # $1 style
 }
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
   enhanced_unconfirmed "Pit lane"; subaru_cvt_live "Pit lane"; enhanced_unconfirmed "Asphalt"; subaru_cvt_live "Asphalt"
+  gearbox_live_make "Jeep,2020,Wrangler" "7E1 2204FE"; gearbox_live_make "Toyota,2020,Camry" "701 221627"
+  gearbox_unconfirmed "DS,2020,DS7"
   car_switcher "Pit lane"; drives_by_car "Pit lane"; top_bar_360dp "Race telemetry"; car_switcher "Asphalt" add; drives_by_car "Asphalt"
   graph_record_style "Pit lane"; graph_record_style "Atomic gauges"; graph_record_style "Field unit"; graph_record_style "Field unit Mk II"
   # Asphalt again, as the rest of the tour expects.

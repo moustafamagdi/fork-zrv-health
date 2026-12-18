@@ -250,6 +250,10 @@ class DemoTransport(
             // A Subaru (the tour's unconfirmed-readings check): CVT fluid warming from 70 to 85 °C on the
             // transmission computer, and two of the unconfirmed engine readings, oil 90 °C and knock -1.5°.
             h == "7E1" && did == "10D2" -> String.format(Locale.US, "%02X", (70 + min(15.0, seconds() / 20)).toInt() + 50)
+            // A 2012 on Jeep, Ram, Chrysler or Dodge, and a 2018 on Toyota (the tour's Gearbox temp check on
+            // other makes): the transmission fluid warming from 70 to 85 °C, each the way its car gives it.
+            h == "7E1" && did == "04FE" -> String.format(Locale.US, "%02X", (70 + min(15.0, seconds() / 20)).toInt() + 40)
+            h == "701" && did == "1627" -> two(((70 + min(15.0, seconds() / 20)) + 40).times(256).toInt())
             engine && did == "10AF" -> "82"
             engine && did == "3018" -> "7A"
             h == "726" && did == "DD01" -> "01E240"

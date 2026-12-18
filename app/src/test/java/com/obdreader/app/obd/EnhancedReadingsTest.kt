@@ -24,7 +24,9 @@ class EnhancedReadingsTest {
         assertEquals(setOf("mazda.trans_temp"), EnhancedReadings.forCar("Mazda", "Mazda3", 2015).map { it.id }.toSet())
         assertTrue(EnhancedReadings.forCar("Nissan", "Leaf", 2015).any { it.id == "leaf.soc" })
         assertTrue(EnhancedReadings.forCar("Nissan", "Leaf", 2020).none { it.id.startsWith("leaf") })
-        assertTrue(EnhancedReadings.forCar("Peugeot", "308", 2018).isEmpty())
+        // Peugeot: only its gearbox's temperature (2.5.36); Citroën gets the same, marked unconfirmed.
+        assertEquals(setOf("peugeot.trans_temp"), EnhancedReadings.forCar("Peugeot", "308", 2018).map { it.id }.toSet())
+        assertTrue(EnhancedReadings.forCar("Citroën", "C5 Aircross", 2020).all { it.id == "peugeot.trans_temp" && !it.confirmed })
         // Every request is a read the guard lets through, and no reading is listed twice under the same number.
         EnhancedReadings.ALL.forEach { assertTrue(it.request, ReadOnlyGuard.isAllowed(it.request)) }
         assertEquals(EnhancedReadings.ALL.size, EnhancedReadings.ALL.map { Triple(it.id, it.header, it.request) }.toSet().size)
@@ -84,8 +86,8 @@ class EnhancedReadingsTest {
         assertTrue(engine("Outback", 2016).isEmpty())
         assertTrue(engine("Crosstrek / XV", 2016).isEmpty())
         assertTrue(engine("Forester", 2016).none { it.confirmed })
-        // Everything else stays confirmed.
-        assertTrue(EnhancedReadings.ALL.filter { !it.id.startsWith("subaru.") || it.header != "7E0" }.all { it.confirmed })
+        // Everything else stays confirmed, but for the Range Rover's gearbox temperature (one model's answers only).
+        assertTrue(EnhancedReadings.ALL.filter { (!it.id.startsWith("subaru.") || it.header != "7E0") && it.id != "landrover.trans_temp" }.all { it.confirmed })
         // Oil temperature: the Forester/WRX number first, then the Ascent's; it counts once.
         val tried = EnhancedReadings.forCar("Subaru", "Ascent", 2020)
         assertEquals(listOf("2210AF", "229D5C"), tried.filter { it.id == "subaru.oil_temp" }.map { it.request })
@@ -104,8 +106,8 @@ class EnhancedReadingsTest {
         listOf("Chevrolet" to "Silverado 1500", "Holden" to "Commodore", "GMC" to "Sierra 1500", "Cadillac" to "Escalade").forEach { (make, model) ->
             val gm = EnhancedReadings.forCar(make, model, 2015).filter { it.id == "gm.trans_temp" }
             // The transmission computer first, then the engine computer.
-            assertEquals(make, listOf("7E2", "7E0"), gm.map { it.header })
-            assertEquals(listOf("7EA", "7E8"), gm.map { it.reply })
+            assertEquals(make, listOf("7E2", "7E0", "14DA18F1", "14DA11F1"), gm.map { it.header })
+            assertEquals(listOf("7EA", "7E8", "142AF118", "142AF111"), gm.map { it.reply })
         }
         assertTrue(EnhancedReadings.forCar("Ford", "F-150", 2015).none { it.id.startsWith("gm.") })
         assertTrue(EnhancedReadings.forCar("Opel / Vauxhall", "Astra", 2015).none { it.id.startsWith("gm.") })
@@ -128,7 +130,7 @@ class EnhancedReadingsTest {
         assertNull(converter.decode(intArrayOf(0x7D, 0x00)))   // a car that only gives the pan
         // Ford: the newer number first (the demo car answers it), then the older one, in eighths of a °F.
         val ford = EnhancedReadings.forCar("Ford", "Explorer", 2007).filter { it.id == "ford.trans_temp" }
-        assertEquals(listOf("7E0" to "221E1C", "7E1" to "221E1C", "7E1" to "221674", "7E0" to "221674"), ford.map { it.header to it.request })
+        assertEquals(listOf("7E0" to "221E1C", "7E1" to "221E1C", "7E1" to "221674", "7E0" to "221674", "7E6" to "221E1C"), ford.map { it.header to it.request })
         assertEquals(80.0, ford[2].decode(intArrayOf(0x05, 0x80))!!, 1e-9)   // 1408 / 8 = 176 °F
         assertEquals("80.0 °C", ford[2].format(80.0))
     }
@@ -160,8 +162,8 @@ class EnhancedReadingsTest {
         assertEquals(72.75, at("hk.oil_temp", "7E0", "22E001").decode(bytes(40, 34, 161))!!, 1e-9)
         // Honda: 29-bit transmission computer, newer address first.
         val honda = EnhancedReadings.forCar("Honda", "Pilot", 2017).filter { it.id == "honda.trans_temp" }
-        assertEquals(listOf("18DA1EF1", "18DA1EF1", "18DA1DF1"), honda.map { it.header })
-        assertEquals(listOf("18DAF11E", "18DAF11E", "18DAF11D"), honda.map { it.reply })
+        assertEquals(listOf("18DA1EF1", "18DA1EF1", "18DA1DF1", "18DA1EF1"), honda.map { it.header })
+        assertEquals(listOf("18DAF11E", "18DAF11E", "18DAF11D", "18DAF11E"), honda.map { it.reply })
         assertEquals(15.0, honda[0].decode(bytes(20, 14, 0x37))!!, 1e-9)
         assertEquals(45.0, honda[2].decode(bytes(30, 26, 0x55))!!, 1e-9)
         // Mazda: signed sixteenths of a degree, as on Fords.
@@ -228,5 +230,21 @@ class EnhancedReadingsTest {
         started.await(); job.cancel(); job.join()
         assertTrue(sent.toString(), sent.containsAll(listOf("ATSH 7DF", "ATSP6")))
         assertTrue(sent.toString(), "222202" !in sent)
+    }
+    @Test
+    fun noReadingIsEverAskedOfAnAirbagModule() {
+        // Every make and model the app lists, in every year it was sold: none of the enhanced readings it
+        // would ask for (Enhanced diagnostics, Gearbox temp) points at one of that make's airbag addresses.
+        VehicleCatalog.MAKES.forEach { make ->
+            val airbag = ModuleScan.airbagAddresses(make.name)
+            make.models.forEach { model ->
+                (model.from..model.to).forEach { year ->
+                    EnhancedReadings.forCar(make.name, model.name, year).forEach { r ->
+                        val h = r.header ?: return@forEach
+                        assertTrue("${make.name} ${model.name} $year: ${r.id} at $h", h !in airbag)
+                    }
+                }
+            }
+        }
     }
 }

@@ -10,12 +10,13 @@ package com.obdreader.app.obd
 object MakerLive {
 
     /**
-     * One live maker reading: [key] is how the app keeps it (graphs, readouts), [enhancedId] the
-     * [EnhancedReadings] id whose numbers are tried, best known first; the first the car answers is kept.
+     * One live maker reading: [key] is how the app keeps it (graphs, readouts), [enhancedIds] the
+     * [EnhancedReadings] ids whose numbers are tried (a car's make has one of them), best known first;
+     * the first the car answers is kept.
      */
     data class Live(
         val key: String,
-        val enhancedId: String,
+        val enhancedIds: Set<String>,
         val label: String,
         val unit: String,
         val decimals: Int,
@@ -24,14 +25,19 @@ object MakerLive {
     )
 
     /**
-     * Subaru's transmission fluid temperature (the CVT's on most), from the transmission computer.
-     * Called Gearbox temp, not CVT, since it's offered on every Subaru, manuals included (they say
-     * N/A), and "Transmission temp" didn't fit a readout on a 360dp-wide phone.
+     * The transmission fluid temperature (a CVT's, an automatic's, or a manual gearbox's oil where the
+     * car reports it), on every make Enhanced diagnostics reads it for: each make's own numbers. Called
+     * Gearbox temp, since it's offered on every model of those makes, manuals included (most say N/A),
+     * and "Transmission temp" didn't fit a readout on a 360dp-wide phone. Its key is "SCVT" because it
+     * started out on Subarus only (2.5.35): kept, so graphs and readouts already saved still find it.
      */
-    const val SUBARU_TRANS_TEMP = "SCVT"
+    const val TRANS_TEMP = "SCVT"
+
+    /** Every [EnhancedReadings] id that's a make's transmission fluid temperature. */
+    private val TRANS_TEMP_IDS: Set<String> = EnhancedReadings.ALL.map { it.id }.filter { it.endsWith(".trans_temp") }.toSet()
 
     val ALL: List<Live> = listOf(
-        Live(SUBARU_TRANS_TEMP, "subaru.trans_temp", "Gearbox temp", "°C", 0, 0.0, 140.0),
+        Live(TRANS_TEMP, TRANS_TEMP_IDS, "Gearbox temp", "°C", 0, 0.0, 140.0),
     )
 
     val KEYS: Set<String> = ALL.map { it.key }.toSet()
@@ -50,6 +56,6 @@ object MakerLive {
      */
     fun forCar(make: String?, model: String?, year: Int?): List<Pair<Live, List<EnhancedReadings.Reading>>> {
         val enhanced = EnhancedReadings.forCar(make, model, year)
-        return ALL.mapNotNull { l -> enhanced.filter { it.id == l.enhancedId }.takeIf { it.isNotEmpty() }?.let { l to it } }
+        return ALL.mapNotNull { l -> enhanced.filter { it.id in l.enhancedIds }.takeIf { it.isNotEmpty() }?.let { l to it } }
     }
 }

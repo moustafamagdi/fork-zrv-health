@@ -211,6 +211,16 @@ internal fun MainActivity.batteryLines(scan: ObdSession.Scan): List<Pair<String,
 }
 // ---------- Dashboard readouts ----------
 
+/** A picker line for an unconfirmed maker reading: its name, then Enhanced diagnostics' "unconfirmed" marking smaller and dimmer underneath. */
+private fun MainActivity.unconfirmedLabel(label: String): CharSequence {
+    val mark = getString(R.string.unconfirmed)
+    return android.text.SpannableStringBuilder("$label\n$mark").apply {
+        val from = label.length + 1
+        setSpan(android.text.style.AbsoluteSizeSpan(12, true), from, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(android.text.style.ForegroundColorSpan(themeColor(R.attr.obdTextSecondary)), from, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
+
 /**
  * Choose the readings in the Dashboard's main readouts: two on the liveries and Race
  * telemetry, three on the Digital cockpit and Cyberpunk. Picking one that's already used swaps them.
@@ -218,7 +228,8 @@ internal fun MainActivity.batteryLines(scan: ObdSession.Scan): List<Pair<String,
 internal fun MainActivity.showSlotPicker(chosen: MutableList<String>) {
     placesSheet(
         getString(R.string.slots), null, listOf("Readout 1", "Readout 2", "Readout 3 (Digital cockpit and Cyberpunk)"), chosen,
-        { readoutChoices.map { it.key to it.label } }, { readout(it).label },
+        { val unconfirmed = makerUnconfirmed; readoutChoices.map { it.key to if (it.key in unconfirmed) unconfirmedLabel(it.label) else it.label } },
+        { readout(it).label },
         save = { keys ->
             if (keys != slots) {
                 prefs.edit().putString(PREF_SLOTS, keys.joinToString(",")).apply()

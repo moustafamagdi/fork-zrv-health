@@ -358,7 +358,7 @@ object ObdSession {
         standIns.forEach { appendLog("= Using ${it.note}") }
         standInFor = standIns.associate { it.pid.hex to it.forHex }
         misses.clear()
-        // Maker readings this car can graph or show in a readout (Subaru's transmission temperature).
+        // Maker readings this car can graph or show in a readout (the transmission temperature, Gearbox temp).
         makerTries = com.obdreader.app.obd.MakerLive.forCar(carMake(appContext), carModel(appContext), carYear(appContext)).associate { (l, tries) -> l.key to tries }
         makerFound.clear(); makerProbes.clear(); makerLastMs.clear()
         chargingWatch.reset()
@@ -908,7 +908,10 @@ object ObdSession {
                 wide -> listOfNotNull(switch?.first) + ModuleScan.pointAt(ModuleScan.Module(first.module, header!!, first.reply ?: com.obdreader.app.obd.EnhancedReadings.replyFor(header)))
                 else -> listOfNotNull("ATSH $header", first.reply?.let { "ATCRA $it" }, "ATFCSH $header", "ATFCSD 300000", "ATFCSM 1")
             }
-            val back = if (header == null) emptyList() else ModuleScan.pointBack(defaultHeader) + listOfNotNull(switch?.second)
+            // A 29-bit address with another priority than the usual 18 (GM's newer transmission computers use
+            // 14): the adapter's priority is put back afterwards, so the car's own 29-bit address works again.
+            val priorityBack = if (wide && header?.startsWith("18") == false) "ATCP 18" else null
+            val back = if (header == null) emptyList() else ModuleScan.pointBack(defaultHeader) + listOfNotNull(priorityBack, switch?.second)
             val lines = c.sequence(point.map { it to 1500L } + (request to 2000L), back).last()
             val data = if (ElmParser.errorIn(lines) != null) null else ElmParser.extractData(lines, first.replyHeader)
             group.forEach { r -> out[r] = data?.let { d -> try { r.decode(d)?.takeIf { !it.isNaN() && !it.isInfinite() } } catch (e: Exception) { null } }?.also { found += r.id } }
@@ -1036,7 +1039,7 @@ object ObdSession {
 
             // Counted before missed replies are held back, so the ignition-off check sees every request.
             val asked = values.size
-            // Maker readings on screen (Subaru's transmission temperature), every couple of seconds. They're
+            // Maker readings on screen (Gearbox temp), every couple of seconds. They're
             // left out of the ignition-off check, like the extra readings: a car may never answer them.
             values.putAll(readMakerLive(focused))
             // Stand-in readings take the place of the dashboard reading they stand in for.

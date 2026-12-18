@@ -137,7 +137,7 @@ internal fun MainActivity.sheetRow(body: LinearLayout, name: String, value: Stri
     return valueView
 }
 /** A single-choice list: tapping an option calls [onPick] with its index. */
-internal fun MainActivity.sheetOptions(body: LinearLayout, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun MainActivity.sheetOptions(body: LinearLayout, options: List<CharSequence>, selected: Int, onPick: (Int) -> Unit) {
     val radios = android.widget.RadioGroup(this)
     options.forEachIndexed { i, name ->
         radios.addView(com.google.android.material.radiobutton.MaterialRadioButton(this).apply {
@@ -171,7 +171,7 @@ internal fun MainActivity.sheetButtons(body: LinearLayout, vararg buttons: Pair<
  */
 internal fun <K> MainActivity.placesSheet(
     title: String, note: String?, places: List<String>, chosen: MutableList<K>,
-    choicesFor: (Int) -> List<Pair<K, String>>, nameOf: (K) -> String,
+    choicesFor: (Int) -> List<Pair<K, CharSequence>>, nameOf: (K) -> String,
     save: (List<K>) -> Unit, reset: () -> Unit,
 ) {
     choiceSheet(title) { body, sheet ->
