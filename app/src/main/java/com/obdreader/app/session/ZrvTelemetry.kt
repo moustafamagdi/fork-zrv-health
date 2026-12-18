@@ -69,11 +69,12 @@ object ZrvTelemetry {
 
         val readings = JSONArray()
         fun add(pid: String, value: Double?, unit: String?, raw: String? = null, elapsed: Double = 0.0) {
+            if (!ZrvTelemetryLogic.telemetryPidValid(pid)) return
             readings.put(JSONObject().apply {
                 put("ts", iso(atMs)); put("elapsed_s", elapsed); put("pid", pid)
                 if (value != null) put("value", value)
                 if (unit != null) put("unit", unit)
-                if (raw != null) put("raw_hex", raw.take(64))
+                if (raw != null) put("raw_hex", raw.take(256))
             })
         }
         // Standard context readings present at run time.
@@ -83,14 +84,14 @@ object ZrvTelemetry {
         var scores: List<ZrvTelemetryLogic.CandidateScore> = emptyList()
         for (probe in ZrvProbe.PROBES) {
             val r = results.firstOrNull { it.probeId == probe.id } ?: continue
-            add(probe.request, null, probe.id, r.raw.replace(" ", "").take(64))
+            add(probe.request, null, probe.id, r.raw.replace(" ", "").take(256))
             if (probe.id == "cvt_temp" && r.status == ZrvProbe.Status.OK) {
                 val data = ElmParser.extractData(r.raw.split(" | "), probe.replyHeader)
                 if (data != null) {
                     val cands = ZrvTelemetryLogic.cvtCandidates(data)
-                    for ((k, v) in cands) add(k, v, if (k.contains("raw")) "raw" else "C")
+                    for ((k, v) in cands) add(k, v, if (k == ZrvTelemetryLogic.CVT_SENSOR) "raw" else "C")
                     scores = ZrvTelemetryLogic.scoreCvtCandidates(
-                        cands.filterKeys { !it.contains("raw") }, coolant, ambient, cold)
+                        cands.filterKeys { it != ZrvTelemetryLogic.CVT_SENSOR }, coolant, ambient, cold)
                 }
             }
         }
@@ -137,15 +138,21 @@ object ZrvTelemetry {
         for (line in lines) {
             try {
                 val obj = JSONObject(line)
-                if (post("/v1/sessions", obj.getJSONObject("session")) &&
-                    post("/v1/readings", obj.getJSONObject("readings"))) sent++ else keep += line
+                val readingsBody = obj.getJSONObject("readings")
+                val expected = readingsBody.getJSONArray("readings").length()
+                // Require the server to confirm every reading row was inserted;
+                // a bare 2xx hid the 2.8.0 failure where readings stayed at 0.
+                val inserted = if (post("/v1/sessions", obj.getJSONObject("session")) != null)
+                    post("/v1/readings", readingsBody)?.optInt("inserted", -1) else null
+                if (inserted == expected) sent++ else keep += line
             } catch (e: Exception) { keep += line }
         }
         if (keep.isEmpty()) file.delete() else file.writeText(keep.joinToString("\n") + "\n")
         return sent to keep.size
     }
 
-    private fun post(path: String, body: JSONObject): Boolean {
+    /** POSTs and returns the parsed JSON reply on 2xx, else null. */
+    private fun post(path: String, body: JSONObject): JSONObject? {
         val conn = URL(BASE + path).openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "POST"
@@ -153,7 +160,8 @@ object ZrvTelemetry {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            conn.responseCode in 200..299
-        } finally { conn.disconnect() }
+            if (conn.responseCode in 200..299)
+                JSONObject(conn.inputStream.bufferedReader().readText()) else null
+        } catch (e: Exception) { null } finally { conn.disconnect() }
     }
 }

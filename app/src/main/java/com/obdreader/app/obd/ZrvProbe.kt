@@ -28,6 +28,14 @@ object ZrvProbe {
         val request: String,
         /** What a good answer should look like, shown before/after the run. */
         val expectAr: String,
+        /**
+         * Minimum data bytes (after the reply header) the decoder needs for a full decode;
+         * 0 = raw capture only, length unknown. A shorter reply is labelled truncated
+         * (الرد اتقطع) instead of a generic shorter-than-expected note — see classify().
+         */
+        val minDataBytes: Int = 0,
+        /** Confirmed NO DATA on this car (2026-12-18 run): one attempt only, never retried. */
+        val knownNoResponse: Boolean = false,
         /** Decoded candidate value(s) from the data bytes after the reply header, or null if too short. */
         val decode: (IntArray) -> String?,
     ) {
@@ -76,94 +84,112 @@ object ZrvProbe {
 
     val PROBES: List<Probe> = listOf(
         Probe("odo_ecm", "العداد من كمبيوتر الموتور", 0x10, "222660",
-            "لازم يساوي عداد التابلوه بالكيلومتر بالضبط") { b ->
+            "لازم يساوي عداد التابلوه بالكيلومتر بالضبط", minDataBytes = 43) { b ->
             val km = u(b, 40, 3) ?: return@Probe null
             val runS = u(b, 43, 2)
             "${fmt(km.toDouble(), 0)} كم" + (runS?.let { " · زمن تشغيل الموتور المسجل: $it ثانية" } ?: "")
         },
-        Probe("odo_cluster", "العداد من لوحة العدادات", 0x60, "227022",
-            "قارنه بالتابلوه: المفروض كيلومتر في نسخة السعودية") { b ->
+        Probe("odo_cluster", "العداد من لوحة العدادات (متقدم — لا رد على العربية دي)", 0x60, "227022",
+            "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", minDataBytes = 6, knownNoResponse = true) { b ->
             u(b, 3, 3)?.let { "${fmt(it.toDouble(), 0)} (وحدة العداد — قارن بالتابلوه)" }
         },
-        Probe("fuel_level", "مستوى البنزين باللتر", 0x60, "227029",
-            "من 0 لحوالي 57 لتر، ويطابق مؤشر البنزين") { b ->
+        Probe("fuel_level", "مستوى البنزين باللتر (متقدم — لا رد على العربية دي)", 0x60, "227029",
+            "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", minDataBytes = 11, knownNoResponse = true) { b ->
             val raw = u(b, 9, 2) ?: return@Probe null
             val litres = raw / 100.0
             "${fmt(litres, 1)} لتر" + if (litres > 57.5) " — أكبر من سعة التنك، يبقى الفك مش مضبوط" else ""
         },
         Probe("cvt_temp", "حرارة زيت الـCVT", 0x1E, "222301",
-            "وهي باردة قريبة من حرارة الجو، وتطلع أبطأ من حرارة المية") { b ->
+            "وهي باردة قريبة من حرارة الجو، وتطلع أبطأ من حرارة المية", minDataBytes = 27) { b ->
             // OBDb places the temperature at response byte 26 (data byte 23) but notes it was
             // placed by position/range, not confirmed; UltraGauge publishes the same DID with a
             // different byte position, and this app's existing Honda reading uses data byte 26.
             // Show every candidate plus the sensor-voltage byte (response byte 25 = data 22,
             // which falls as temperature rises) so the raw reply settles the offset.
-            val obdb = u(b, 23, 1)?.minus(40)
-            val app = u(b, 26, 1)?.minus(40)
+            // Naming is unified everywhere (probe + telemetry): r = response byte
+            // (incl. 62xxxx header), d = data byte after header, r = d + 3.
+            // 2026-12-18 in-car run (coolant 51 C): r29/d26 gave 33 C (plausible,
+            // primary), r26/d23 gave -40 C (impossible, rejected).
+            val primary = u(b, 26, 1)?.minus(40)
+            val rejected = u(b, 23, 1)?.minus(40)
             val sensor = u(b, 22, 1)
             val shaft = u(b, 6, 2)
-            if (obdb == null && app == null) return@Probe null
+            if (primary == null && rejected == null) return@Probe null
             listOfNotNull(
-                obdb?.let { "مرشح OBDb (بايت 26): $it °C" },
-                app?.let { "مرشح تاني (بايت 29): $it °C" },
-                sensor?.let { "بايت حساس الحرارة الخام: $it (بيقل كل ما الحرارة تعلى)" },
+                primary?.let { "حرارة CVT (المرشح الأساسي r29/d26): $it °C" },
+                rejected?.let { "مرشح مرفوض (r26/d23): $it °C — ثقة منخفضة" },
+                sensor?.let { "بايت حساس الحرارة الخام (r25/d22): $it (بيقل كل ما الحرارة تعلى)" },
                 shaft?.let { "سرعة عمود الدخول: ${fmt(it.toDouble(), 0)} rpm" },
             ).joinToString(" · ")
         },
         Probe("misfire", "عدادات الـmisfire (سلندر 1-4)", 0x10, "222663",
-            "المفروض صفر على موتور سليم") { b ->
+            "المفروض صفر على موتور سليم", minDataBytes = 39) { b ->
             val counts = (0..3).map { u(b, 31 + it * 2, 2) ?: return@Probe null }
             counts.mapIndexed { i, c -> "سلندر ${i + 1}: $c" }.joinToString(" · ")
         },
         Probe("knock", "Knock control", 0x10, "222662",
-            "قيمة حوالين 0.5 اتسجلت على ZR-V 2025") { b ->
-            u(b, 7, 1)?.let { fmt(it * 2.0 / 255.0, 3) }
+            "قيمة حوالين 0.5 اتسجلت على ZR-V 2025", minDataBytes = 11) { b ->
+            // 2026-12-18 raw: data[7]=0 decoded 0.000; data[10]=0x3F gives 0.494,
+            // matching the recorded ~0.5 — candidate offset, still unconfirmed.
+            u(b, 10, 1)?.let { "مرشح (d10): ${fmt(it * 2.0 / 255.0, 3)} — غير مؤكد" }
         },
-        Probe("outside_temp", "حرارة الجو الخارجية", 0x60, "227028",
-            "تقارن بحرارة الجو في التابلوه (الرد خام لحد ما يتفك)") { b -> rawOnly(b) },
-        Probe("range", "المدى المتوقع", 0x60, "22702A",
-            "يقارن بالمدى في التابلوه (الرد خام لحد ما يتفك)") { b -> rawOnly(b) },
+        Probe("outside_temp", "حرارة الجو الخارجية (متقدم — لا رد على العربية دي)", 0x60, "227028",
+            "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", knownNoResponse = true) { b -> rawOnly(b) },
+        Probe("range", "المدى المتوقع (متقدم — لا رد على العربية دي)", 0x60, "22702A",
+            "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", knownNoResponse = true) { b -> rawOnly(b) },
         Probe("ac_clutch", "كلتش التكييف", 0x10, "222610",
             "الرد الخام يتغير مع زرار التكييف") { b -> rawOnly(b) },
         Probe("brake_pressure", "ضغط الفرامل", 0x28, "224005",
             "وانت واقف ومن غير فرامل المفروض قريب من صفر (الرد خام)") { b -> rawOnly(b) },
         Probe("battery_block", "حساس البطارية (فولت)", 0x10, "222681",
-            "قريب من فولت PID 42 ناقص حوالي 0.1 فولت (مكان البايت غير مؤكد)") { b ->
-            u(b, 3, 2)?.let { "${fmt(it / 1000.0, 2)} فولت (مرشح، غير مؤكد)" }
+            "قريب من فولت PID 42 ناقص حوالي 0.1 فولت (مكان البايت غير مؤكد)", minDataBytes = 8) { b ->
+            // 2026-12-18 raw: u16 at data[6]=0x3870 -> 14.45 V vs PID42 14.34 V
+            // (the expected ~0.1 V difference); old data[3] offset decoded 0.00.
+            u(b, 6, 2)?.let { "${fmt(it / 1000.0, 2)} فولت (مرشح d6، غير مؤكد)" }
         },
         Probe("di_fuel_pressure", "ضغط بنزين الحقن المباشر", 0x10, "22268E",
-            "اتسجل على Civic من 2.5 لـ18 ميجا باسكال، غير مجرب على ZR-V") { b ->
-            val a = u(b, 3, 2); val c = u(b, 5, 2)
-            if (a == null && c == null) return@Probe null
-            listOfNotNull(
-                a?.let { "مرشح أ: ${fmt(it * 10.0, 0)} kPa" },
-                c?.let { "مرشح ب: ${fmt(it * 10.0, 0)} kPa" },
-            ).joinToString(" · ")
+            "اتسجل على Civic من 2.5 لـ18 ميجا باسكال، غير مجرب على ZR-V", minDataBytes = 7) { b ->
+            // 2026-12-18 raw gave 0 and 573,470 kPa — both implausible at idle
+            // (expected roughly 2,500-18,000 kPa). Show candidates only inside a
+            // plausible window; otherwise raw-only with uncertainty, never a
+            // confident wrong number.
+            val cands = listOf(3, 5, 6, 7, 8).mapNotNull { off ->
+                u(b, off, 2)?.let { off to it * 10.0 }
+            }.filter { it.second in 500.0..25000.0 }
+            if (cands.isEmpty()) "رد وصل بس مفيش مرشح ضغط معقول في الجزء اللي وصل — الخام محفوظ للمقارنة"
+            else cands.joinToString(" · ") { "مرشح d${it.first}: ${fmt(it.second, 0)} kPa (غير مؤكد)" }
         },
         // Standard service 06 misfire monitors, functional address — no header change needed.
-        Probe("mode06_a2", "Misfire سلندر 1 (خدمة 06)", null, "06A2", "المفروض صفر/صغير") { b -> mode06(b) },
-        Probe("mode06_a3", "Misfire سلندر 2 (خدمة 06)", null, "06A3", "المفروض صفر/صغير") { b -> mode06(b) },
-        Probe("mode06_a4", "Misfire سلندر 3 (خدمة 06)", null, "06A4", "المفروض صفر/صغير") { b -> mode06(b) },
-        Probe("mode06_a5", "Misfire سلندر 4 (خدمة 06)", null, "06A5", "المفروض صفر/صغير") { b -> mode06(b) },
+        Probe("mode06_a2", "Misfire سلندر 1 (خدمة 06)", null, "06A2", "المفروض صفر/صغير", minDataBytes = 7) { b -> mode06(b) },
+        Probe("mode06_a3", "Misfire سلندر 2 (خدمة 06)", null, "06A3", "المفروض صفر/صغير", minDataBytes = 7) { b -> mode06(b) },
+        Probe("mode06_a4", "Misfire سلندر 3 (خدمة 06)", null, "06A4", "المفروض صفر/صغير", minDataBytes = 7) { b -> mode06(b) },
+        Probe("mode06_a5", "Misfire سلندر 4 (خدمة 06)", null, "06A5", "المفروض صفر/صغير", minDataBytes = 7) { b -> mode06(b) },
         // Recorded unsupported on the 2025 petrol ZR-V; one cheap confirmation each.
         Probe("oil_temp_absent", "حرارة الزيت (متوقع غير مدعومة)", 0x10, "222666",
-            "البحث بيقول غير مدعومة على ZR-V البنزين — الرفض هنا نتيجة متوقعة") { b ->
+            "البحث بيقول غير مدعومة على ZR-V البنزين — الرفض هنا نتيجة متوقعة", minDataBytes = 12) { b ->
             listOfNotNull(u(b, 8, 1)?.minus(40)?.let { "مرشح أ: $it °C" }, u(b, 11, 1)?.minus(40)?.let { "مرشح ب: $it °C" })
                 .joinToString(" · ").ifEmpty { null }
         },
-        Probe("maint_absent", "بيانات الصيانة Maintenance Minder (متوقع غير مدعومة)", 0x60, "227060",
-            "البحث بيقول غير مدعومة على ZR-V البنزين — الرفض هنا نتيجة متوقعة") { b -> rawOnly(b) },
+        Probe("maint_absent", "بيانات الصيانة Maintenance Minder (متقدم — لا رد على العربية دي)", 0x60, "227060",
+            "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", knownNoResponse = true) { b -> rawOnly(b) },
     )
 
     private fun mode06(b: IntArray): String {
-        // Data after "46A2": records of TID, value u16, min u16, max u16 (CAN layout).
-        if (b.size < 7) return rawOnly(b)
+        // CAN service-06 layout after "46<mid>": records of TID, UASID, value u16,
+        // min u16, max u16 (8 bytes), with the MID repeated before later records.
+        // 2026-12-18 raw 46A2 0B24 0000 0000 FFFF A2 0C24 0000 0000 FFFF decodes
+        // to TID 0B value 0 and TID 0C value 0 (healthy), not the old misaligned
+        // 9216 values. Anything that does not fit this shape stays raw-only.
+        if (b.size < 8) return rawOnly(b)
         val parts = mutableListOf<String>()
         var i = 0
-        while (i + 7 <= b.size) {
-            val tid = b[i]; val value = u(b, i + 1, 2); val min = u(b, i + 3, 2); val max = u(b, i + 5, 2)
-            parts += String.format(Locale.US, "TID %02X: قيمة %d (حدود %d–%d)", tid, value, min, max)
-            i += 7
+        while (i < b.size) {
+            if (i > 0 && b[i] in 0xA2..0xA5) i++ // repeated MID before next record
+            if (i + 8 > b.size) return rawOnly(b)
+            val tid = b[i]; val uasid = b[i + 1]
+            val value = u(b, i + 2, 2); val min = u(b, i + 4, 2); val max = u(b, i + 6, 2)
+            parts += String.format(Locale.US, "TID %02X (UASID %02X): قيمة %d (حدود %d–%d)", tid, uasid, value, min, max)
+            i += 8
         }
         return parts.joinToString(" · ").ifEmpty { rawOnly(b) }
     }
@@ -177,7 +203,14 @@ object ZrvProbe {
         String.format(Locale.US, "ATSH DA%02XF1", target),
         String.format(Locale.US, "ATCRA 18DAF1%02X", target),
         String.format(Locale.US, "ATFCSH 18DA%02XF1", target),
-        "ATFCSD 300000",
+        // Flow-control pacing: BS=1 frame per block, STmin=10 ms (0x0A). The user's
+        // generic ELM327 v2.1 clone truncated every long ECM/TCM reply in the
+        // 2026-12-18 20:55 in-car run at exactly frames 0-4 (34 bytes incl. the
+        // 62xxxx header = 31 data bytes) with the old ATFCSD 300000 (BS=0 unlimited,
+        // STmin=0) — short of the odometer km at data bytes 40-42 and the misfire
+        // counts at data bytes 31-38. Pacing the module one frame at a time gives
+        // the clone time to hand each frame over instead of dropping the tail.
+        "ATFCSD 30010A",
         "ATFCSM 1",
     )
 
@@ -224,6 +257,14 @@ object ZrvProbe {
             ?: return Result(probe.id, Status.MALFORMED, null, raw, 1,
                 ElmParser.errorIn(lines)?.let { "الـadapter قال: $it" } ?: "مفيش رد ${probe.replyHeader} في اللي وصل")
         val decoded = try { probe.decode(data) } catch (e: Exception) { null }
+        if (probe.minDataBytes > 0 && data.size < probe.minDataBytes) {
+            // The reply arrived but stops before the bytes the decoder needs: on this
+            // adapter that is the multi-frame tail being dropped, not a short answer
+            // from the car. Say so plainly, with both byte counts, in row and log.
+            val note = "الرد اتقطع (ناقص): وصل ${data.size} بايت بيانات، والفك محتاج ${probe.minDataBytes} بايت على الأقل"
+            return Result(probe.id, Status.OK,
+                note + (decoded?.let { " · اللي اتفك من الجزء اللي وصل: $it" } ?: ""), raw, 1, note)
+        }
         return Result(probe.id, Status.OK, decoded ?: "رد وصل بس أقصر من المتوقع (${data.size} بايت)", raw, 1)
     }
 
@@ -249,6 +290,10 @@ object ZrvProbe {
     /** Only timeouts and NO DATA are worth one more try; refusals and data are answers. */
     fun worthRetry(result: Result): Boolean =
         result.status == Status.TIMEOUT || result.status == Status.NO_DATA
+
+    /** Known-no-response probes (cluster ECU on this car) get exactly one attempt. */
+    fun worthRetry(probe: Probe, result: Result): Boolean =
+        !probe.knownNoResponse && worthRetry(result)
 
     /** The full shareable log: context, every probe with raw hex, and the OBDb credit. */
     fun logText(contextAr: String, results: List<Result>, atMs: Long): String {

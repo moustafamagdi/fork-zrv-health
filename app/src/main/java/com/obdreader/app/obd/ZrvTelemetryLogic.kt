@@ -26,6 +26,12 @@ object ZrvTelemetryLogic {
     ): List<CandidateScore> = candidates.map { (name, v) ->
         var score = 0.5
         val reasons = mutableListOf<String>()
+        // Prior from the 2026-12-18 in-car run: r29/d26 = 33 C at coolant 51 C
+        // (plausible), r26/d23 = -40 C (impossible). Start from that evidence.
+        when (name) {
+            CVT_PRIMARY -> { score += 0.25; reasons += "المرشح الأساسي من تجربة 2026-12-18" }
+            CVT_REJECTED -> { score -= 0.35; reasons += "مرشح مرفوض من تجربة 2026-12-18" }
+        }
         if (v < -20 || v > 160) { score -= 0.5; reasons += "خارج نطاق حرارة زيت معقول" }
         when (coldStart) {
             true -> {
@@ -52,10 +58,21 @@ object ZrvTelemetryLogic {
         CandidateScore(name, v, score.coerceIn(0.0, 1.0), reasons.joinToString(" · "))
     }.sortedByDescending { it.score }
 
-    /** CVT candidates from DID 2301 data bytes (after 622301 header): OBDb byte23, app byte26, both -40. */
+    // Unified candidate naming (probe + telemetry): r = response byte incl.
+    // 62xxxx header, d = data byte after header, r = d + 3. Names stay <=16
+    // chars: the telemetry Worker rejects longer pid strings, which silently
+    // dropped every readings batch in 2.8.0 (sessions arrived, readings = 0).
+    const val CVT_PRIMARY = "cvt_r29_d26"
+    const val CVT_REJECTED = "cvt_r26_d23"
+    const val CVT_SENSOR = "cvt_sens_r25"
+
+    /** CVT candidates from DID 2301 data bytes (after 622301 header), both -40. */
     fun cvtCandidates(data: IntArray): Map<String, Double> = buildMap {
-        if (data.size > 23) put("cvt_obdb_b23", (data[23] - 40).toDouble())
-        if (data.size > 26) put("cvt_app_b26", (data[26] - 40).toDouble())
-        if (data.size > 22) put("cvt_sensor_raw_b22", data[22].toDouble())
+        if (data.size > 26) put(CVT_PRIMARY, (data[26] - 40).toDouble())
+        if (data.size > 23) put(CVT_REJECTED, (data[23] - 40).toDouble())
+        if (data.size > 22) put(CVT_SENSOR, data[22].toDouble())
     }
+
+    /** Worker contract: pid strings must be 1..16 chars or the batch is rejected. */
+    fun telemetryPidValid(pid: String): Boolean = pid.isNotEmpty() && pid.length <= 16
 }

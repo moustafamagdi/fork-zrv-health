@@ -1004,7 +1004,7 @@ object ObdSession {
                     val cmds = setup.map { it to 1500L } + (p.request to 6000L)
                     val lines = c.sequence(cmds, restore).last()
                     result = probe.classify(p, lines).copy(attempts = attempt)
-                    if (!probe.worthRetry(result)) break
+                    if (!probe.worthRetry(p, result)) break
                 }
                 val final = result!!
                 results += final
