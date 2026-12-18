@@ -1001,6 +1001,9 @@ open class MainActivity : AppCompatActivity() {
         }
         setStatus(status, s.title, s.detail)
         if (pageDiagnostics.visibility == View.VISIBLE) { showZrvHealth(s); showZrvV2Cards() } // ZR-V Health cards
+        com.obdreader.app.session.ZrvTelemetry.observeLive(this, s,
+            try { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" } catch (e: Exception) { "unknown" },
+            com.obdreader.app.session.AppPrefs.savedCar(prefs)?.label) // ZR-V telemetry live sessions (opt-in)
         updateButtons(connected = s.isConnected, busy = s.phase == ObdSession.Phase.CONNECTING || s.phase == ObdSession.Phase.WAITING)
         if (pageGraphs.visibility == View.VISIBLE) graphRate.setIfChanged(when {
             s.isConnected && s.rate > 0 -> String.format(Locale.US, "%.0f readings a second from %s", s.rate, s.adapterName ?: "the car")

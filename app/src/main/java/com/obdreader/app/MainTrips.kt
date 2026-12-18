@@ -380,8 +380,9 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
         trip.best0to100?.let { "Best 0–100 km/h" to String.format(Locale.US, "%.1f s", it) },
         // ZR-V Health v2: estimated fuel for this drive.
         trip.fuelLitres?.let { l ->
-            "بنزين تقديري" to (String.format(Locale.US, "%.2f لتر", l) +
-                if (trip.distanceKm >= 1.0) String.format(Locale.US, " · %.1f لتر/100كم", l / trip.distanceKm * 100.0) else "")
+            com.obdreader.app.session.AppLanguage.t("بنزين تقديري", "Estimated fuel") to
+                (String.format(Locale.US, com.obdreader.app.session.AppLanguage.t("%.2f لتر", "%.2f L"), l) +
+                if (trip.distanceKm >= 1.0) String.format(Locale.US, com.obdreader.app.session.AppLanguage.t(" · %.1f لتر/100كم", " · %.1f L/100 km"), l / trip.distanceKm * 100.0) else "")
         },
     )
     tiles.chunked(2).forEach { pair ->

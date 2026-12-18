@@ -46,7 +46,7 @@ internal fun MainActivity.showZrvHealth(s: ObdSession.State) {
     card.background = panelBackground()
     val summary = com.obdreader.app.obd.ZrvHealth.summarise(s.codes?.total, s.readings)
     val text = findViewById<TextView>(R.id.healthSummary)
-    val body = "الحالة العامة: ${summary.overall.label}\n" + summary.lines().joinToString("\n")
+    val body = com.obdreader.app.session.AppLanguage.t("الحالة العامة: ${summary.overall.label}\n","Overall: ${summary.overall.label}\n") + summary.lines().joinToString("\n")
     if (text.text.toString() != body) text.text = body
     findViewById<TextView>(R.id.healthTitle).setTextColor(
         themeColor(if (summary.overall == com.obdreader.app.obd.ZrvHealth.State.CHECK) R.attr.obdWarn else R.attr.obdTextPrimary)

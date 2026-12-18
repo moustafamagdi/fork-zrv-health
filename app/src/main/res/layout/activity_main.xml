@@ -549,7 +549,7 @@
                             android:id="@+id/healthTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="صحة العربية (ZR-V Health)"
+                            android:text="@string/zrv_health_title"
                             android:textColor="?attr/obdTextPrimary"
                             android:textSize="17sp"
                             android:textStyle="bold" />
@@ -560,7 +560,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.35"
-                            android:text="بيانات غير كافية — وصّل الـadapter وشغّل العربية"
+                            android:text="@string/zrv_health_empty"
                             android:textColor="?attr/obdTextSecondary"
                             android:textSize="14sp" />
                     </LinearLayout>
@@ -577,7 +577,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="استهلاك البنزين (تقديري)"
+                            android:text="@string/zrv_fuel_title"
                             android:textColor="?attr/obdTextPrimary"
                             android:textSize="17sp"
                             android:textStyle="bold" />
@@ -588,7 +588,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.35"
-                            android:text="محسوب من حساس الهواء MAF — وصّل الـadapter عشان يبدأ الحساب"
+                            android:text="@string/zrv_fuel_empty"
                             android:textColor="?attr/obdTextSecondary"
                             android:textSize="14sp" />
 
@@ -604,7 +604,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="تسجيل تفويلة" />
+                                android:text="@string/zrv_fillup" />
 
                             <Button
                                 android:id="@+id/fuelPriceButton"
@@ -613,7 +613,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="سعر اللتر" />
+                                android:text="@string/zrv_fuel_price" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -628,7 +628,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="مركز الصيانات"
+                            android:text="@string/zrv_maint_title"
                             android:textColor="?attr/obdTextPrimary"
                             android:textSize="17sp"
                             android:textStyle="bold" />
@@ -639,7 +639,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.35"
-                            android:text="دخّل عداد العربية الحالي وآخر صيانات عشان نبدأ المتابعة"
+                            android:text="@string/zrv_maint_empty"
                             android:textColor="?attr/obdTextSecondary"
                             android:textSize="14sp" />
 
@@ -655,7 +655,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="فتح مركز الصيانات" />
+                                android:text="@string/zrv_maint_open" />
 
                             <Button
                                 android:id="@+id/odoButton"
@@ -664,7 +664,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="تعديل العداد" />
+                                android:text="@string/zrv_odo_edit" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -680,7 +680,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="فحص Honda PIDs (تجريبي)"
+                            android:text="@string/zrv_probe_title"
                             android:textColor="?attr/obdTextPrimary"
                             android:textSize="17sp"
                             android:textStyle="bold" />
@@ -691,7 +691,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.35"
-                            android:text="فحص قراءة فقط لقراءات هوندا الخاصة: العداد، البنزين باللتر، حرارة الـCVT وغيرها. العربية واقفة وانت بتشغّله."
+                            android:text="@string/zrv_probe_empty"
                             android:textColor="?attr/obdTextSecondary"
                             android:textSize="14sp" />
 
@@ -701,7 +701,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="فتح وضع الفحص" />
+                            android:text="@string/zrv_probe_open" />
                     </LinearLayout>
 
                     <com.obdreader.app.ui.MilBannerView

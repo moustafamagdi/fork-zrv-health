@@ -985,7 +985,7 @@ object ObdSession {
             var aborted = false
             for (p in probe.PROBES) {
                 if (aborted) {
-                    results += com.obdreader.app.obd.ZrvProbe.Result(p.id, com.obdreader.app.obd.ZrvProbe.Status.SKIPPED, null, "", 0, "اتوقفت بعد رفض أمان من وحدة قبلها")
+                    results += com.obdreader.app.obd.ZrvProbe.Result(p.id, com.obdreader.app.obd.ZrvProbe.Status.SKIPPED, null, "", 0, com.obdreader.app.session.AppLanguage.t("اتوقفت بعد رفض أمان من وحدة قبلها","Stopped after a security refusal from an earlier module"))
                     progress(results.toList())
                     continue
                 }

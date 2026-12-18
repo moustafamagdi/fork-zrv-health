@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.obdreader.app.obd.ZrvProbe
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.ObdSession
@@ -49,9 +50,9 @@ internal fun MainActivity.showZrvProbeCard() {
     val summary = findViewById<TextView>(R.id.probeSummary) ?: return
     summary.text = if (at > 0L) {
         val when_ = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(at))
-        "آخر فحص: $when_ — افتح وضع الفحص عشان تشوف النتائج أو تشارك السجل أو تعيد الفحص. العربية واقفة وانت بتشغّله."
+        AppLanguage.t("آخر فحص: $when_ — افتح وضع الفحص عشان تشوف النتائج أو تشارك السجل أو تعيد الفحص. العربية واقفة وانت بتشغّله.","Last probe: $when_ — open probe mode to see results, share the log, or run it again. Keep the car stationary while running it.")
     } else {
-        "فحص قراءة فقط لقراءات هوندا الخاصة: العداد، البنزين باللتر، حرارة الـCVT وغيرها. العربية واقفة وانت بتشغّله."
+        AppLanguage.t("فحص قراءة فقط لقراءات هوندا الخاصة: العداد، البنزين باللتر، حرارة الـCVT وغيرها. العربية واقفة وانت بتشغّله.","Read-only probe of Honda-specific readings: odometer, fuel litres, CVT temperature and more. Keep the car stationary while running it.")
     }
 }
 
@@ -61,7 +62,7 @@ private fun MainActivity.zrvProbeContext(): String {
     val coolant = (s.readings["05"] ?: s.readings["67"])?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
     val speed = s.readings["0D"]?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
     val volts = s.readings["42"]?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-    return "السياق وقت الفحص: RPM $rpm · حرارة المية $coolant °C · السرعة $speed كم/س · فولت PID 42 ‏$volts V" +
+    return AppLanguage.t("السياق وقت الفحص: RPM $rpm · حرارة المية $coolant °C · السرعة $speed كم/س · فولت PID 42 ‏$volts V","Context at probe time: RPM $rpm · coolant $coolant °C · speed $speed km/h · PID 42 voltage $volts V") +
         (s.summary?.let { " · $it" } ?: "")
 }
 
@@ -81,33 +82,39 @@ internal fun MainActivity.zrvProbeSheet() {
         setPadding(0, dp(topPad).toInt(), 0, 0)
     }
     body.addView(TextView(this).apply {
-        text = "فحص Honda PIDs (تجريبي)"
+        text = AppLanguage.t("فحص Honda PIDs (تجريبي)","Honda PID probe (experimental)")
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f); typeface = titleTypeface()
         setTextColor(themeColor(R.attr.obdTextPrimary))
     })
     body.addView(text(
-        "قبل ما تبدأ: العربية واقفة على فرامل اليد، الموتور شغال وسخن أو الكونتاكت مفتوح، وانت موصّل الـadapter. " +
+        AppLanguage.t("قبل ما تبدأ: العربية واقفة على فرامل اليد، الموتور شغال وسخن أو الكونتاكت مفتوح، وانت موصّل الـadapter. " +
             "الفحص قراءة فقط (مش بيكتب حاجة على العربية) وبياخد دقيقة أو اتنين، والقراءات الحية هتقف مؤقتًا وترجع لوحدها. " +
             "لو ظهرت لمبة تحذير أو حاجة غريبة، دوس إيقاف. بعد الفحص قارن العداد والبنزين بالتابلوه وابعت السجل.",
+            "Before you start: car stationary with handbrake on, engine running warm or ignition on, adapter connected. " +
+            "The probe is read-only (it writes nothing to the car), takes a minute or two, and live readings pause then resume by themselves. " +
+            "If a warning light or anything odd appears, tap Stop. Afterwards compare odometer and fuel with the dash and send the log."),
         13f, R.attr.obdTextSecondary, topPad = 6f))
     val contextLine = text(zrvProbeContext(), 13f, R.attr.obdTextSecondary, topPad = 8f)
     body.addView(contextLine)
 
     val telemetrySwitch = Switch(this).apply {
-        text = "مشاركة قراءات مجهولة لتحسين البرنامج (اختياري)"
+        text = AppLanguage.t("مشاركة قراءات مجهولة لتحسين البرنامج (اختياري)","Share anonymous readings to improve the app (optional)")
         isChecked = ZrvTelemetry.enabled(this@zrvProbeSheet)
         setTextColor(themeColor(R.attr.obdTextPrimary))
         setPadding(0, dp(12f).toInt(), 0, 0)
         setOnCheckedChangeListener { _, on ->
             ZrvTelemetry.setEnabled(this@zrvProbeSheet, on)
-            toast(if (on) "اتفعّلت المشاركة المجهولة" else "اتوقفت المشاركة")
+            toast(if (on) AppLanguage.t("اتفعّلت المشاركة المجهولة","Anonymous sharing enabled") else AppLanguage.t("اتوقفت المشاركة","Sharing stopped"))
         }
     }
     body.addView(telemetrySwitch)
     body.addView(text(
-        "لو فعّلتها: كل فحص بيتسجل كجلسة (قراءات العربية والـPIDs المرشحة بس، بمعرّف عشوائي مجهول لكل تثبيت) " +
-            "وبيترفع لما يكون فيه نت عشان نحسّن فهم قراءات هوندا. مفيش رقم شاسيه ولا موقع ولا اسم. مقفولة افتراضيًا، وتقدر تقفلها أي وقت. " +
+        AppLanguage.t("لو فعّلتها: كل فحص وجلسة قراءات حية بيتسجلوا (قراءات العربية والـPIDs المرشحة بس، بمعرّف عشوائي مجهول لكل تثبيت) " +
+            "وبيترفعوا لما يكون فيه نت عشان نحسّن فهم قراءات هوندا. مفيش رقم شاسيه ولا موقع ولا اسم. مقفولة افتراضيًا، وتقدر تقفلها أي وقت. " +
             "جلسات مستنية الرفع: ${ZrvTelemetry.pendingCount(this)}",
+            "If enabled: every probe and live-data session is recorded (car readings and candidate PIDs only, with a random anonymous per-install ID) " +
+            "and uploaded when online to improve understanding of Honda readings. No VIN, location or name. Off by default; you can turn it off any time. " +
+            "Sessions waiting to upload: ${ZrvTelemetry.pendingCount(this)}"),
         12f, R.attr.obdTextSecondary, topPad = 4f))
 
     val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12f).toInt(), 0, 0) }
@@ -124,12 +131,12 @@ internal fun MainActivity.zrvProbeSheet() {
                 orientation = LinearLayout.VERTICAL
                 background = panelBackground()
                 setPadding(dp(14f).toInt(), dp(10f).toInt(), dp(14f).toInt(), dp(10f).toInt())
-                addView(text(probe.nameAr, 15f, R.attr.obdTextPrimary, bold = true))
+                addView(text(probe.name, 15f, R.attr.obdTextPrimary, bold = true))
                 addView(text(
                     when {
-                        r == null -> "لسه — المتوقع: ${probe.expectAr}"
-                        r.status == ZrvProbe.Status.OK -> "✓ ${r.status.labelAr}: ${r.decoded ?: ""}"
-                        else -> "✗ ${r.status.labelAr}" + (r.detail?.let { " — $it" } ?: "") + "\nالمتوقع: ${probe.expectAr}"
+                        r == null -> AppLanguage.t("لسه — المتوقع: ${probe.expect}","Pending — expected: ${probe.expect}")
+                        r.status == ZrvProbe.Status.OK -> "✓ ${r.status.label}: ${r.decoded ?: ""}"
+                        else -> "✗ ${r.status.label}" + (r.detail?.let { " — $it" } ?: "") + AppLanguage.t("\nالمتوقع: ${probe.expect}","\nExpected: ${probe.expect}")
                     },
                     13f, if (r?.status == ZrvProbe.Status.OK) R.attr.obdTextPrimary else R.attr.obdTextSecondary, topPad = 4f))
                 if (r != null && r.raw.isNotEmpty()) addView(TextView(this@zrvProbeSheet).apply {
@@ -146,13 +153,13 @@ internal fun MainActivity.zrvProbeSheet() {
     }
     render(emptyList())
 
-    val runButton = Button(this).apply { text = "بدء الفحص" }
+    val runButton = Button(this).apply { text = AppLanguage.t("بدء الفحص","Start probe") }
     val shareButton = Button(this).apply {
-        text = "مشاركة سجل الفحص"
+        text = AppLanguage.t("مشاركة سجل الفحص","Share probe log")
         isEnabled = lastLog != null
     }
     val copyButton = Button(this).apply {
-        text = "نسخ السجل"
+        text = AppLanguage.t("نسخ السجل","Copy log")
         isEnabled = lastLog != null
     }
     body.addView(runButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -177,27 +184,27 @@ internal fun MainActivity.zrvProbeSheet() {
         val log = lastLog ?: return@setOnClickListener
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("ZR-V Honda probe log", log))
-        toast("اتنسخ سجل الفحص")
+        toast(AppLanguage.t("اتنسخ سجل الفحص","Probe log copied"))
     }
 
     runButton.setOnClickListener {
         if (job?.isActive == true) {
             job?.cancel()
-            runButton.text = "بيوقف…"
+            runButton.text = AppLanguage.t("بيوقف…","Stopping…")
             return@setOnClickListener
         }
         if (ObdSession.client == null) {
-            toast("وصّل الـadapter الأول وبعدين شغّل الفحص")
+            toast(AppLanguage.t("وصّل الـadapter الأول وبعدين شغّل الفحص","Connect the adapter first, then run the probe"))
             return@setOnClickListener
         }
         val speed = ObdSession.state.value.readings["0D"]
         if (speed != null && speed > 0.5) {
-            toast("العربية بتتحرك — وقّف على جنب الأول، الفحص ده والعربية واقفة بس")
+            toast(AppLanguage.t("العربية بتتحرك — وقّف على جنب الأول، الفحص ده والعربية واقفة بس","Car is moving — pull over first; this probe is stationary-only"))
             return@setOnClickListener
         }
         contextLine.text = zrvProbeContext()
         val contextAr = zrvProbeContext()
-        runButton.text = "إيقاف الفحص"
+        runButton.text = AppLanguage.t("إيقاف الفحص","Stop probe")
         render(emptyList())
         job = lifecycleScope.launch {
             try {
@@ -207,23 +214,23 @@ internal fun MainActivity.zrvProbeSheet() {
                 prefs.edit().putString(AppPrefs.ZRV_PROBE_LOG, lastLog).putLong(AppPrefs.ZRV_PROBE_AT, atMs).apply()
                 val telemetryNote = ZrvTelemetry.recordProbeSession(
                     this@zrvProbeSheet, results, ObdSession.state.value.readings.mapNotNull { (k, v) -> v?.let { k to it } }.toMap(),
-                    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown", AppPrefs.savedCar(prefs)?.label, atMs)
+                    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown", AppPrefs.savedCar(prefs)?.label, atMs, ObdSession.state.value)
                 if (telemetryNote != null) {
                     val (sent, remaining) = withContext(Dispatchers.IO) { ZrvTelemetry.uploadQueued(this@zrvProbeSheet) }
-                    toast("$telemetryNote · اترفع $sent، مستني $remaining")
+                    toast(AppLanguage.t("$telemetryNote · اترفع $sent، مستني $remaining","$telemetryNote · uploaded $sent, waiting $remaining"))
                 }
                 shareButton.isEnabled = true
                 copyButton.isEnabled = true
                 showZrvProbeCard()
                 val ok = results.count { it.status == ZrvProbe.Status.OK }
-                toast("خلص الفحص: $ok من ${results.size} قراءة ردّت. قارن العداد والبنزين بالتابلوه وشارك السجل")
+                toast(AppLanguage.t("خلص الفحص: $ok من ${results.size} قراءة ردّت. قارن العداد والبنزين بالتابلوه وشارك السجل","Probe finished: $ok of ${results.size} readings answered. Compare odometer and fuel with the dash and share the log"))
             } catch (e: CancellationException) {
-                toast("اتوقف الفحص، والقراءات الحية رجعت")
+                toast(AppLanguage.t("اتوقف الفحص، والقراءات الحية رجعت","Probe stopped; live readings resumed"))
                 throw e
             } catch (e: Exception) {
-                toast("الفحص مكملش: ${e.message ?: "الـadapter مردش"}")
+                toast(AppLanguage.t("الفحص مكملش: ${e.message ?: "الـadapter مردش"}","Probe did not finish: ${e.message ?: "adapter did not answer"}"))
             } finally {
-                runButton.text = "بدء الفحص"
+                runButton.text = AppLanguage.t("بدء الفحص","Start probe")
             }
         }
     }

@@ -7,11 +7,16 @@ import java.util.Locale
 /** In-app language: Arabic (default, RTL) or English (LTR), persisted. */
 object AppLanguage {
     const val KEY = "app_language"
+    @Volatile var lang: String = "ar"
+        private set
     fun current(ctx: Context): String =
-        ctx.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE).getString(KEY, "ar") ?: "ar"
+        (ctx.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE).getString(KEY, "ar") ?: "ar")
+            .also { lang = it }
     fun isArabic(ctx: Context): Boolean = current(ctx) == "ar"
-    fun set(ctx: Context, lang: String) {
-        ctx.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE).edit().putString(KEY, lang).apply()
+    fun isArabic(): Boolean = lang == "ar"
+    fun set(ctx: Context, language: String) {
+        lang = language
+        ctx.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE).edit().putString(KEY, language).apply()
     }
     fun wrap(ctx: Context): Context {
         val locale = Locale(current(ctx))
@@ -23,4 +28,5 @@ object AppLanguage {
     }
     /** Pick a string for the current language (for hardcoded ZR-V screens). */
     fun t(ctx: Context, ar: String, en: String): String = if (isArabic(ctx)) ar else en
+    fun t(ar: String, en: String): String = if (isArabic()) ar else en
 }

@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlin.math.max
@@ -14,16 +15,17 @@ import kotlin.math.roundToInt
  * schedule has not been verified); the UI says so and tells the user to follow the owner's manual.
  */
 object Maintenance {
-    enum class ItemId(val labelAr: String, val defaultKm: Int, val defaultMonths: Int) {
-        OIL("زيت الموتور والفلتر", 10_000, 12),
-        AIR_FILTER("فلتر الهواء", 30_000, 24),
-        CABIN_FILTER("فلتر التكييف", 20_000, 12),
-        SPARK_PLUGS("البوجيهات", 100_000, 60),
-        CVT_FLUID("زيت الـCVT", 40_000, 36),
-        BRAKE_FLUID("سائل الفرامل", 0, 36),
-        COOLANT("سائل التبريد", 100_000, 60),
-        TIRE_ROTATION("تدوير الكاوتش", 10_000, 12),
-        BATTERY("البطارية", 0, 36),
+    enum class ItemId(val labelAr: String, val labelEn: String, val defaultKm: Int, val defaultMonths: Int) {
+        OIL("زيت الموتور والفلتر", "Engine oil and filter", 10_000, 12),
+        AIR_FILTER("فلتر الهواء", "Air filter", 30_000, 24),
+        CABIN_FILTER("فلتر التكييف", "Cabin filter", 20_000, 12),
+        SPARK_PLUGS("البوجيهات", "Spark plugs", 100_000, 60),
+        CVT_FLUID("زيت الـCVT", "CVT fluid", 40_000, 36),
+        BRAKE_FLUID("سائل الفرامل", "Brake fluid", 0, 36),
+        COOLANT("سائل التبريد", "Coolant", 100_000, 60),
+        TIRE_ROTATION("تدوير الكاوتش", "Tyre rotation", 10_000, 12),
+        BATTERY("البطارية", "Battery", 0, 36);
+    val label: String get() = AppLanguage.t(labelAr, labelEn)
     }
 
     /** One service item's settings and last-done baseline. Interval 0 means "not by km/months". */
@@ -180,10 +182,10 @@ object OilLife {
 
         var severity = 0.0
         val reasons = mutableListOf<String>()
-        if (coldShort >= 5) { severity += minOf(0.20, coldShort * 0.01); reasons += "مشاوير قصيرة وتشغيل على البارد كتير ($coldShort)" }
-        if (idleShare > 0.25) { severity += 0.10; reasons += "وقت وقوف والموتور شغال كبير" }
-        if (highLoadShare > 0.10) { severity += 0.10; reasons += "حمل عالي وبوست متكرر" }
-        if (hotShare > 0.05) { severity += 0.10; reasons += "حرارة مية عالية لفترات" }
+        if (coldShort >= 5) { severity += minOf(0.20, coldShort * 0.01); reasons += AppLanguage.t("مشاوير قصيرة وتشغيل على البارد كتير ($coldShort)", "Many short trips and cold starts ($coldShort)") }
+        if (idleShare > 0.25) { severity += 0.10; reasons += AppLanguage.t("وقت وقوف والموتور شغال كبير", "A lot of idling time") }
+        if (highLoadShare > 0.10) { severity += 0.10; reasons += AppLanguage.t("حمل عالي وبوست متكرر", "Frequent high load and boost") }
+        if (hotShare > 0.05) { severity += 0.10; reasons += AppLanguage.t("حرارة مية عالية لفترات", "High coolant temperature for long periods") }
         severity = minOf(severity, 0.5)
 
         val used = baseUsed * (1.0 + severity)

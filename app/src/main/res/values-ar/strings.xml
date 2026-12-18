@@ -431,4 +431,17 @@
     <string name="car_remove_title">تشيل %1$s؟</string>
     <string name="car_remove_body">إعداداتها على التليفون ده (الأدابتر والبروتوكول والخانات والرسوم البيانية والقراءات) هتتمسح. وسجل أكوادها ومشاويرك هيفضلوا.</string>
     <string name="car_line">%1$s · %2$s</string>
+    <string name="zrv_health_title">صحة العربية (ZR-V Health)</string>
+    <string name="zrv_health_empty">بيانات غير كافية — وصّل الـadapter وشغّل العربية</string>
+    <string name="zrv_fuel_title">استهلاك البنزين (تقديري)</string>
+    <string name="zrv_fuel_empty">محسوب من حساس الهواء MAF — وصّل الـadapter عشان يبدأ الحساب</string>
+    <string name="zrv_fillup">تسجيل تفويلة</string>
+    <string name="zrv_fuel_price">سعر اللتر</string>
+    <string name="zrv_maint_title">مركز الصيانات</string>
+    <string name="zrv_maint_empty">دخّل عداد العربية الحالي وآخر صيانات عشان نبدأ المتابعة</string>
+    <string name="zrv_maint_open">فتح مركز الصيانات</string>
+    <string name="zrv_odo_edit">تعديل العداد</string>
+    <string name="zrv_probe_title">فحص Honda PIDs (تجريبي)</string>
+    <string name="zrv_probe_empty">فحص قراءة فقط لقراءات هوندا الخاصة: العداد، البنزين باللتر، حرارة الـCVT وغيرها. العربية واقفة وانت بتشغّله.</string>
+    <string name="zrv_probe_open">فتح وضع الفحص</string>
 </resources>

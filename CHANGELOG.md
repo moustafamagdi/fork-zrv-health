@@ -2,6 +2,11 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.10.1 (18 December 2026)
+
+- Full Arabic/English switching including ZR-V health card, fuel/maintenance center, Honda PID probe, telemetry opt-in and inference messages (RTL/LTR follows the chosen language).
+- Expanded opt-in telemetry: probe and live-data sessions record all standard Mode 01 readings the car reports (with supported/unsupported PID lists), all Honda candidate PIDs raw + decoded, DTCs, adapter/protocol, app version, car profile, start/end context, duration and inference scores; batched upload; dashboard shows reading kinds, per-PID counts and PID filtering per session/install.
+
 ## 2.10.0 (18 December 2026)
 
 - Long Honda replies: adaptive timing off, max adapter timeout, three flow-control pacing attempts, frame-count logging; odometer candidate from truncated reply; CVT temperature confirmed.

@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import kotlin.math.abs
 
 /** Pure logic for ZR-V Health telemetry: cold/warm tagging + CVT candidate scoring. No Android, no I/O. */
@@ -29,17 +30,17 @@ object ZrvTelemetryLogic {
         // Prior from the 2026-12-18 in-car run: r29/d26 = 33 C at coolant 51 C
         // (plausible), r26/d23 = -40 C (impossible). Start from that evidence.
         when (name) {
-            CVT_PRIMARY -> { score += 0.25; reasons += "المرشح الأساسي من تجربة 2026-12-18" }
-            CVT_REJECTED -> { score -= 0.35; reasons += "مرشح مرفوض من تجربة 2026-12-18" }
+            CVT_PRIMARY -> { score += 0.25; reasons += AppLanguage.t("المرشح الأساسي من تجربة 2026-12-18","Primary candidate from the 2026-12-18 test") }
+            CVT_REJECTED -> { score -= 0.35; reasons += AppLanguage.t("مرشح مرفوض من تجربة 2026-12-18","Rejected candidate from the 2026-12-18 test") }
         }
-        if (v < -20 || v > 160) { score -= 0.5; reasons += "خارج نطاق حرارة زيت معقول" }
+        if (v < -20 || v > 160) { score -= 0.5; reasons += AppLanguage.t("خارج نطاق حرارة زيت معقول","Outside a plausible oil-temperature range") }
         when (coldStart) {
             true -> {
                 val ref = ambientC ?: coolantC
                 if (ref != null) {
                     val d = abs(v - ref)
                     score += when { d <= 5 -> 0.4; d <= 12 -> 0.2; d <= 25 -> 0.0; else -> -0.35 }
-                    reasons += "باردة: الفرق عن المرجع ${"%.0f".format(d)}°"
+                    reasons += AppLanguage.t("باردة: الفرق عن المرجع ${"%.0f".format(d)}°","Cold: difference from reference ${"%.0f".format(d)}°")
                 }
             }
             false -> {
@@ -50,10 +51,10 @@ object ZrvTelemetryLogic {
                         v < 20 -> -0.25
                         else -> 0.05
                     }
-                    reasons += "ساخنة: مقارنة بحرارة المية ${"%.0f".format(coolantC)}°"
+                    reasons += AppLanguage.t("ساخنة: مقارنة بحرارة المية ${"%.0f".format(coolantC)}°","Warm: compared with coolant ${"%.0f".format(coolantC)}°")
                 }
             }
-            null -> reasons += "حالة البرودة غير معروفة"
+            null -> reasons += AppLanguage.t("حالة البرودة غير معروفة","Cold state unknown")
         }
         CandidateScore(name, v, score.coerceIn(0.0, 1.0), reasons.joinToString(" · "))
     }.sortedByDescending { it.score }
