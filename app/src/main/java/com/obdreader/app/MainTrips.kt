@@ -378,6 +378,11 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
         trip.averageSpeed?.let { "Average speed" to Units.speedText(it) },
         "Idling" to TripSummary.duration(trip.idleSeconds),
         trip.best0to100?.let { "Best 0–100 km/h" to String.format(Locale.US, "%.1f s", it) },
+        // ZR-V Health v2: estimated fuel for this drive.
+        trip.fuelLitres?.let { l ->
+            "بنزين تقديري" to (String.format(Locale.US, "%.2f لتر", l) +
+                if (trip.distanceKm >= 1.0) String.format(Locale.US, " · %.1f لتر/100كم", l / trip.distanceKm * 100.0) else "")
+        },
     )
     tiles.chunked(2).forEach { pair ->
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

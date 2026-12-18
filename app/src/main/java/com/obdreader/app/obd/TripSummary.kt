@@ -25,6 +25,16 @@ data class TripSummary(
     val carId: String? = null,
     /** The car it was driven in, as it was named then ("2018 Subaru Forester"). Null for drives saved before 2.5.26. */
     val car: String? = null,
+    /** ZR-V Health v2: estimated fuel used this drive, litres, calibration applied. Null before 2.7.0. */
+    val fuelLitres: Double? = null,
+    /** Of [fuelLitres], the part burned while stopped with the engine running. */
+    val fuelIdleLitres: Double? = null,
+    /** The drive started with cold coolant (<40 °C): oil-life severity input. */
+    val coldStart: Boolean = false,
+    /** Seconds at high load (>=70%) or boost (>=130 kPa actual). */
+    val highLoadSeconds: Int = 0,
+    /** Seconds with coolant at/above 100 °C. */
+    val hotSeconds: Int = 0,
 ) {
     /**
      * The drive's hardest moments in g, and how many times it braked, pulled away or cornered harshly
@@ -63,6 +73,11 @@ data class TripSummary(
             add(String.format(Locale.US, "gside=%.3f", m.peakSide))
             add("hbrake=${m.harshBrakes}"); add("haccel=${m.harshAccels}"); add("hcorner=${m.harshCorners}")
         }
+        fuelLitres?.let { add(String.format(Locale.US, "fl=%.3f", it)) }
+        fuelIdleLitres?.let { add(String.format(Locale.US, "fil=%.3f", it)) }
+        if (coldStart) add("cold=1")
+        if (highLoadSeconds > 0) add("hl=$highLoadSeconds")
+        if (hotSeconds > 0) add("hot=$hotSeconds")
         carId?.let { add("carid=$it") }
         car?.let { add("car=" + java.net.URLEncoder.encode(it, "UTF-8")) }
     }.joinToString(";")
@@ -104,6 +119,11 @@ data class TripSummary(
                     motion(m),
                     cleanCarId(m["carid"]),
                     cleanCar(m["car"]?.let { c -> try { java.net.URLDecoder.decode(c, "UTF-8") } catch (e: IllegalArgumentException) { null } }),
+                    m["fl"]?.toDoubleOrNull()?.takeIf { it in 0.0..500.0 },
+                    m["fil"]?.toDoubleOrNull()?.takeIf { it in 0.0..500.0 },
+                    m["cold"] == "1",
+                    m["hl"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["hot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
                 )
             } catch (e: Exception) {
                 null
