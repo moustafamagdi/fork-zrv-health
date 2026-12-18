@@ -520,6 +520,11 @@ open class MainActivity : AppCompatActivity() {
         // And about once a day in the background, so a new version is announced even when the app isn't open.
         // (Asking Android's job list is a call to the system, so it's done off the screen's thread.)
         lifecycleScope.launch(Dispatchers.IO) { com.obdreader.app.session.UpdateCheckJob.schedule(applicationContext) }
+        findViewById<View>(R.id.languageToggleButton).setOnClickListener {
+            val next = if (com.obdreader.app.session.AppLanguage.isArabic(this)) "en" else "ar"
+            com.obdreader.app.session.AppLanguage.set(this, next)
+            recreate()
+        }
         findViewById<View>(R.id.themeButton).setOnClickListener { showThemePicker() }
         findViewById<View>(R.id.carSwitchButton).setOnClickListener { showCarSwitcher() }
         shrinkClockAmPm()
