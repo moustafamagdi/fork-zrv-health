@@ -536,6 +536,35 @@
                         android:textColor="?attr/obdTextSecondary"
                         android:textSize="14sp" />
 
+                    <!-- ZR-V Health summary (Arabic), filled from live readings in MainDiagnostics. -->
+                    <LinearLayout
+                        android:id="@+id/healthCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/healthTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="صحة العربية (ZR-V Health)"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/healthSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="بيانات غير كافية — وصّل الـadapter وشغّل العربية"
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
                     <com.obdreader.app.ui.MilBannerView
                         android:id="@+id/milBanner"
                         android:layout_width="match_parent"
