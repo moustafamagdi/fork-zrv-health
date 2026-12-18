@@ -2,6 +2,10 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.11.1 (18 December 2026)
+
+- Prominent العربية | English language toggle in the dashboard top bar: one tap switches immediately (RTL/LTR follows), the choice persists, and the settings entry remains available.
+
 ## 2.11.0 (18 December 2026)
 
 - Arabic RTL fix: bundled Latin fonts no longer forced on Arabic text (they clipped the first/rightmost letters of headings and cards); Arabic now uses the system font with correct shaping, no letter-spacing, and heading start padding.
