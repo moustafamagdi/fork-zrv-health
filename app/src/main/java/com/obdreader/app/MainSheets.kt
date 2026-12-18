@@ -43,6 +43,11 @@ internal fun MainActivity.showUnitsPicker() {
         }
         group("Speed and distance", listOf("Kilometres (km/h, km)", "Miles (mph, mi)"), if (mph) 1 else 0) { mph = it == 1 }
         group("Temperature", listOf("Celsius (°C)", "Fahrenheit (°F)"), if (fahrenheit) 1 else 0) { fahrenheit = it == 1 }
+        group("اللغة / Language", listOf("العربية", "English"),
+            if (com.obdreader.app.session.AppLanguage.isArabic(this)) 0 else 1) { i ->
+            com.obdreader.app.session.AppLanguage.set(this, if (i == 0) "ar" else "en")
+            sheet.dismiss(); recreate()
+        }
         group("Pressure (boost, manifold)", listOf("Kilopascals (kPa)", "Pounds per square inch (psi)", "Bar"), pressure.ordinal) { pressure = Units.Pressure.values()[it] }
         sheetNote(body, "Recorded drives (CSV) and the adapter log stay in the car's own metric units.")
         sheetButtons(body, "Save" to {

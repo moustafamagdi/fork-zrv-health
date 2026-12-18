@@ -93,6 +93,10 @@ import java.util.Locale
 
 open class MainActivity : AppCompatActivity() {
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.obdreader.app.session.AppLanguage.wrap(newBase))
+    }
+
     internal enum class Status { IDLE, CONNECTING, CONNECTED, ERROR }
 
     internal lateinit var statusText: TextView
