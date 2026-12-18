@@ -26,7 +26,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.obdreader.app"
+        applicationId = "com.moustafamagdi.zrvhealth"
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber

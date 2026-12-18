@@ -1,4 +1,12 @@
-# OBD2 Reader
+# ZR-V Health
+
+A fork of [OBD2 Reader](https://github.com/zakwakian/obd2-reader) (MIT) by zakwakian,
+tailored as a health tracker for the petrol Honda ZR-V 1.5 turbo: Arabic health summary on
+the Diagnostics tab, metric units and the ZR-V profile by default, and decoders for the
+newer standard readings the car reports (MAF sensor 66, intake-air sensors 68, boost
+pressure control 70, wastegate control 72). Everything below is the upstream README.
+
+---
 
 A free Android app for cheap ELM327 OBD2 adapters. It shows live engine data, explains your trouble codes in plain English and scores your driving. It also has an Android Auto screen, but Android Auto only shows apps installed from Google Play, and OBD2 Reader isn't on Google Play ([why](#android-auto)). No account, no ads, and it never changes anything in your car.
 
