@@ -612,6 +612,7 @@ open class MainActivity : AppCompatActivity() {
         startSteps.mark("graphs")
         setupScore()
         setupZrvV2() // ZR-V Health v2 cards
+        setupZrvProbe() // ZR-V Health experimental Honda probe card
         // Drawn again in another style while connected: the traces carry on from the last 30 seconds.
         seedDashTraces()
         if (savedInstanceState == null) Exports.cleanUp(this) // shared reports and logs are temporary copies
