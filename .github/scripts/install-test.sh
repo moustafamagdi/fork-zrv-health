@@ -864,7 +864,13 @@ graph_sheet() {   # $1 shot name or "", then the readings
   local missed=0 r i got
   for r in "$@"; do
     got=0
-    for i in 1 2 3 4 5 6; do tap_text "$r" > /dev/null && { got=1; break; }; adb shell input swipe 540 1600 540 1100 300; sleep 1; done
+    for i in 1 2 3 4 5 6 7 8 9; do
+      adb shell rm -f /sdcard/ui.xml
+      tap_text "$r" > /dev/null && { got=1; break; }
+      # An empty screen dump (a slow phone still drawing the sheet) is no reason to scroll past it: try again.
+      [ -s "$OUT/ui.xml" ] || { sleep 2; continue; }
+      adb shell input swipe 540 1600 540 1100 300; sleep 1
+    done
     [ $got = 1 ] || { missed=1; echo "  ($r not found in Add a graph)" >> "$OUT/result.txt"; }
   done
   [ -n "$name" ] && shot "$name"
