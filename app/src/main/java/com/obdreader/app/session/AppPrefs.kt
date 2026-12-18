@@ -62,6 +62,13 @@ object AppPrefs {
      * file nor Android's backup or move to a new phone carries (res/xml/backup_rules.xml and
      * data_extraction_rules.xml), so a new phone asks again.
      */
+    /** ZR-V Health v2: fuel price (SAR/litre, user-entered), fill-ups, cumulative raw estimated litres, estimated odometer, maintenance items/history. */
+    const val ZRV_FUEL_PRICE = "zrv_fuel_price"
+    const val ZRV_FILLUPS = "zrv_fillups"
+    const val ZRV_FUEL_EST_TOTAL = "zrv_fuel_est_total"
+    const val ZRV_ODOMETER = "zrv_odometer"
+    const val ZRV_MAINT_ITEMS = "zrv_maint_items"
+    const val ZRV_MAINT_HISTORY = "zrv_maint_history"
     const val ROUTE_YES = "route_yes"
     const val ROUTE_FILE = "obd_reader_route"
 

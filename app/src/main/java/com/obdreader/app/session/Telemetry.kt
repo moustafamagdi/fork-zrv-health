@@ -337,6 +337,13 @@ object Exports {
 object DriveScorer {
 
     private val score = com.obdreader.app.obd.DrivingScore()
+    /** ZR-V Health v2: estimated fuel + usage severity for the current drive. */
+    private val fuelTracker = com.obdreader.app.obd.FuelTripTracker()
+    private var demoTrip = false
+
+    data class LiveFuel(val flowLph: Double?, val tripLitres: Double, val tripAvgL100: Double?, val idleLitres: Double)
+    private val _liveFuel = MutableStateFlow<LiveFuel?>(null)
+    val liveFuel: StateFlow<LiveFuel?> = _liveFuel.asStateFlow()
     private val _results = MutableStateFlow<Map<com.obdreader.app.obd.DrivingScore.Style, com.obdreader.app.obd.DrivingScore.Result>>(emptyMap())
     val results: StateFlow<Map<com.obdreader.app.obd.DrivingScore.Style, com.obdreader.app.obd.DrivingScore.Result>> = _results.asStateFlow()
 
@@ -354,7 +361,7 @@ object DriveScorer {
     private var appContext: Context? = null
 
     private fun newTrip() {
-        score.reset(); latest.clear(); _topSpeed.value = null; publish(force = true)
+        score.reset(); fuelTracker.reset(); latest.clear(); _topSpeed.value = null; _liveFuel.value = null; publish(force = true)
         PhoneMotion.newDrive()
         tripStart = System.currentTimeMillis(); tripEnded = false; offSince = null
     }
@@ -372,7 +379,17 @@ object DriveScorer {
         val prefs = appContext?.let { AppPrefs.of(it) }
         val car = prefs?.let { AppPrefs.savedCar(it)?.label }
         val carId = if (prefs != null && car != null) CarGarage.load(prefs).active else null
-        val trip = com.obdreader.app.obd.TripSummary.from(all.values.first(), all, tripStart, maxOf(endedAt, tripStart), PhoneMotion.drive(), carId, car)
+        val baseTrip = com.obdreader.app.obd.TripSummary.from(all.values.first(), all, tripStart, maxOf(endedAt, tripStart), PhoneMotion.drive(), carId, car)
+        // ZR-V Health v2: attach estimated fuel/usage, advance the estimated odometer and the
+        // calibration total. Demo/replay drives never touch the real car's numbers.
+        val fuel = fuelTracker.snapshot()
+        val correction = prefs?.let { ZrvStore.correction(it) } ?: 1.0
+        val trip = baseTrip.copy(
+            fuelLitres = fuel.litresRaw.takeIf { it > 0 }?.times(correction),
+            fuelIdleLitres = fuel.idleLitresRaw.takeIf { it > 0 }?.times(correction),
+            coldStart = fuel.coldStart, highLoadSeconds = fuel.highLoadSeconds, hotSeconds = fuel.hotSeconds,
+        )
+        if (!demoTrip) prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw) }
         if (!trip.isDrive) return
         prefs?.let { p ->
             p.edit().putString(PREF_LAST_TRIP, trip.encode())
@@ -401,6 +418,7 @@ object DriveScorer {
         scope.launch {
             var last: ObdSession.Phase? = null
             ObdSession.state.collect { s ->
+                demoTrip = s.isDemo
                 if (s.phase == ObdSession.Phase.CONNECTING && (last == null || last == ObdSession.Phase.IDLE || last == ObdSession.Phase.ERROR)) {
                     newTrip()
                 }
@@ -437,6 +455,16 @@ object DriveScorer {
                 // Speed drives the clock: every speed reading is one moment of the drive.
                 if (s.key == "0D") {
                     score.update(s.timeMs, s.value, latest["0C"], latest["11"], latest["04"], latest["05"], latest["5C"])
+                    // MAF arrives under "10" (PID 66 stand-in on the ZR-V), lambda under "24",
+                    // coolant under "05" (PID 67 stand-in), actual boost under "70".
+                    fuelTracker.update(s.timeMs, latest["10"], latest["24"], s.value, latest["0C"],
+                        latest["04"], latest["70"], latest["05"])
+                    val snap = fuelTracker.snapshot()
+                    val correction = appContext?.let { ZrvStore.correction(AppPrefs.of(it)) } ?: 1.0
+                    _liveFuel.value = LiveFuel(
+                        com.obdreader.app.obd.FuelMath.flowLph(latest["10"], latest["24"], correction),
+                        snap.litresRaw * correction, snap.avgL100(correction), snap.idleLitresRaw * correction,
+                    )
                     _topSpeed.value = score.topSpeed
                     publish()
                 }
