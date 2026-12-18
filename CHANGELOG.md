@@ -2,6 +2,9 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.7.1-probe (18 December 2026)
+- **ZR-V Health experimental Honda PID probe (تجريبي).** A parked-car, read-only diagnostic pass on the Diagnostics page over Honda's manufacturer readings recorded for the petrol ZR-V (odometer, fuel level in litres, CVT fluid temperature candidates, misfire counters, knock control and more, plus standard service-06 misfire monitors), showing each answer's status, decoded candidate value and raw hex, with a shareable log. Live polling pauses during the probe and normal adapter addressing is restored after every request. Vehicle data definitions from the OBDb (obdb.clutch.engineering), licensed CC BY-SA 4.0.
+
 ## 2.7.0 (18 December 2026)
 - **ZR-V Health v2: fuel use and maintenance center (Arabic).** Estimated fuel consumption calculated from the MAF sensor (66) and lambda — instant L/100 km, litres and average per trip, idle fuel, estimated cost at a user-entered price per litre, and calibration against full-tank fill-ups (the car reports neither fuel rate nor fuel level, so this is labelled an estimate until calibrated). A maintenance center with a user-entered odometer advanced by recorded trips, editable service intervals (placeholders, not Honda factory specifications), due/overdue status, service history, and an estimated oil-life percentage adjusted by recorded cold short trips, idling, high load/boost and hot coolant.
 
