@@ -114,7 +114,7 @@ class DriveTrack private constructor(
             )
         }
 
-        private fun splitCsv(line: String): List<String> {
+        internal fun splitCsv(line: String): List<String> {
             val out = mutableListOf<String>(); val sb = StringBuilder(); var quoted = false
             var i = 0
             while (i < line.length) {

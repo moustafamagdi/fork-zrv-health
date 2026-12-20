@@ -119,7 +119,7 @@ object LogRecorder {
             val out: BufferedWriter = file.bufferedWriter()
             val recording = coroutineContext[Job]
             try {
-                out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
+                out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)" + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
                 val listener = launch {
                     ObdSession.samples.collect { s -> synchronized(latest) { latest[s.key] = s.value; fresh = true } }
@@ -140,6 +140,10 @@ object LogRecorder {
                     val now = System.currentTimeMillis()
                     out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.1f", (now - started) / 1000.0) + "," +
                         row.joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
+                    // Keep location last so route-free backups retain sensor columns.
+                    for (reading in listOf(ObdSession.freshCvt(), DriveScorer.liveFuel.value?.flowLph)) {
+                        out.write("," + (reading?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.4f", it) } ?: ""))
+                    }
                     if (located) {
                         // Blank when there's no recent fix, never an old position.
                         val fix = if (AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false))

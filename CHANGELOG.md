@@ -1,5 +1,12 @@
 # ZR-V Health changelog
 
+## 2.16.14
+
+- Open My trips from the bottom bar or select View trip and route from a saved drive. Existing CSV recordings work without importing them again.
+- Replay the path offline, zoom, pan, tap a point to seek and optionally load OpenStreetMap streets. A and B mark the first and last valid positions. Speed bands and estimated braking, acceleration and stop events help review the drive.
+- Play at 1× to 16×. Review speed, RPM, coolant, CVT and fuel by interval when available. New recordings include CVT temperature and estimated fuel flow when sampled. Older files can use MAF for fuel estimates.
+- Export route coordinates to GPX or KML using the Android file picker. Gaps in GPS over ten seconds split the exported track. No location permission is required for playback.
+
 ## 2.16.13
 
 This release combines the 2.16.10–2.16.12 development builds and the 2.16.13 feature pilots. Tap the dashboard status card or **Vehicle details and records** while parked to explore the new tools.

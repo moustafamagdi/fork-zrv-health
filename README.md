@@ -33,8 +33,9 @@ Fork of [zakwakian/obd2-reader](https://github.com/zakwakian/obd2-reader) (MIT, 
   history, Gulf/hot profile by default (oil 10,000 km or 6 months) vs normal (10,000 km
   or 12 months), oil life calibrated to the car's remaining-km display, CVT-fluid life
   from time above 100/110 °C + km + time.
-- **Trips**: automatic trip recording on connect with a separate explicit route choice (route stays on the phone;
-  coordinates never uploaded), driving score, g-force peaks.
+- **My trips** lists local recordings, replays sensor data and speed-coloured routes, and exports GPX/KML. In the viewer, A marks the first usable GPS fix, B the last. Tap a point to seek. Speed changes over a roughly one-second interval mark possible hard acceleration (above 10 km/h per second) and braking (below −12 km/h per second). Stops require at least three seconds at or below 1 km/h after moving. These are estimates, not incident reports.
+- **Privacy and maps**. Saving GPS requires an explicit choice. Replays use local CSV files. Choosing Streets requests the visible tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright), revealing the viewed area and IP. Tiles are cached in app cache, with stale tiles removed on later use. No recording is sent to the map provider. Exports contain location data and remain separate from local recordings.
+- **Coverage**. GPS gaps over ten seconds split the track. Sensor gaps over two seconds are excluded from fuel and distance totals. Missing CVT and fuel readings display a dash. Fuel estimates use recorded flow or MAF where available. The estimates in older CSV files may differ from calibrated dashboard values.
 - **Android Auto** card grid on the car screen (see below).
 - **Self-update** from this repo's GitHub Releases, two install paths: normal, and via
   King Installer to stay visible in Android Auto.

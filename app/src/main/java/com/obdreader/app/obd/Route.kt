@@ -118,7 +118,7 @@ class Route private constructor(
         /** The rows of a drive CSV, or null when it has no location columns. */
         private fun readRows(lines: List<String>): List<Row>? {
             if (lines.size < 2) return null
-            val header = lines.first().split(",").map { it.trim('"') }
+            val header = DriveTrack.splitCsv(lines.first())
             val iLat = header.indexOfFirst { it.startsWith("Latitude") }
             val iLon = header.indexOfFirst { it.startsWith("Longitude") }
             val iAcc = header.indexOfFirst { it.startsWith("Location accuracy") }
@@ -220,7 +220,7 @@ class Route private constructor(
             return if (fromStart) h else (h + 180.0) % 360.0
         }
 
-        private fun metres(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
+        internal fun metres(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
             val dy = (b.first - a.first) * 111_320.0
             val dx = (b.second - a.second) * 111_320.0 * cos(a.first * PI / 180)
             return kotlin.math.hypot(dx, dy)

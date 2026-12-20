@@ -98,7 +98,7 @@
     <string name="help_battery_title">Battery status</string>
     <string name="help_battery_body">Beside the battery voltage, the app shows whether the battery looks like it\'s charging. Standard OBD2 has no battery-current (amps) reading, so this is an estimate from the voltage and engine speed, marked (est.).\n\nEngine running: 13.2 V or more is charging; 12.8 to 13.2 V is charging weakly (normal on cars with smart charging, which lower the voltage while cruising); under 12.8 V is not charging; over 15.2 V is overcharging. Engine off: under 12.2 V means the battery is low.\n\nScan what your car reports, on this tab, shows whether your car offers any battery readings of its own.</string>
     <string name="help_location_title">Your location</string>
-    <string name="help_location_body">Your location is never sent to the developer or anyone else. It\'s only saved when you record a drive and choose Save route, and then only on your phone, in that drive\'s CSV file. The app only uses it to draw the outline of your route on the drive\'s share card, and the card shows just that outline: no map, street names or coordinates. Delete the drive and its route goes with it. If you let the compass strip use location, GPS turns the strip while you\'re moving, and those positions aren\'t saved at all. Positions come from your phone\'s own location service, the same one maps apps use, so your phone\'s Location settings apply as usual.</string>
+    <string name="help_location_body">When you choose Save route, GPS fixes are stored in the local recording. My trips replays this file offline. Loading streets sends your IP and viewed map areas to OpenStreetMap and caches images on your phone. Exported GPX, KML and original CSV files may include coordinates. Deleting a recording does not remove previous exports. Compass positions are not saved by the compass.</string>
     <string name="help_safety_title">Read-only</string>
     <string name="help_safety_body">OBD2 Reader only reads from your car. It never clears trouble codes, turns off the check-engine light or changes any setting, and it blocks any command that could. After a repair, a workshop scan tool can clear the codes.</string>
     <string name="help_version">OBD2 Reader %1$s</string>
@@ -134,7 +134,7 @@
     <string name="stop_recording">Stop recording</string>
     <string name="record_hint">Recording is off. Tap Record drive to save every reading to a CSV file on this phone, which you can open in Excel or Google Sheets, and the route too if you choose.</string>
     <string name="route_title">Save the route too?</string>
-    <string name="route_message">The app can save where you drove with this recording, so you can map it in other software and see its outline on your drive card. Your location goes only into this drive\'s file on your phone, and only while it records. It\'s never sent to the developer or anyone else, and the app only uses it to draw your route\'s outline on the share card. You can delete the drive any time.</string>
+    <string name="route_message">Save GPS points in local recordings for replay and export. Street maps are optional and reveal the viewed area to OpenStreetMap. You can delete a recording at any time.</string>
     <string name="route_yes">Save route</string>
     <string name="route_no">Record without</string>
     <string name="route_setting">Save routes of recorded drives</string>

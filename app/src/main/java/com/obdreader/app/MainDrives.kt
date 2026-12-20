@@ -100,6 +100,10 @@ internal fun MainActivity.driveLabel(f: java.io.File): String {
 }
 internal fun MainActivity.showDriveActions(file: java.io.File) {
     val actions = listOf(
+        AppLanguage.t("عرض الرحلة والمسار", "View trip and route") to {
+            bottomNav.selectedItemId = R.id.nav_trips
+            tripViewer.open(file)
+        },
         AppLanguage.t("عمل طبقة فيديو", "Make a video overlay") to { showOverlayOptions(file) },
         AppLanguage.t("مشاركة البيانات (CSV)", "Share the data (CSV)") to {
             Exports.share(this, file, "text/csv", AppLanguage.t("مشوار OBD2 Reader ${file.nameWithoutExtension}", "OBD2 Reader drive ${file.nameWithoutExtension}"))
@@ -113,7 +117,8 @@ internal fun MainActivity.showDriveActions(file: java.io.File) {
                     .setTitle(R.string.saved_drive_delete_title)
                     .setMessage(R.string.saved_drive_delete_text)
                     .setPositiveButton(R.string.history_delete) { _, _ ->
-                        file.delete()
+                        if (!file.delete()) { toast(AppLanguage.t("تعذر حذف الملف", "Could not delete recording")); return@setPositiveButton }
+                        if (bottomNav.selectedItemId == R.id.nav_trips) tripViewer.show(true)
                         // Its route outline for "same route" goes with it.
                         java.io.File(file.parentFile, com.obdreader.app.obd.RouteOutline.nameFor(file.name)).delete()
                         toast(getString(R.string.saved_drive_deleted))

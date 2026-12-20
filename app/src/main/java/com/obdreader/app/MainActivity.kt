@@ -107,6 +107,7 @@ open class MainActivity : AppCompatActivity() {
     internal lateinit var pageDashboard: View
     internal lateinit var pageDiagnostics: View
     internal lateinit var pageGraphs: View
+    internal val tripViewer = TripViewer(this)
     internal lateinit var graphList: LinearLayout
     internal lateinit var graphRate: TextView
     internal lateinit var recordBtn: SkewButton
@@ -463,6 +464,7 @@ open class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             // Sideways with the three-button bar (or a camera cutout) at the side, the pages keep clear of it too.
+            findViewById<View>(R.id.pageTrips).setPadding(bars.left, bars.top, bars.right, 0)
             pages.forEach { it.setPadding(basePadLeft + bars.left, basePadTop + bars.top, basePadRight + bars.right, it.paddingBottom) }
             stripes.forEach { s -> (s.layoutParams as ViewGroup.MarginLayoutParams).let { if (it.topMargin != bars.top) { it.topMargin = bars.top; s.layoutParams = it } } }
             scrim.layoutParams = scrim.layoutParams.apply { height = bars.top }
@@ -704,7 +706,8 @@ open class MainActivity : AppCompatActivity() {
         // Back from another tab returns to the Dashboard instead of closing the app.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (pageDiagnostics.visibility == View.VISIBLE || pageGraphs.visibility == View.VISIBLE) {
+                if (tripViewer.back()) return
+                if (bottomNav.selectedItemId != R.id.nav_dashboard) {
                     bottomNav.selectedItemId = R.id.nav_dashboard
                 } else {
                     // Back from the Dashboard minimises the app (as Android 12 and newer do), so the
@@ -1264,7 +1267,7 @@ open class MainActivity : AppCompatActivity() {
 
     // ---------- Swiping between tabs ----------
 
-    internal val tabOrder = listOf(R.id.nav_dashboard, R.id.nav_graphs, R.id.nav_diagnostics)
+    internal val tabOrder = listOf(R.id.nav_dashboard, R.id.nav_graphs, R.id.nav_diagnostics, R.id.nav_trips)
     internal var swipeDownX = 0f
     internal var swipeDownY = 0f
     internal var swipeDownTime = 0L
@@ -1279,7 +1282,7 @@ open class MainActivity : AppCompatActivity() {
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         lastTouchMs = System.currentTimeMillis()
-        if (draggedGraph != null) { swipeTracking = false; swiping = false; return super.dispatchTouchEvent(ev) }
+        if (tripViewer.detail || draggedGraph != null) { swipeTracking = false; swiping = false; return super.dispatchTouchEvent(ev) }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 swipeDownX = ev.rawX; swipeDownY = ev.rawY; swipeDownTime = ev.eventTime
@@ -1315,11 +1318,12 @@ open class MainActivity : AppCompatActivity() {
 
     /** Moves [step] tabs along (1 = next, -1 = previous), sliding the new tab in from that side. */
     internal fun switchTabBySwipe(step: Int) {
-        val i = tabOrder.indexOf(bottomNav.selectedItemId)
-        val next = tabOrder.getOrNull(i + step) ?: return
+        val visible = tabOrder.filter { bottomNav.menu.findItem(it).isVisible }
+        val i = visible.indexOf(bottomNav.selectedItemId)
+        val next = visible.getOrNull(i + step) ?: return
         android.util.Log.i("OBD2Swipe", "swiped to tab ${i + step}")
         bottomNav.selectedItemId = next
-        val page = when (next) { R.id.nav_graphs -> pageGraphs; R.id.nav_diagnostics -> pageDiagnostics; else -> pageDashboard }
+        val page = when (next) { R.id.nav_trips -> findViewById<View>(R.id.pageTrips); R.id.nav_graphs -> pageGraphs; R.id.nav_diagnostics -> pageDiagnostics; else -> pageDashboard }
         page.translationX = step * dp(56f); page.alpha = 0.4f
         page.animate().translationX(0f).alpha(1f).setDuration(200)
             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -1344,6 +1348,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        tripViewer.pause()
         stopStyleWatch()
         Updater.showPrompt = null
         Updater.showProblem = null
@@ -1426,6 +1431,7 @@ open class MainActivity : AppCompatActivity() {
     }
 
     internal fun showPage(itemId: Int) {
+        tripViewer.show(itemId == R.id.nav_trips)
         pageDashboard.visibility = if (itemId == R.id.nav_dashboard) View.VISIBLE else View.GONE
         pageGraphs.visibility = if (itemId == R.id.nav_graphs) View.VISIBLE else View.GONE
         pageDiagnostics.visibility = if (itemId == R.id.nav_diagnostics) View.VISIBLE else View.GONE

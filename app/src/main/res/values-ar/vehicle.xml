@@ -13,4 +13,10 @@
     <string name="vehicle_undo">تراجع</string>
     <string name="vehicle_saved">تم الحفظ</string>
     <string name="vehicle_recording_gaps">مسجل %1$s ث · فجوات أطول من ثانيتين %2$d</string>
+    <string name="nav_trips">رحلاتي</string>
+    <string name="trip_metrics">%1$s\nحرارة المياه %2$s     %3$s</string>
+    <string name="trip_estimate">الوقود التقديري   %1$s</string>
+    <string name="trip_rate">%1$s×</string>
+    <string name="trip_map_error">تعذر تحميل بعض الصور · © OpenStreetMap contributors</string>
+    <string name="trip_key">A بداية المسار · B النهاية · اضغط على المسار لتغيير الوقت</string>
 </resources>
