@@ -90,7 +90,7 @@ jobs:
           TAG: ${{ needs.release.outputs.tag }}
         run: |
           echo "Testing $TAG"
-          curl -fsSL -o OBD2Reader.apk "https://github.com/${{ github.repository }}/releases/download/$TAG/OBD2Reader.apk"
+          curl -fsSL -o OBD2Reader.apk "https://github.com/${{ github.repository }}/releases/download/$TAG/ZR-V-Health.apk"
           ls -l OBD2Reader.apk
       - name: Enable KVM
         run: |

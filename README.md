@@ -1,199 +1,185 @@
-# OBD2 Reader
+# ZR-V Health
 
-A free Android app for cheap ELM327 OBD2 adapters. It shows live engine data, explains your trouble codes in plain English and scores your driving. It also has an Android Auto screen, but Android Auto only shows apps installed from Google Play, and OBD2 Reader isn't on Google Play ([why](#android-auto)). No account, no ads, and it never changes anything in your car.
+Android health tracker for the petrol **Honda ZR-V 1.5 turbo**, reading the car through a
+Bluetooth ELM327 OBD adapter. Arabic/English UI (Arabic by default, one-tap switch in the
+top bar), metric units, simplified main screen: values first, advanced tools behind
+**«متقدم ▸»**.
 
-**[Download the latest APK](https://github.com/zakwakian/obd2-reader/releases/latest/download/OBD2Reader.apk)** · [Try the demo in your browser](https://raw.githack.com/zakwakian/obd2-reader/main/preview/index.html) · [All features](docs/FEATURES.md) · [Changelog](CHANGELOG.md)
+**Current version: 2.16.9** (versionCode 21609) on `main`.
+Latest APK: https://github.com/moustafamagdi/fork-zrv-health/releases/latest
+(asset `ZR-V-Health.apk`).
 
-<p align="center">
-  <img src="docs/demo.gif" width="300" alt="Animated demo: choosing the car, the demo car connecting, live readings on the Dashboard, switching between the Retro digital, Rally stage, Hairline, Race telemetry, Digital cockpit, Cyberpunk and British racing styles, the Graphs tab and trouble codes on the Diagnostics tab">
-</p>
+Fork of [zakwakian/obd2-reader](https://github.com/zakwakian/obd2-reader) (MIT, see
+`LICENSE`). Upstream feature list: `docs/FEATURES.md`. ZR-V-specifics are below.
 
-<p align="center">
-  <img src="docs/screen-dashboard.png" width="160" alt="Dashboard in the Asphalt style">
-  <img src="docs/screen-graphs.png" width="160" alt="Graphs: live charts">
-  <img src="docs/screen-diagnostics.png" width="160" alt="Diagnostics: trouble codes explained">
-  <img src="docs/screen-retro.png" width="160" alt="The Retro digital style">
-</p>
+## What it does
 
-<p align="center">
-  <img src="docs/screen-android-auto.png" width="520" alt="The Android Auto screen">
-</p>
+- **Live readings** over ELM327: speed (OBD + GPS side by side, learned correction
+  factor), RPM, coolant (PID 67), throttle/load/manifold/timing, MAF (66), intake-air
+  sensors (68), boost control (70), wastegate (72), fuel trims, lambda, control-module
+  voltage (PID 42 — never raw ATRV, uncalibrated on clone adapters). Verified PIDs:
+  `docs/zrv/SUPPORTED_PIDS.md`.
+- **Honda-specific readings** probe-verified on a 2025 ZR-V (`docs/zrv/PROBE_NOTES.md`,
+  `docs/zrv/HONDA_PIDS_RESEARCH.md`): CVT fluid temperature (confirmed cold-to-warm),
+  knock, battery sensor, fuel-pressure candidates.
+- **Health**: ready-to-drive card (coolant, CVT temp, RPM stability, charging voltage,
+  mixture), fault codes (stored/pending/permanent, freeze frame, readiness, Service 06
+  self-tests, multi-module scan with strict reply validation), battery checks.
+- **Fuel**: estimated litres/%/range for the 57 L tank (no standard fuel-level PID on
+  this car), anchored at each full fill-up, next-fill prediction vs pump litres with
+  accuracy tracking, configurable reserve (default 2 of 8 bars; 1 bar matches the car's
+  range display) with low-fuel alert.
+- **Maintenance center**: manual odometer advanced by trip distance, editable items and
+  history, Gulf/hot profile by default (oil 10,000 km or 6 months) vs normal (10,000 km
+  or 12 months), oil life calibrated to the car's remaining-km display, CVT-fluid life
+  from time above 100/110 °C + km + time.
+- **Trips**: automatic trip/route recording on connect (route stays on the phone;
+  coordinates never uploaded), driving score, g-force peaks.
+- **Android Auto** card grid on the car screen (see below).
+- **Self-update** from this repo's GitHub Releases, two install paths: normal, and via
+  King Installer to stay visible in Android Auto.
 
-## Install
+## Continue development in another program
 
-<img src="docs/download-qr.png" width="130" align="right" alt="QR code linking to the APK download">
+```bash
+git clone https://github.com/moustafamagdi/fork-zrv-health.git
+cd fork-zrv-health
+```
 
-You only need the APK. Nothing else to install, and it works offline. It runs on Android 8 or newer.
+Open in Android Studio (or editor + Gradle CLI). JDK 17, compileSdk 37, minSdk 26,
+targetSdk 34, Kotlin, single module `:app`, applicationId
+`com.moustafamagdi.zrvhealth`, namespace `com.obdreader.app` (kept from upstream).
 
-1. On your phone, tap **[Download the latest APK](https://github.com/zakwakian/obd2-reader/releases/latest/download/OBD2Reader.apk)**, or scan the QR code.
-2. Open the file. If asked, allow **install unknown apps**, then tap **Install**.
-3. If Play Protect warns you, tap **More details → Install anyway**. Every app from outside the Play Store gets this warning.
+```bash
+./gradlew :app:assembleDebug        # debug APK
+./gradlew :app:testDebugUnitTest    # unit tests
+```
 
-**Updates:** the app checks for a new version once a day, even when it isn't open, and shows a notification when one is out. It installs it when you tap **Update**. Your settings and drives are kept. To stop the notification, turn off **New versions** in your phone's notification settings for the app.
+Note: in the original build environment the Gradle test executor was broken and tests
+ran manually via JUnit; on a normal machine the Gradle task should work — if not, fix
+that first. Version is `obdVersion` in `gradle.properties`; `versionCode` derives from
+it (2.16.9 → 21609) in `app/build.gradle.kts`. Bump version + add a top `CHANGELOG.md`
+entry for every release.
 
-**Coming from 2.4.4 or older?** 2.5.0 is signed with a new key, so it can't install over an older version: the update says "Android couldn't replace the installed app". Uninstall OBD2 Reader once, then install 2.5.0 from the [latest release](https://github.com/zakwakian/obd2-reader/releases/latest). Settings and trip history start fresh; videos, pictures and files you saved to Downloads stay. Updates after that install normally again.
+### Release signing — read first
 
-**Samsung phones:** Auto Blocker (**Settings → Security and privacy**) stops installs from outside the Galaxy Store and Play Store. Turn it off to install or update, then turn it back on if you like.
+Every release **must** use the same persistent keystore or phones refuse the update.
+Release certificate SHA-256:
 
-## Use it
+```
+c9dc3ceb18da5e047615795eb1b78d4caeed585490582646d47e76105f72ee44
+```
 
-1. Plug the adapter into the OBD2 port (under the dashboard, driver's side) and turn the ignition on.
-2. Open the app and choose your car.
-3. Tap **Connect** and pick your adapter.
-   - **Bluetooth:** listed by name. If asked for a PIN, try `1234` or `0000`.
-   - **Wi-Fi:** join the adapter's network first (usually `192.168.0.10`, port `35000`).
-4. No adapter? Tap **Demo car**.
+The keystore/password are **not in this repo and must never be committed** (`.gitignore`
+blocks `*.jks`, `*.keystore`, `keystore.properties`). The owner keeps them outside the
+repo; a new machine/developer needs them from the owner via a secure channel, or CI
+secrets (below). Local release build:
 
-After the first time, it reconnects by itself. Help is also inside the app, under **Diagnostics → Help**.
+```bash
+export OBD_KEYSTORE_FILE=/path/to/zrv-health-release.jks
+export OBD_KEYSTORE_PASSWORD=...   # from the owner, never commit
+export OBD_KEY_ALIAS=zrv-health
+export OBD_KEY_PASSWORD=...
+./gradlew :app:assembleRelease
+# app/build/outputs/apk/release/app-release.apk -> publish as ZR-V-Health.apk
+apksigner verify --print-certs ZR-V-Health.apk   # digest must match above
+```
 
-## Features
+Alternatively a gitignored `keystore.properties` in the repo root (`storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`). Without a key, release falls back to the
+debug key: fine for testing, **never publish it** — it won't update over a real release.
 
-The highlights are below. **[See the full feature list](docs/FEATURES.md)** for everything the app does.
+### Releasing
 
-**On the road**
-- **Live data:** speed, revs, coolant, fuel, throttle body, boost, battery and more, gliding smoothly. Readings past their limit turn red. Units in km/h or mph, °C or °F, and kPa, psi or bar.
-- **More readings to graph:** fuel trims, oxygen sensors, fuel and fuel rail pressure, EGR, catalyst and exhaust temperatures, fuel rate, ethanol, torque, accelerator pedal and throttle positions, gear ratio, odometer and more, whichever your car reports. Fuel trims and oxygen sensors say what they tell you. Graphs sorts every reading into tabs by part of the car, up to six at once.
-- **22 styles:** from racing liveries to an 80s digital dash and 1950s atomic-age gauges, most layouts with a day and a night look. Every style works in landscape too.
-- **Day and night:** a day style and a night style in the same layout, switched at sunrise and sunset, with the phone's dark mode or by the light sensor. Only the colours change, never the layout.
-- **Android Auto:** your readings and trouble codes on the car's screen, drawn in your style. You choose which readings it shows. Android Auto only shows apps installed from Google Play, and OBD2 Reader isn't on Google Play, so it doesn't appear there: [see why](#android-auto).
-- **Picture-in-picture (optional):** keep your readings in a small window over other apps.
-- **Faster live data (optional):** on newer cars that use CAN, readings can update more often. Off to start with; turn it on under **Diagnostics → Car and connection**.
-- **Home-screen widget:** live readings while connected, the last drive and battery reading when not.
-- **Alerts:** a hot engine, a battery not charging, or a new trouble code mid-drive. New codes notify quietly.
+Tag `v<version>-build<versionCode>` (e.g. `v2.16.9-build21609`), asset
+`ZR-V-Health.apk`. The updater reads `releases/latest`, prefers `ZR-V-Health.apk`, then
+legacy `OBD2Reader.apk`, then any `.apk`.
 
-**After the drive**
-- **Driving score:** out of 100 for Efficiency, Everyday or Racing, with a tip on what would help most.
-- **Trip summary and history:** distance, times, top speed, peak g-force and your score's trend.
-- **G-force:** with the phone in a mount, forward and sideways g on the Dashboard and a g-meter on Race telemetry, from the phone's own motion sensor.
-- **Compass strip:** a thin heading tape under the Dashboard's title: GPS's direction of travel while you're moving, the phone's compass when you're stopped. Tap it for its settings, or turn it off in Display and readings.
-- **Same route as last time:** drive a recorded route again and see how you compare.
-- **Record drives:** from the Dashboard or the Graphs tab, saved as CSV files for Excel or Google Sheets.
-- **Video overlay:** turn a recorded drive into a gauge video for your dash-cam footage ([how](#video-overlay)).
-- **Drive cards:** a picture of your drive for Shorts, TikTok, Reels or Instagram.
-- **Performance timers:** 0–100 km/h, 80–120 km/h and the quarter mile (or 0–60 mph and 50–70 mph).
+1. **GitHub Actions** (`.github/workflows/build.yml`): push to `main` with raised
+   `obdVersion` + CHANGELOG entry. `check` verifies version/build is newer than the
+   newest release; `release` (environment `release`, manual approval) signs from
+   environment secrets `OBD_KEYSTORE_BASE64`, `OBD_KEYSTORE_PASSWORD`, `OBD_KEY_ALIAS`,
+   `OBD_KEY_PASSWORD`, verifies the certificate above, publishes a **pre-release**;
+   `install-test.yml` install-tests it and promotes to latest on success. **Those
+   secrets must be set in the repo's `release` environment first** — until then the
+   release job stops and publishes nothing. Background: `docs/RELEASING.md` (upstream;
+   its build-number/asset details are superseded by this README).
+2. **Manual**: build locally with the persistent key, verify certificate, create the
+   release with the tag convention, upload `ZR-V-Health.apk`.
 
-**Diagnostics**
-- **Trouble codes explained:** about 2,860 codes, with what they mean, how urgent they are and what to check.
-- **Freeze frame:** the engine's readings at the moment a code was stored.
-- **Codes recently cleared?** A used-car check: how far the car has gone, and how many warm-ups, since its codes were last cleared, with the readiness monitors. Small numbers can mean a fault was hidden before a sale.
-- **Code history:** every code your car has shown, with when it first and last appeared and when it went away, including permanent codes on cars that report them. Kept on your phone only.
-- **Code report:** save or share all your codes with your mechanic.
-- **Battery checks:** how far the battery dips when starting, and an optional overnight drain check.
-- **EV battery:** for hybrids and electric cars, the high-voltage battery's charge (any make that reports it), and while charging, how fast it's going, about how many kW and when it'll reach 80 % or full, with a graph. On some models it also shows readings owners have found on their own cars, marked Unofficial. Read-only: it never wakes or commands the high-voltage system.
-- **Deeper checks:** readiness monitors, self-test results, and codes from ABS, power steering and other modules (on CAN cars, and on 1996–2007 Fords and Mazdas). Airbag modules are never asked. On Fords and Mazdas it can also read the second network on pins 3 and 11, with adapters that support it such as OBDLink MX+. On 1996–2000 Volvo 850, S70, V70, C70 and XC70 it reads Volvo's own modules and the true mileage stored in the instrument cluster.
-- **VIN:** reads your car's VIN. You can enter the one on your plate if they differ. **VIN details** shows the model, trim, body, engine, drive, transmission and where it was built, from NHTSA's vPIC data inside the app, and can fill in your car choice from it. **Hide VIN** (hidden by default) keeps it off the screen, reports, shared files and logs, or hides just the last six characters. Tap the hidden VIN to see it on screen; tap again to hide it.
-- **What your car reports:** every reading your car offers, grouped by part of the car with its value now.
-- **Your cars:** add each car you own and switch between them with the car button at the top of the home screen. Each car keeps its own adapter, protocol, Dashboard tiles, graphs and readings; units and styles are the same for all. Drive history shows each car's drives on their own, or all together.
-- **Back up and restore:** settings, history and recorded drives in one file you keep, to move to a new phone. Routes and VIN only if you choose.
-- **Record and replay:** save what your car answers to the app's requests in a plain text file on your phone (VIN left out unless you choose to show it), then replay it later without the car, like the demo car. Handy for bug reports.
+## Architecture
 
-## Styles
+Single-module Kotlin app, no DI framework, programmatic views (not Compose) split across
+`Main*.kt` in `app/src/main/java/com/obdreader/app/` (one screen/sheet area per file;
+`MainSimple.kt` owns the simplified screen + `advanced_ui` state, see
+`docs/adr-2.14-simple-ui.md`).
 
-Tap the palette button on the Dashboard. The Style list shows each layout with a picture of it; tap one to switch, then pick its colours under it. Classic has seven colourways; six of the other layouts have a look of their own for day and for night, and Atomic gauges and the two Field units keep one look day and night.
+- `obd/` — ELM327 protocol, PID decoders (`Pids.kt`, `ElmParser.kt`), live polling,
+  module scan/DTC parsing, ZR-V logic (`ZrvHealth`, `ZrvFuel`, `ZrvMaintenance`,
+  `ZrvProbe`, `ReadyToDrive`), update check.
+- `session/` — connection state, preferences, telemetry (`Telemetry`, `ZrvTelemetry`),
+  GPS speed (speed only; coordinates discarded), updater, language.
+- `car/` — Android Auto: `ObdCarAppService`, `DashboardScreen` (card grid),
+  `CodesScreen`, `CarDiag` (session/error log on phone + `android_auto` telemetry).
+- `ui/`, `widget/` — theming, home-screen widget.
+- Strings: `res/values/strings.xml` + `res/values-ar/strings.xml` — keep both complete
+  (428/428 at 2.16.9); hardcoded reading labels must localize at display.
+- Tests: `app/src/test/java/com/obdreader/app/` (JUnit).
 
-| Style | Look | Screenshot |
-|---|---|---|
-| Asphalt (default) | Orange and white stripes on dark grey | <img src="docs/styles/style-asphalt.png" width="120" alt="The Asphalt style"> |
-| Endurance | Night-race navy and yellow | <img src="docs/styles/style-endurance.png" width="120" alt="The Endurance style"> |
-| Kerb | Red and white kerb stripes | <img src="docs/styles/style-kerb.png" width="120" alt="The Kerb style"> |
-| Pit lane | Light, in black and red. Best in sunlight | <img src="docs/styles/style-pit-lane.png" width="120" alt="The Pit lane style"> |
-| Drift | Hot pink and teal | <img src="docs/styles/style-drift.png" width="120" alt="The Drift style"> |
-| Apex | Volt yellow on carbon black | <img src="docs/styles/style-apex.png" width="120" alt="The Apex style"> |
-| British racing | Cream and gold on racing green | <img src="docs/styles/style-british-racing.png" width="120" alt="The British racing style"> |
-| Race telemetry | Shift lights, big numbers and live traces | <img src="docs/styles/style-race-telemetry.png" width="120" alt="The Race telemetry style"> |
-| Race telemetry day | The same, on a white screen for bright sun | <img src="docs/styles/style-race-telemetry-day.png" width="120" alt="The Race telemetry day style"> |
-| Digital cockpit | One big speed in a glowing ring | <img src="docs/styles/style-digital-cockpit.png" width="120" alt="The Digital cockpit style"> |
-| Digital cockpit day | Frosted glass over a pale sky blue | <img src="docs/styles/style-digital-cockpit-day.png" width="120" alt="The Digital cockpit day style"> |
-| Cyberpunk | A neon heads-up display | <img src="docs/styles/style-cyberpunk.png" width="120" alt="The Cyberpunk style"> |
-| Cyberpunk day | The neon in deep ink on a pale city | <img src="docs/styles/style-cyberpunk-day.png" width="120" alt="The Cyberpunk day style"> |
-| Retro digital | An 80s digital dash in glowing teal | <img src="docs/styles/style-retro-digital.png" width="120" alt="The Retro digital style"> |
-| Retro digital day | An unlit LCD: dark digits on grey-green glass | <img src="docs/styles/style-retro-digital-day.png" width="120" alt="The Retro digital day style"> |
-| Rally stage | Paper white, black and orange. Easy to read in sun | <img src="docs/styles/style-rally-stage.png" width="120" alt="The Rally stage style"> |
-| Rally stage night | Paper-white numbers on a black board | <img src="docs/styles/style-rally-stage-night.png" width="120" alt="The Rally stage night style"> |
-| Hairline | Fine lines on black, like a watch face | <img src="docs/styles/style-hairline.png" width="120" alt="The Hairline style"> |
-| Hairline day | Fine black lines on a white watch face | <img src="docs/styles/style-hairline-day.png" width="120" alt="The Hairline day style"> |
-| Atomic gauges | 1950s dials, number tubes and a glass rev tube | <img src="docs/styles/style-atomic-gauges.png" width="120" alt="The Atomic gauges style"> |
-| Field unit | A rugged wrist computer with an amber screen | <img src="docs/styles/style-field-unit.png" width="120" alt="The Field unit style"> |
-| Field unit Mk II | A green screen with a needle dial and a readings list | <img src="docs/styles/style-field-unit-mk-ii.png" width="120" alt="The Field unit Mk II style"> |
+## Telemetry backend (opt-in)
 
-## Compatibility
+Off by default, prominent toggle on the main screen. When on: random per-install ID, no
+name/VIN/GPS location or route/free-text notes/secrets/raw logs/demo data; the server
+rejects VIN/location/name/email/phone/plate fields.
 
-**Adapters**
-| Type | Works? |
-|---|---|
-| Bluetooth ELM327 (v1.4 or newer, clones, STN-based) | Yes |
-| Bluetooth LE ("iPhone-compatible", e.g. Veepeak OBDCheck BLE+) | Yes |
-| Wi-Fi ELM327 | Yes |
-| Maker-locked (ThinkDiag, BlueDriver and similar) | Only if they answer like an ELM327 |
-| USB | No |
+- Source in `telemetry/` (`worker.js`, `schema.sql`) for redeploy. Live:
+  `https://zrv-health-telemetry.moustafa-magdi.workers.dev` (`GET /health`,
+  `POST /v1/sessions`, `POST /v1/readings`); dashboard at `/dashboard` behind Cloudflare
+  Access (owner only) with a `DASHBOARD_TOKEN` Worker-secret fallback (value not in
+  this repo).
+- App endpoint: `ZrvTelemetry.BASE` in `session/ZrvTelemetry.kt`.
+- Redeploy needs the owner's Cloudflare account (Workers + D1 + Access), D1 bound as
+  `DB`, `telemetry/schema.sql` applied.
 
-**Cars**
-| Where the car was sold new | Required from | Earlier cars |
-|---|---|---|
-| United States | 1996 (Canada 1998) | A few 1994–1995 models |
-| Europe and the UK | Petrol 2001, diesel 2004 | Many from the mid-1990s, such as the Volvo 850 |
-| Australia | Petrol about 2006, diesel about 2007 | Many, especially imports |
-| Japan and China | About 2008 | Many partly support it |
-| India | Basic OBD about 2010, full OBD2 2020 | Many partly support it |
-| New Zealand | No rule of its own: follows where the car was built for | |
+## Android Auto and King Installer
 
-Elsewhere it varies by country, mostly from about 2008. The app works out your market from your phone's region and notes when a car may be too early; change it under **Diagnostics → Where your car was sold**, for example for an imported car.
+Android Auto only shows apps installed as if from Google Play. The **«إصلاح Android
+Auto»** button sends the app's APK to **King Installer** (`com.example.kinginstaller`)
+to reinstall it so it appears in the car. A normal update hides it again, so the update
+dialog offers normal and **Android Auto (King Installer)** paths — use the latter if you
+use the car screen.
 
-The car list covers makes from around the world, including Hyundai, Kia, Genesis, SsangYong, Proton, Perodua, Tata, Mahindra, Maruti Suzuki, BYD, GWM, Haval, Chery, Geely, LDV and Lada, back to 1994. If your car uses an older system that an OBD2 adapter can't read (such as pre-VX Commodores or EF and EL Falcons), the app says so when you choose it. Not listed? Choose **Other make**: everything still works.
+Host limits learned on the real head unit (do not regress): max **2 actions** per
+template (header counts), every `GridItem` needs an icon, max 6 cards, fixed titles
+with only values changing, updates ≤1/second and only on change. Fallback shows the
+exception; session events log on the phone under the Fix Android Auto button.
 
-The app tries all nine OBD2 protocols for you. Many cheap clones can't talk to 1990s and 2000s Fords or pre-2008 GM, Chrysler, Dodge or Jeep cars; use a genuine ELM327 or STN adapter for those. Electric cars give few or no standard readings. iPhones aren't supported.
+## Known limitations
 
-Cars only report some readings. Anything yours doesn't report shows **N/A**, never a guess. [Which cars get which codes](docs/CODE-SUPPORT.md) lists every model.
+- Clone ELM327 adapters truncate long replies (owner's unbranded v2.1: 31 of 43 bytes),
+  so ECU odometer and per-cylinder misfire counters are unreadable with it; odometer is
+  estimated from trip distance. A genuine large-frame adapter (e.g. Vgate vLinker MC+)
+  should fix this.
+- Cluster ECU doesn't answer odometer/fuel-litres/ambient/range; no oil-temp/viscosity/
+  moisture sensor exists — fuel level, oil life, CVT life are labelled estimates.
+- Raw adapter voltage (ATRV) is uncalibrated on clones (17.2 V while running); app
+  trusts PID 42 and suppresses implausible alerts.
+- Clone multi-PID replies may return only the first frame; app re-requests missing
+  readings individually and disables multi-PID for the session.
+- GCC TPMS is indirect: no tire-pressure values exist.
+- CI releasing needs the `release` environment secrets (above); until set, releases are
+  manual. Personal use vs publication undecided; telemetry/dashboard owner-only.
 
-## Android Auto
+## Next steps
 
-Android Auto only lists car apps like this one when they were installed from Google Play. OBD2 Reader isn't on Google Play, so it doesn't appear in Android Auto's app list. Google leaves apps like this out of Android Auto's **Unknown sources** developer setting ([Google's guide](https://developer.android.com/training/cars/testing)), so turning that on doesn't help, on any phone or Android version.
+1. Verify 2.16.9 in the car: Auto card layout (3+3), fuel-card readability, diagnostics
+   text stability while scrolling.
+2. Set `release` environment secrets; run one end-to-end CI release.
+3. Test a genuine large-frame adapter; switch maintenance to the real odometer.
+4. Confirm next fill-up prediction accuracy and reserve behaviour (1-bar reserve
+   matches the car's range display).
+5. Decide personal use vs publication.
 
-Everything else works as usual: the Dashboard, Graphs, Diagnostics, the home-screen widget and picture-in-picture.
+## License
 
-Any app on Google Play with this name isn't ours. Only install OBD2 Reader from this page's [releases](https://github.com/zakwakian/obd2-reader/releases/latest).
-
-## Video overlay
-
-1. Start your camera, then tap **Record drive** in the app. The overlay's 0:00 is the moment you tap.
-2. After the drive, go to **Graphs → Saved drives**, choose it and tap **Make a video overlay**.
-3. Choose a green or black background, and 1080p or 720p.
-4. In your editor, put the overlay above your footage. Key out the green (or use **Screen** blend for black) and line up 0:00.
-
-Videos are saved to **Movies → OBD2 Reader**.
-
-## Privacy and safety
-
-- **Read-only:** the app never clears codes or changes anything in your car. Anything that isn't a read is blocked.
-- **No account, no tracking:** nothing is sent to the developer. The only internet use is the update check, from GitHub (about once a day, in the background too while notifications are on).
-- **Your VIN stays on your phone:** VIN details are looked up in the copy of NHTSA's data inside the app, not online.
-- **Your location stays on your phone:** it's only saved inside a drive you choose to record with its route. The compass strip uses it, if you allow it, only to turn the strip while the Dashboard is on screen, and keeps none of it.
-- **G-force stays on your phone too:** each drive's peak g and harsh-moment counts are kept in your trip history and in backups, and nowhere else.
-- **Backups go only where you put them:** the app never sends a backup anywhere, and restores only what it made itself.
-- **Check your download is genuine:** every release from 2.5.0 on is signed with the same certificate. Its SHA-256 fingerprint is `67eb2dd363dd994f7fe4b3a747564d2c2ccb52e5ad4953c3391bd24e412d04c2`. Releases up to 2.4.4 used an earlier certificate (`77ad52081183e8001d6235e096dbaae6a8728c283341402bdb60852b49602714`), whose key was lost, which is why 2.5.0 needs a one-time reinstall. To check an APK on a computer with the Android SDK, run `apksigner verify --print-certs OBD2Reader.apk` and compare the "certificate SHA-256 digest" line. Android also refuses any update signed with a different certificate.
-
-## Feedback
-
-Found a problem or have an idea? Use **Diagnostics → Report a problem** or **Suggest an improvement** in the app, or go straight to the forms: [report a problem](https://github.com/zakwakian/obd2-reader/issues/new?template=bug_report.yml) · [suggest an improvement](https://github.com/zakwakian/obd2-reader/issues/new?template=feature_request.yml). You need a free GitHub account. Please leave out your VIN and number plate.
-
-## For developers
-
-- **Build:** every push and pull request runs the unit tests and a test build, without the signing key. On `main`, a second job signs and publishes the release as a pre-release, but only for a new version and only after the maintainer approves it on the run's page (the `release` environment). A push that doesn't raise the version isn't released and asks for no approval. To build locally, use Android Studio (JDK 17) or `gradle assembleRelease` with Gradle 9.8.2.
-- **Release:** bump `obdVersion` in `gradle.properties` and add a [`CHANGELOG.md`](CHANGELOG.md) entry for that version at the top, which becomes the release notes. The build stops before signing if the version or build number isn't higher than the newest release (live or pre-release), or the newest CHANGELOG entry is for another version. Step by step, and what to do when a release goes wrong: [docs/RELEASING.md](docs/RELEASING.md).
-- **Install test:** each new pre-release is installed on Android 10, 13, 15 and 16 emulators, run with the demo car and checked for crashes (Android 17 is experimental and runs only when started by hand). Only when every phone's smoke checks pass (installs, opens, connects to the demo car, tabs, codes, report, updates, keeps running, VIN privacy) is it made the latest release, which phones are offered; other tour checks that fail show as warnings.
-- **Preview:** [`preview/index.html`](preview/index.html) is a web mock-up of the app. Check changes in the real app too.
-- **Signing:** the key lives only in the `release` environment's secrets (`OBD_KEYSTORE_BASE64`, `OBD_KEYSTORE_PASSWORD`, `OBD_KEY_ALIAS`, `OBD_KEY_PASSWORD`), never in repository secrets. Never commit a keystore. Third-party GitHub Actions are pinned to full commits, and Dependabot offers updates.
-
-Code lives under `app/src/main/java/com/obdreader/app/`: `obd/` (adapters, parsing, codes, car data), `session/` (the shared connection, recording, alerts), `ui/` (styles and dashboard views), `car/` (Android Auto) and `MainActivity.kt` (the three tabs).
-
-## Licence
-
-OBD2 Reader is open source under the [MIT licence](LICENSE).
-
-- The [Archivo](https://fonts.google.com/specimen/Archivo) typeface is under the SIL Open Font License ([`licenses/Archivo-OFL.txt`](licenses/Archivo-OFL.txt)).
-- Retro digital's numbers use the [DSEG7](https://github.com/keshikan/DSEG) font by keshikan, under the SIL Open Font License ([`licenses/DSEG-OFL.txt`](licenses/DSEG-OFL.txt)).
-- Atomic gauges use the [Righteous](https://fonts.google.com/specimen/Righteous) font by Astigmatic, and the Field units and the Atomic gauges' readouts use [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) by Carrois Type Design, both under the SIL Open Font License ([`licenses/Righteous-OFL.txt`](licenses/Righteous-OFL.txt), [`licenses/ShareTechMono-OFL.txt`](licenses/ShareTechMono-OFL.txt)).
-- Approximate top speeds come from [autoevolution.com](https://www.autoevolution.com) via the [automobile-models-and-specs](https://github.com/ilyasozkurt/automobile-models-and-specs) dataset.
-- VIN details come from the US National Highway Traffic Safety Administration's [vPIC](https://vpic.nhtsa.dot.gov/) database, US government work in the public domain. [`tools/vpic/build_subset.py`](tools/vpic/build_subset.py) builds the app's slimmed copy from NHTSA's download.
-- Volvo 850, S70, V70, C70 and XC70 module addresses, requests and code meanings come from Richard H. Jones's [Volvo 850 OBDII work](https://jonesrh.info/volvo850/), released into the public domain (CC0).
-- Trouble code names follow SAE J2012, cross-checked against [python-OBD](https://github.com/brendan-w/python-OBD), [AndrOBD](https://github.com/fr3ts0n/AndrOBD) and the [Wal33D DTC database](https://github.com/Wal33D/dtc-database). Ford definitions come from Ford's published *OBD System Operation Summary* documents. Other makers' definitions come from their own service bulletins, which the makers file with the US road safety regulator (NHTSA), and from GM's published engine diagnostic files; each is used only for the cars its document names, and [the support table](docs/CODE-SUPPORT.md) lists the source of every one.
+MIT, inherited from upstream obd2-reader. See `LICENSE`.

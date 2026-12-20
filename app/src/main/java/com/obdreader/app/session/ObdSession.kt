@@ -87,7 +87,7 @@ object ObdSession {
 
     data class State(
         val phase: Phase = Phase.IDLE,
-        val title: String = "Not connected",
+        val title: String = AppLanguage.t("غير متصل","Not connected"),
         val detail: String = IDLE_HINT,
         val adapterName: String? = null,
         val isDemo: Boolean = false,
@@ -121,10 +121,19 @@ object ObdSession {
     data class Sample(val key: String, val value: Double, val timeMs: Long)
 
     const val VOLTAGE_KEY = "VOLT"
-    const val IDLE_HINT = "Plug your adapter into the car and turn the ignition on, or try demo mode."
+
+    /**
+     * Voltage to trust for alerts/health: control-module PID 42 first, then the adapter's
+     * ATRV only when plausible (<=15.5 V). Generic ELM327 clones report an uncalibrated
+     * 17.2 V on a healthy car, which must never drive a charging warning.
+     */
+    fun trustedVoltage(readings: Map<String, Double?>): Double? =
+        readings["42"]?.takeIf { it in 8.0..16.0 }
+            ?: readings[VOLTAGE_KEY]?.takeIf { it in 8.0..15.5 }
+    val IDLE_HINT: String get() = AppLanguage.t("وصّل الأدابتر بالعربية وشغّل الكونتاكت، أو جرّب وضع العرض التجريبي.","Plug your adapter into the car and turn the ignition on, or try demo mode.")
     private const val MAX_LOG_LINES = 200
     /** Shown when the connection stopped over a problem in the app itself, not the adapter or the car. */
-    const val UNEXPECTED_ERROR = "Something went wrong in the app. Tap Connect to try again. If it keeps happening, share the adapter log from the Diagnostics tab with the developer."
+    val UNEXPECTED_ERROR: String get() = AppLanguage.t("حصلت مشكلة في البرنامج. دوس اتصال وحاول تاني، ولو استمرت شارك سجل الأدابتر من تبويب التشخيص.","Something went wrong in the app. Tap Connect to try again. If it keeps happening, share the adapter log from the Diagnostics tab with the developer.")
     private const val FIRST_CODE_CHECK_MS = 8_000L
     private const val MISSES_BEFORE_NA = 3
     /** How often the codes are read again while connected, so a new one shows up within half a minute. */
@@ -346,7 +355,13 @@ object ObdSession {
         onConnected()
         readVinQuietly()
 
-        val supported = try { c.supportedPids() } catch (e: AdapterTimeoutException) { null }
+        val supportedRaw = try { c.supportedPids() } catch (e: AdapterTimeoutException) { null }
+        // ZR-V profile: these PIDs were confirmed supported by a full scan on the petrol ZR-V
+        // (2026-12-18) even when a clone adapter/module answer truncates the supported list,
+        // which otherwise wrongly marks throttle/load/manifold/timing/boost N/A.
+        val isZrv = AppPrefs.savedCar(prefs)?.label?.contains("ZR-V", ignoreCase = true) == true
+        val zrvKnown = setOf(0x04, 0x0B, 0x0C, 0x0D, 0x0E, 0x11, 0x42, 0x66, 0x67, 0x68, 0x70, 0x72)
+        val supported = if (isZrv && supportedRaw != null) supportedRaw + zrvKnown else supportedRaw
         // Some cars leave readings out of their supported list but answer them anyway (or the list
         // stops early), so ask once for each dashboard reading the list left out before giving up on it.
         val extra = if (supported == null) emptySet() else Pids.dashboard.filter { it.number !in supported }.filter { p ->
@@ -509,6 +524,17 @@ object ObdSession {
 
     private var appContext: Context? = null
 
+    /** Upload every data source to the dashboard under the opt-in anonymous ID. */
+    private fun telem(kind: String, rows: List<ZrvTelemetry.Row>) {
+        appContext?.let { ZrvTelemetry.recordEvent(it, kind, rows, _state.value) }
+    }
+    private fun moduleRows(results: List<Pair<ModuleScan.Module, ModuleScan.Answer>>, kind: String) =
+        results.map { (m, a) -> ZrvTelemetry.Row(m.request, kind, m.name,
+            (a as? ModuleScan.Answer.Codes)?.codes?.size?.toDouble(), "count",
+            (a as? ModuleScan.Answer.Codes)?.raw?.take(1000) ?: m.reply,
+            when (a) { is ModuleScan.Answer.Codes -> a.codes.joinToString(",") { it.label }.ifEmpty { "no codes" }
+                ModuleScan.Answer.Refused -> "refused"; ModuleScan.Answer.Silent -> "silent" }) }
+
     // ---------- Requests while connected ----------
 
     suspend fun readCodes(): Codes {
@@ -530,6 +556,11 @@ object ObdSession {
         _codeLog.value = listOf("Trouble codes read at $time") + storedLines + pendingLines + permanentLines +
             listOfNotNull(frame?.let { "Freeze frame stored with ${it.code}: ${it.lines().joinToString("; ")}" })
         val codes = Codes(stored, pending, frame, permanent)
+        telem("dtc_read", listOf(
+            ZrvTelemetry.Row("dtc_stored", "dtc", "Stored DTCs", stored.size.toDouble(), "count", null, stored.joinToString(",")),
+            ZrvTelemetry.Row("dtc_pending", "dtc", "Pending DTCs", pending.size.toDouble(), "count", null, pending.joinToString(",")),
+            ZrvTelemetry.Row("dtc_perm", "dtc", "Permanent DTCs", permanent?.size?.toDouble(), "count", null, permanent?.joinToString(",") ?: "not reported"),
+        ) + (frame?.let { f -> listOf(ZrvTelemetry.Row("freeze_frame", "freeze_frame", f.code, null, null, null, f.lines().joinToString("; "))) } ?: emptyList()))
         _state.update { it.copy(codes = codes) }
         recordHistory(codes, permanentRead = true)
         // Once per connection, so the code report can say whether the codes look recently cleared.
@@ -558,6 +589,8 @@ object ObdSession {
             milDistanceKm = counters[0x21], milMinutes = counters[0x4D], readiness = readiness,
         )
         appendLog("= Codes recently cleared? ${check.headline()}")
+        telem("cleared_check", check.lines().map { (k, v) -> ZrvTelemetry.Row("cleared", "cleared_check", k, null, null, null, v) } +
+            listOf(ZrvTelemetry.Row("cleared_verdict", "cleared_check", check.verdict.name, null, null, null, check.headline())))
         _state.update { it.copy(cleared = check) }
         return check
     }
@@ -576,6 +609,10 @@ object ObdSession {
     private val makerFound = mutableMapOf<String, com.obdreader.app.obd.EnhancedReadings.Reading>()
     private val makerProbes = mutableMapOf<String, Int>()
     private val makerLastMs = mutableMapOf<String, Long>()
+    /** True while the experimental Honda probe runs: live polling waits so nothing interleaves. */
+    @Volatile private var hondaProbeActive = false
+    /** True while the address search runs: live polling waits so the sweep setup stays put. */
+    @Volatile private var addressScanActive = false
     private val chargingWatch = ChargingStatus.Watch()
     private val batteryWatch = com.obdreader.app.obd.BatteryCheck.Watch()
 
@@ -615,6 +652,10 @@ object ObdSession {
             // Back to the usual header for live data.
             if (header != null) CarCoverage.defaultHeader(protocol)?.let { try { c.command("ATSH $it") } catch (ignored: Exception) {} }
         }
+        telem("car_scan", listOf(ZrvTelemetry.Row("01supported", "supported_pids", "Supported Mode 01 PIDs",
+            supported.size.toDouble(), "count", null, supported.sorted().joinToString(",") { String.format(Locale.US, "%02X", it) })) +
+            battery.map { (n, raw) -> ZrvTelemetry.Row(String.format(Locale.US, "01%02X", n), "ev_battery_raw", "Hybrid/EV battery PID", null, null, raw, null) } +
+            answers.map { (e, raw) -> ZrvTelemetry.Row(e.request, "enhanced_probe", e.name, null, null, raw, if (raw == null) "no answer" else "answered") })
         return Scan(supported, answers, battery)
     }
 
@@ -623,13 +664,19 @@ object ObdSession {
     /** The readiness monitors (service 01 PID 01), or null if the car didn't answer. */
     suspend fun readReadiness(): com.obdreader.app.obd.Readiness? {
         val c = client ?: throw IOException("Not connected")
-        return com.obdreader.app.obd.Readiness.decode(ElmParser.extractData(c.command("0101", 3000), "4101"))
+        val r = com.obdreader.app.obd.Readiness.decode(ElmParser.extractData(c.command("0101", 3000), "4101"))
+        if (r != null) telem("readiness", listOf(ZrvTelemetry.Row("0101", "readiness", r.summary(),
+            r.codeCount.toDouble(), "codes", null, "MIL " + if (r.milOn) "on" else "off")) +
+            r.monitors.map { ZrvTelemetry.Row("0101", "readiness_monitor", it.name, null, null, null, it.state.label) })
+        return r
     }
 
     /** The engine computer's calibration IDs (its software versions), or an empty list. */
     suspend fun readCalibrationIds(): List<String> {
         val c = client ?: throw IOException("Not connected")
-        return try { ElmParser.parseCalibrationIds(c.command("0904", 5000)) } catch (e: AdapterTimeoutException) { emptyList() }
+        val ids = try { ElmParser.parseCalibrationIds(c.command("0904", 5000)) } catch (e: AdapterTimeoutException) { emptyList() }
+        if (ids.isNotEmpty()) telem("calibration", ids.map { ZrvTelemetry.Row("0904", "calibration_id", "Engine computer software", null, null, null, it) })
+        return ids
     }
 
     /**
@@ -655,6 +702,9 @@ object ObdSession {
             val bytes = try { ElmParser.extractData(c.command(req, 3000), "46") } catch (e: AdapterTimeoutException) { null } ?: continue
             results += com.obdreader.app.obd.TestResults.parse(bytes).filter { it.mid == mid }
         }
+        telem("self_tests", results.map { t -> ZrvTelemetry.Row(String.format(Locale.US, "06%02X", t.mid), "self_test",
+            "${t.monitor} TID ${String.format(Locale.US, "%02X", t.tid)}", t.value.toDouble(), null, null,
+            t.text() + if (t.passed) " (passed)" else " (FAILED)") })
         return results
     }
 
@@ -673,7 +723,9 @@ object ObdSession {
         if (isVolvoD3B0(context)) return scanVolvo(c)
         if (!c.isCan) return null
         val modules = ModuleScan.modulesFor(carMake(context), AppPrefs.savedCar(AppPrefs.of(context))?.model, carIs29Bit())
-        return modules.map { m -> m to readModule(c, m) }
+        val results = ModuleScan.dedupeBroadcast(modules.map { m -> m to readModule(c, m) })
+        telem("module_dtcs", moduleRows(results, "module_dtc"))
+        return results
     }
 
     /**
@@ -684,14 +736,18 @@ object ObdSession {
     private suspend fun readModule(c: ElmClient, m: ModuleScan.Module, network: Pair<String, String>? = null): ModuleScan.Answer {
         val switch = network ?: if (m.is29Bit && !carIs29Bit()) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
         if (m.is29Bit && !carIs29Bit() && switch == null) return ModuleScan.Answer.Silent
-        val point = (listOfNotNull(switch?.first) + ModuleScan.pointAt(m)).map { it to 1500L }
+        // ATH1: headers on, so the reply's source address can be verified against this module —
+        // without it a broadcast/other module's answer was attributed to PCM and TCM alike.
+        val point = (listOfNotNull(switch?.first) + "ATH1" + ModuleScan.pointAt(m)).map { it to 1500L }
         // Back to the car's own network first, then the usual header.
-        val back = if (network != null) listOf(network.second) + ModuleScan.pointBack(CarCoverage.defaultHeader(_state.value.protocolCode))
+        val back = listOf("ATH0") + if (network != null) listOf(network.second) + ModuleScan.pointBack(CarCoverage.defaultHeader(_state.value.protocolCode))
             else ModuleScan.pointBack(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
-        var answer = ModuleScan.parseUds(c.sequence(point + (ModuleScan.UDS_REQUEST to 3000L), back).last())
+        val udsLines = c.sequence(point + (ModuleScan.UDS_REQUEST to 3000L), back).last()
+        var answer = ModuleScan.parseUds(udsLines, m.reply)
         if (answer is ModuleScan.Answer.Refused) {
-            answer = ModuleScan.parseKwp(c.sequence(point + (ModuleScan.KWP_REQUEST to 3000L), back).last())
+            answer = ModuleScan.parseKwp(c.sequence(point + (ModuleScan.KWP_REQUEST to 3000L), back).last(), m.reply)
         }
+        appendLog("= ${m.name} raw: " + udsLines.joinToString(" | ").take(400))
         appendLog("= ${m.name}: " + when (val a = answer) {
             is ModuleScan.Answer.Codes -> if (a.codes.isEmpty()) "no codes" else a.codes.joinToString(", ") { it.label }
             ModuleScan.Answer.Refused -> "doesn't offer its codes this way"
@@ -715,32 +771,62 @@ object ObdSession {
         if (!c.isCan) return null
         val make = carMake(context)
         val bit29 = carIs29Bit()
-        val sweeps = ModuleScan.sweepsFor(make, bit29).filter { !it.is29Bit || bit29 || ModuleScan.protocolSwitch(_state.value.protocolCode) != null }
+        val prefs = AppPrefs.of(context)
+        val cacheKey = AppPrefs.MODULE_SCAN_CACHE + (AppPrefs.savedCar(prefs)?.label ?: make ?: "car")
+        val cached = ModuleScan.decodeCache(prefs.getString(cacheKey, null))
+        // Known ECUs for this make and addresses that answered last time go first, so the
+        // useful results land in the first seconds; the rest is a quick sweep behind them.
+        val preferred = cached.keys + ModuleScan.modulesFor(make, AppPrefs.savedCar(prefs)?.model, bit29).map { it.request }
+        val sweeps = ModuleScan.sweepsFor(make, bit29)
+            .filter { !it.is29Bit || bit29 || ModuleScan.protocolSwitch(_state.value.protocolCode) != null }
+            .map { it.copy(requests = ModuleScan.prioritize(it.requests, preferred)) }
         val total = sweeps.sumOf { it.requests.size }
         var done = 0
-        appendLog("= Searching every module address ($total) with a read-only request")
+        appendLog("= Searching every module address ($total, ${cached.size} cached first) with a read-only request")
         val found = linkedMapOf<String, String>()   // request address -> answer address
-        for (sweep in sweeps) {
-            val switch = if (sweep.is29Bit && !bit29) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
-            val setup = listOfNotNull(switch?.first) + ModuleScan.sweepSetup(sweep)
-            val teardown = ModuleScan.sweepTeardown(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
-            // A block of 16 at a time, so other readings get a turn in between.
-            for (block in sweep.requests.chunked(16)) {
-                val cmds = setup.map { it to 1500L } + block.flatMap { listOf(ModuleScan.sweepProbe(it) to 1000L, ModuleScan.UDS_REQUEST to 1000L) }
-                val replies = c.sequence(cmds, teardown)
-                block.forEachIndexed { i, req ->
-                    val answers = ModuleScan.answeringAddresses(replies[setup.size + i * 2 + 1], sweep.is29Bit)
-                    answers.firstOrNull()?.let { if (req !in found) found[req] = it }
+        addressScanActive = true
+        try {
+            for (sweep in sweeps) {
+                val switch = if (sweep.is29Bit && !bit29) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
+                val setup = listOfNotNull(switch?.first) + ModuleScan.sweepSetup(sweep)
+                val teardown = ModuleScan.sweepTeardown(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
+                // Setup/teardown once per sweep (not per block: that was ~160 extra AT
+                // commands on a 255-address sweep). Live polling is paused meanwhile.
+                try {
+                    c.sequence(setup.map { it to 1000L })
+                    for (block in sweep.requests.chunked(32)) {
+                        val cmds = block.flatMap { listOf(ModuleScan.sweepProbe(it) to 600L, ModuleScan.UDS_REQUEST to 600L) }
+                        val replies = c.sequence(cmds)
+                        block.forEachIndexed { i, req ->
+                            val answers = ModuleScan.answeringAddresses(replies[i * 2 + 1], sweep.is29Bit)
+                            answers.firstOrNull()?.let { if (req !in found) found[req] = it }
+                        }
+                        done += block.size
+                        progress(done, total)
+                    }
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        try { c.sequence(teardown.map { it to 1000L }) } catch (ignored: Exception) {}
+                    }
                 }
-                done += block.size
-                progress(done, total)
             }
+        } finally {
+            addressScanActive = false
         }
+        if (found.isNotEmpty()) prefs.edit().putString(cacheKey, ModuleScan.encodeCache(found)).apply()
         appendLog("= Found ${found.size} answering: " + found.entries.joinToString(", ") { "${it.key}→${it.value}" }.ifEmpty { "none" })
-        return found.filterKeys { it !in already }
+        val results = found.filterKeys { it !in already }
             .map { (req, reply) -> ModuleScan.Module(ModuleScan.nameFor(make, req, bit29), req, reply) }
             .filter { !ModuleScan.isAirbag(make, it) }
             .map { m -> m to readModule(c, m) }
+            .let { ModuleScan.dedupeBroadcast(it) }
+        // Every answering address (incl. already-known) + DTCs per discovered module.
+        telem("address_scan", found.map { (req, reply) -> ZrvTelemetry.Row(req, "ecu_address",
+            ModuleScan.nameFor(make, req, bit29), 1.0, "answered", reply, "answered") } +
+            moduleRows(results, "module_dtc") +
+            listOf(ZrvTelemetry.Row("scan_total", "address_scan", "Addresses asked", total.toDouble(), "count", null,
+                "${found.size} answered")))
+        return results
     }
 
     /** True for a 1996–2000 Volvo 850, S70, V70, C70 or XC70 on the K-line (ISO 9141), which speaks keyword D3 B0. */
@@ -833,7 +919,10 @@ object ObdSession {
             progress(done, all.size)
         }
         appendLog("= Found ${found.size} answering: " + found.joinToString(", ") { String.format(java.util.Locale.US, "%02X", it) }.ifEmpty { "none" })
-        return found.map { ModuleScan.Pwm.module(it) }.filter { it.request !in already }.map { it to readPwmModule(c, it) }
+        val results = found.map { ModuleScan.Pwm.module(it) }.filter { it.request !in already }.map { it to readPwmModule(c, it) }
+        telem("address_scan", found.map { ZrvTelemetry.Row(ModuleScan.Pwm.header(it), "ecu_address",
+            ModuleScan.Pwm.nameFor(it), 1.0, "answered", null, "answered") } + moduleRows(results, "module_dtc"))
+        return results
     }
 
     /** The second network's result: the adapter can't reach it, or what answered there. */
@@ -880,7 +969,10 @@ object ObdSession {
         }
         appendLog("= Second network: ${found.size} answering: " + found.entries.joinToString(", ") { "${it.key}→${it.value}" }.ifEmpty { "none" })
         val modules = found.map { (req, reply) -> ModuleScan.Module(net.nameFor(req), req, reply) }.filter { !ModuleScan.isAirbag(it) }
-        return SecondNetworkResult.Found(modules.map { it to readModule(c, it, switch) })
+        val results = ModuleScan.dedupeBroadcast(modules.map { it to readModule(c, it, switch) })
+        telem("address_scan_ms", found.map { (req, reply) -> ZrvTelemetry.Row(req, "ecu_address_ms",
+            net.nameFor(req), 1.0, "answered", reply, "answered") } + moduleRows(results, "module_dtc"))
+        return SecondNetworkResult.Found(results)
     }
 
     /**
@@ -916,6 +1008,8 @@ object ObdSession {
             val data = if (ElmParser.errorIn(lines) != null) null else ElmParser.extractData(lines, first.replyHeader)
             group.forEach { r -> out[r] = data?.let { d -> try { r.decode(d)?.takeIf { !it.isNaN() && !it.isInfinite() } } catch (e: Exception) { null } }?.also { found += r.id } }
         }
+        telem("enhanced_readings", out.map { (r, v) -> ZrvTelemetry.Row(r.request, "enhanced", "${r.module}: ${r.name}",
+            v, null, r.header, v?.let { r.format(it) } ?: "no answer") })
         return out
     }
 
@@ -953,6 +1047,8 @@ object ObdSession {
             }
             progress(i + 1, asked.size)
         }
+        telem("module_info", out.flatMap { (m, fields) -> fields.filter { !it.first.startsWith("VIN") }
+            .map { (k, v) -> ZrvTelemetry.Row(m.request, "module_info", "${m.name}: $k", null, null, m.reply, v) } })
         return out
     }
 
@@ -963,7 +1059,60 @@ object ObdSession {
         val cmds = listOfNotNull(r.header?.let { "ATSH $it" to 1500L }, r.request to 3000L)
         val lines = c.sequence(cmds, back).last()
         if (ElmParser.errorIn(lines) != null) return null
-        return ElmParser.extractData(lines, r.replyHeader)?.let { r.value(it) }
+        val v = ElmParser.extractData(lines, r.replyHeader)?.let { r.value(it) }
+        telem("custom_reading", listOf(ZrvTelemetry.Row(r.request, "custom", r.name, v, r.unit, r.header, v?.toString() ?: "no answer")))
+        return v
+    }
+
+    /**
+     * ZR-V Health experimental Honda enhanced-PID probe (تجريبي): one parked-car pass over
+     * [com.obdreader.app.obd.ZrvProbe.PROBES], read-only service 22/06 requests only. Live
+     * polling pauses for the run; each probe is its own atomic sequence that points the adapter
+     * at the module and always restores normal live-data addressing afterwards (even on cancel,
+     * via [ElmClient.sequence]'s finally). One retry on timeout/NO DATA; a security-related
+     * refusal aborts the rest. [progress] is called after each probe with the results so far.
+     */
+    suspend fun runHondaProbe(progress: (List<com.obdreader.app.obd.ZrvProbe.Result>) -> Unit): List<com.obdreader.app.obd.ZrvProbe.Result> {
+        val c = client ?: throw IOException("Not connected")
+        val probe = com.obdreader.app.obd.ZrvProbe
+        val results = mutableListOf<com.obdreader.app.obd.ZrvProbe.Result>()
+        hondaProbeActive = true
+        try {
+            var aborted = false
+            for (p in probe.PROBES) {
+                if (aborted) {
+                    results += com.obdreader.app.obd.ZrvProbe.Result(p.id, com.obdreader.app.obd.ZrvProbe.Status.SKIPPED, null, "", 0, com.obdreader.app.session.AppLanguage.t("اتوقفت بعد رفض أمان من وحدة قبلها","Stopped after a security refusal from an earlier module"))
+                    progress(results.toList())
+                    continue
+                }
+                var result: com.obdreader.app.obd.ZrvProbe.Result? = null
+                var attempt = 0
+                while (attempt < if (p.minDataBytes >= 39) 3 else 2) {
+                    attempt++
+                    val target = p.target
+                    // On an 11-bit car the adapter briefly switches to the 29-bit form of the
+                    // same CAN speed (the ZR-V already talks 29-bit, so usually no switch).
+                    val switch = if (target != null && !carIs29Bit()) ModuleScan.protocolSwitch(_state.value.protocolCode) else null
+                    val setup = if (target == null) emptyList()
+                        else listOfNotNull(switch?.first) + probe.setupCommands(target, attempt)
+                    val restore = if (target == null) emptyList()
+                        else probe.restoreCommands(CarCoverage.defaultHeader(_state.value.protocolCode)) + listOfNotNull(switch?.second)
+                    val cmds = setup.map { it to 1500L } + (p.request to if (p.minDataBytes >= 39) 12000L else 6000L)
+                    val lines = c.sequence(cmds, restore).last()
+                    result = probe.classify(p, lines).copy(attempts = attempt)
+                    if (!probe.worthRetry(p, result)) break
+                }
+                val final = result!!
+                results += final
+                appendLog("= Honda probe ${p.id} (${p.requestAddress ?: "functional"} ${p.request}): ${final.status}" +
+                    (final.decoded?.let { " — $it" } ?: "") + (final.detail?.let { " — $it" } ?: ""))
+                if (probe.isSecurityRefusal(final)) aborted = true
+                progress(results.toList())
+            }
+        } finally {
+            hondaProbeActive = false
+        }
+        return results
     }
 
     suspend fun readVin(): String? {
@@ -1010,6 +1159,9 @@ object ObdSession {
         var nextCodeCheck = SystemClock.elapsedRealtime() + FIRST_CODE_CHECK_MS
 
         while (currentCoroutineContext().isActive) {
+            // The experimental Honda probe points the adapter at other modules; live polling
+            // waits it out (the probe restores normal addressing after every request anyway).
+            while ((hondaProbeActive || addressScanActive) && currentCoroutineContext().isActive) delay(200)
             val roundStart = SystemClock.elapsedRealtime()
             val seen = watched
             // A tab's chosen readings only matter while it's on screen: in the background every
@@ -1055,6 +1207,8 @@ object ObdSession {
                     misses.remove(k)
                 }
             }
+            // Battery voltage from PID 42 (module voltage), not uncalibrated clone ATRV.
+            values["42"]?.takeIf { it in 8.0..16.0 }?.let { values[VOLTAGE_KEY] = it }
             // Outside air pressure is only kept for boost, which follows manifold pressure.
             values.remove(Boost.BAROMETRIC.hex)?.let { lastBaro = it }
             if ("0B" in values) values[Boost.KEY] = values["0B"]?.let { Boost.from(it, lastBaro) }
@@ -1076,7 +1230,7 @@ object ObdSession {
 
             // Charging status from the latest voltage and engine speed (held steady by the watch).
             _state.value.let { st ->
-                val charging = chargingWatch.update(now(), st.readings[VOLTAGE_KEY], st.readings["0C"])
+                val charging = chargingWatch.update(now(), trustedVoltage(st.readings), st.readings["0C"])
                 if (charging != st.charging) _state.update { it.copy(charging = charging) }
             }
 
@@ -1086,6 +1240,7 @@ object ObdSession {
             var voltNow: Double? = null
             if (engineOff && !slowTurn) {
                 voltNow = try { c.readVoltage() } catch (ignored: AdapterTimeoutException) { null }
+                    ?.takeIf { it <= 15.5 } // uncalibrated clone ATRV (17.2 V): ignore
                 voltNow?.let { v -> _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to v)) } }
             }
             batteryWatch.update(now(), voltNow, _state.value.readings["0C"])?.copy(atMs = System.currentTimeMillis())?.let { result ->
@@ -1095,6 +1250,9 @@ object ObdSession {
                     val prefs = AppPrefs.of(ctx)
                     prefs.edit().putString(AppPrefs.BATTERY_CHECKS, com.obdreader.app.obd.BatteryCheck.addToHistory(prefs.getString(AppPrefs.BATTERY_CHECKS, null), result)).apply()
                 }
+                telem("battery_check", listOf(
+                    ZrvTelemetry.Row("battery_rest", "battery", "Resting voltage", result.restingV, "V", null, result.summary()),
+                    ZrvTelemetry.Row("battery_crank", "battery", "Cranking voltage", result.crankingV, "V", null, result.rating.label)))
                 _state.update { it.copy(batteryCheck = result) }
             }
 
@@ -1111,7 +1269,7 @@ object ObdSession {
             }
             if (slowTurn) {
                 try {
-                    c.readVoltage()?.let { v ->
+                    c.readVoltage()?.takeIf { it <= 15.5 }?.let { v ->
                         _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to v)) }
                         _samples.tryEmit(Sample(VOLTAGE_KEY, v, now()))
                         batteryWatch.update(now(), v, null)

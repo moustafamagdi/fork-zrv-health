@@ -36,6 +36,7 @@ import com.obdreader.app.MainActivity.Found
 import com.obdreader.app.obd.BleTransport
 import com.obdreader.app.obd.BluetoothTransport
 import com.obdreader.app.obd.WifiTransport
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.LogRecorder
 import com.obdreader.app.ui.applyTitleFonts
 import java.util.Locale
@@ -101,7 +102,7 @@ internal fun MainActivity.withPermissions(permissions: Array<String>, action: ()
 }
 @SuppressLint("MissingPermission")
 internal fun MainActivity.withBluetoothOn(action: (BluetoothAdapter) -> Unit) {
-    val adapter = bluetoothAdapter ?: return toast("This phone has no Bluetooth")
+    val adapter = bluetoothAdapter ?: return toast(AppLanguage.t("التليفون ده مافيهوش بلوتوث", "This phone has no Bluetooth"))
     if (adapter.isEnabled) {
         action(adapter)
     } else {
@@ -113,7 +114,7 @@ internal fun MainActivity.rememberLast(type: String, address: String?, name: Str
     prefs.edit()
         .putString(PREF_LAST_TYPE, type)
         .putString(PREF_LAST_ADDRESS, address)
-        .putString(PREF_LAST_NAME, name ?: address ?: "adapter")
+        .putString(PREF_LAST_NAME, name ?: address ?: AppLanguage.t("الأدابتر", "adapter"))
         .apply()
 }
 @SuppressLint("MissingPermission")
@@ -135,7 +136,7 @@ internal fun MainActivity.reconnectLast() {
             val device = try {
                 adapter.getRemoteDevice(address)
             } catch (e: IllegalArgumentException) {
-                toast("The saved adapter address is invalid. Choose it again.")
+                toast(AppLanguage.t("عنوان الأدابتر المحفوظ مش صالح. اختاره تاني.", "The saved adapter address is invalid. Choose it again."))
                 return@withBluetoothOn
             }
             startSession(if (type == TYPE_BLE) BleTransport(applicationContext, device) else BluetoothTransport(device, adapter))
@@ -180,7 +181,7 @@ internal fun MainActivity.startRecording() {
 internal fun MainActivity.beginRecording(withLocation: Boolean) {
     LogRecorder.start(this, withLocation)
     val r = LogRecorder.active.value
-    if (withLocation && r?.withLocation == false) toast("Location is off on this phone, so the route isn't being saved")
+    if (withLocation && r?.withLocation == false) toast(AppLanguage.t("الموقع مقفول على التليفون ده، فالمسار مش بيتحفظ", "Location is off on this phone, so the route isn't being saved"))
 }
 internal fun MainActivity.connectWifi() {
     val form = layoutInflater.inflate(R.layout.dialog_wifi, null)
@@ -191,12 +192,15 @@ internal fun MainActivity.connectWifi() {
     portInput.setText(prefs.getInt(PREF_PORT, DEFAULT_PORT).toString())
 
     val dialog = MaterialAlertDialogBuilder(this)
-        .setTitle("Wi-Fi adapter")
-        .setMessage("Join the adapter's Wi-Fi network first (often WiFi_OBDII or V-LINK). If Android says it has no internet, choose to stay connected.")
+        .setTitle(AppLanguage.t("أدابتر Wi-Fi", "Wi-Fi adapter"))
+        .setMessage(AppLanguage.t(
+            "انضم لشبكة Wi-Fi بتاعة الأدابتر الأول (غالبًا WiFi_OBDII أو V-LINK). لو أندرويد قال إن مافيش إنترنت، اختار تفضل متصل.",
+            "Join the adapter's Wi-Fi network first (often WiFi_OBDII or V-LINK). If Android says it has no internet, choose to stay connected.",
+        ))
         .setView(form)
-        .setPositiveButton("Connect", null)
-        .setNeutralButton("Wi-Fi settings") { _, _ -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        .setNegativeButton("Cancel", null)
+        .setPositiveButton(R.string.connect, null)
+        .setNeutralButton(AppLanguage.t("إعدادات Wi-Fi", "Wi-Fi settings")) { _, _ -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        .setNegativeButton(android.R.string.cancel, null)
         .show()
 
     // Validate before closing the dialog.
@@ -204,11 +208,11 @@ internal fun MainActivity.connectWifi() {
         val host = hostInput.text?.toString()?.trim().orEmpty()
         val port = portInput.text?.toString()?.trim()?.toIntOrNull()
         if (host.isEmpty()) {
-            form.findViewById<TextInputLayout>(R.id.hostLayout).error = "Enter the adapter's IP address"
+            form.findViewById<TextInputLayout>(R.id.hostLayout).error = AppLanguage.t("اكتب عنوان IP بتاع الأدابتر", "Enter the adapter's IP address")
             return@setOnClickListener
         }
         if (port == null || port !in 1..65535) {
-            portLayout.error = "Enter a port between 1 and 65535"
+            portLayout.error = AppLanguage.t("اكتب منفذ بين 1 و65535", "Enter a port between 1 and 65535")
             return@setOnClickListener
         }
         prefs.edit().putString(PREF_HOST, host).putInt(PREF_PORT, port).apply()
@@ -293,7 +297,7 @@ internal fun MainActivity.showBluetoothPicker(adapter: BluetoothAdapter) {
             stopSearching()
             connectFound(adapter, found[which])
         }
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(android.R.string.cancel, null)
         .setOnDismissListener { stopSearching() }
         .show()
 
@@ -303,7 +307,7 @@ internal fun MainActivity.showBluetoothPicker(adapter: BluetoothAdapter) {
         scanner?.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), leCallback)
     } catch (e: SecurityException) {
         stopSearching()
-        if (found.isEmpty()) { dialog.dismiss(); toast("Bluetooth permission was refused"); return }
+        if (found.isEmpty()) { dialog.dismiss(); toast(AppLanguage.t("اترفضت صلاحية البلوتوث", "Bluetooth permission was refused")); return }
     }
 
     lifecycleScope.launch {
@@ -342,7 +346,7 @@ internal fun MainActivity.connectFound(adapter: BluetoothAdapter, f: Found) {
                 }
                 BluetoothDevice.BOND_NONE -> {
                     try { unregisterReceiver(this) } catch (ignored: Exception) {}
-                    toast("Pairing with ${f.name} didn't finish. The PIN is usually 1234 or 0000.")
+                    toast(AppLanguage.t("الاقتران مع ${f.name} ما كمّلش. الرقم السري غالبًا 1234 أو 0000.", "Pairing with ${f.name} didn't finish. The PIN is usually 1234 or 0000."))
                 }
             }
         }
@@ -353,7 +357,7 @@ internal fun MainActivity.connectFound(adapter: BluetoothAdapter, f: Found) {
         // Some adapters refuse to pair from an app; a direct connection may still work.
         startSession(BluetoothTransport(d, adapter)) { rememberLast(TYPE_CLASSIC, d.address, f.name) }
     } else {
-        toast("Pairing with ${f.name}. If asked for a PIN, try 1234 or 0000.")
+        toast(AppLanguage.t("جارٍ الاقتران مع ${f.name}. لو اتطلب رقم سري، جرّب 1234 أو 0000.", "Pairing with ${f.name}. If asked for a PIN, try 1234 or 0000."))
     }
 }
 /** The device's name, numbered if another one in the list has the same name ("OBDII", "OBDII (2)"). */

@@ -4,6 +4,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.obdreader.app.session.CrashCatcher
 import com.obdreader.app.session.Exports
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // The report from the last time the app closed unexpectedly (see session/CrashCatcher.kt).
 
 /**
@@ -22,7 +24,7 @@ internal fun MainActivity.offerCrashReport() {
     MaterialAlertDialogBuilder(this)
         .setTitle(R.string.crash_title)
         .setMessage(R.string.crash_text)
-        .setPositiveButton(R.string.crash_send) { _, _ -> offerFile(copy, "OBD2 Reader crash report") }
+        .setPositiveButton(R.string.crash_send) { _, _ -> offerFile(copy, lt("تقرير انهيار OBD2 Reader", "OBD2 Reader crash report")) }
         .setNegativeButton(R.string.crash_no_thanks) { _, _ -> copy.delete() }
         .show()
 }

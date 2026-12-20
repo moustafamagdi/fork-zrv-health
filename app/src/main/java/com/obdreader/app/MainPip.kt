@@ -96,7 +96,7 @@ internal fun MainActivity.drawPip() {
     pipStatus.text = c.status
     pipStatus.setTextColor(themeColor(if (c.connected) R.attr.obdAccent else R.attr.obdTextSecondary))
     val first = c.cells.getOrNull(0)
-    pipMainLabel.text = first?.label.orEmpty()
+    pipMainLabel.text = first?.label?.let { com.obdreader.app.obd.Pids.localizeLabel(it) }.orEmpty()
     pipMain.text = first?.withUnit ?: "—"
     // Near the redline or top speed: the big reading lights up in the style's second colour, like the widget.
     val hot = first?.highlight == true
@@ -107,6 +107,6 @@ internal fun MainActivity.drawPip() {
     pipSmall.forEachIndexed { i, (l, v) ->
         val cell = c.cells.getOrNull(i + 1)
         (l.parent as View).visibility = if (cell == null) View.GONE else View.VISIBLE
-        l.text = cell?.label.orEmpty(); v.text = cell?.withUnit.orEmpty()
+        l.text = cell?.label?.let { com.obdreader.app.obd.Pids.localizeLabel(it) }.orEmpty(); v.text = cell?.withUnit.orEmpty()
     }
 }

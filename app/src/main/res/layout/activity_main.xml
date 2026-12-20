@@ -116,6 +116,23 @@
                                 android:visibility="gone" />
                         </FrameLayout>
 
+                        <Button
+                            android:id="@+id/languageToggleButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="2dp"
+                            android:background="@drawable/bg_pill"
+                            android:contentDescription="اللغة / Language"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="0dp"
+                            android:text="العربية | English"
+                            android:textAllCaps="false"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
                         <ImageButton
                             android:id="@+id/themeButton"
                             android:layout_width="44dp"
@@ -136,6 +153,42 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="-3dp"
                         android:layout_marginBottom="-11dp" />
+
+                    <!-- OBD vs GPS speed comparison (speed only; no location stored) -->
+                    <TextView
+                        android:id="@+id/gpsSpeedStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="?attr/obdTextSecondary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/fuelLevelStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="?attr/obdTextPrimary"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/telemetryToggleStrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:padding="10dp"
+                        android:textColor="?attr/obdTextPrimary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/androidAutoNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="?attr/obdTextSecondary"
+                        android:textSize="12sp" />
 
                     <!-- Livery: race-number roundel, start lights and decals -->
                     <ViewStub
@@ -535,6 +588,183 @@
                         android:text="@string/not_connected"
                         android:textColor="?attr/obdTextSecondary"
                         android:textSize="14sp" />
+
+                    <!-- ZR-V Health summary (Arabic), filled from live readings in MainDiagnostics. -->
+                    <LinearLayout
+                        android:id="@+id/healthCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/healthTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/zrv_health_title"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/healthSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="@string/zrv_health_empty"
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <!-- ZR-V Health v2: estimated fuel use + maintenance center (Arabic), filled in MainZrvV2. -->
+                    <LinearLayout
+                        android:id="@+id/fuelCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/zrv_fuel_title"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/fuelSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="@string/zrv_fuel_empty"
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/fuelFillButton"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:text="@string/zrv_fillup" />
+
+                            <Button
+                                android:id="@+id/fuelPriceButton"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:text="@string/zrv_fuel_price" />
+
+                            <Button
+                                android:id="@+id/fuelReserveButton"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:text="Reserve" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/maintCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/zrv_maint_title"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/maintSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="@string/zrv_maint_empty"
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/maintOpenButton"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:text="@string/zrv_maint_open" />
+
+                            <Button
+                                android:id="@+id/odoButton"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:text="@string/zrv_odo_edit" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- ZR-V Health experimental Honda enhanced-PID probe (Arabic), filled in MainZrvProbe. -->
+                    <LinearLayout
+                        android:id="@+id/probeCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/zrv_probe_title"
+                            android:textColor="?attr/obdTextPrimary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/probeSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.35"
+                            android:text="@string/zrv_probe_empty"
+                            android:textColor="?attr/obdTextSecondary"
+                            android:textSize="14sp" />
+
+                        <Button
+                            android:id="@+id/probeOpenButton"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/zrv_probe_open" />
+                    </LinearLayout>
 
                     <com.obdreader.app.ui.MilBannerView
                         android:id="@+id/milBanner"
@@ -1521,6 +1751,24 @@
                                 android:minHeight="40dp"
                                 android:text="@string/updates_check"
                                 android:textAllCaps="false" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/kingInstallerFix"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:minHeight="40dp"
+                                android:text="إصلاح Android Auto"
+                                android:textAllCaps="false" />
+
+                            <TextView
+                                android:id="@+id/carDiagLog"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:textSize="12sp"
+                                android:text="Android Auto: —" />
                         </LinearLayout>
 
                         <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_marginStart="8dp" android:importantForAccessibility="no" android:src="@drawable/ic_chevron_right" app:tint="?attr/obdTextSecondary" />

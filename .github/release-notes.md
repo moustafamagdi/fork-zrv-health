@@ -1,4 +1,4 @@
-**Download `OBD2Reader.apk` below** and open it on your Android phone (Android 8 or newer). That's all you need: no Play Store, account or other app.
+**Download `ZR-V-Health.apk` below** and open it on your Android phone (Android 8 or newer). That's all you need: no Play Store, account or other app.
 
 **Installing**
 1. Open the downloaded file. If your phone asks, allow your browser or file app to **install unknown apps**, then go back and tap **Install**.
@@ -7,7 +7,7 @@
 
 **Updating:** the app checks for new versions itself and installs them when you tap **Update**. Your settings and drives are kept.
 
-**Coming from 2.4.4 or older?** Uninstall the old app first, then install this one. 2.5.0 moved to a new signing key, so this is needed once.
+**Android Auto:** after updating normally the app disappears from the car screen. Use the in-app Android Auto update path (King Installer), or tap **Fix Android Auto** in the app, to bring it back.
 
 **Using it**
 - Plug an ELM327 adapter (Bluetooth, Bluetooth LE such as the Veepeak OBDCheck BLE+, or Wi-Fi) into the car's OBD2 port, turn the ignition on, open the app and tap **Connect**.

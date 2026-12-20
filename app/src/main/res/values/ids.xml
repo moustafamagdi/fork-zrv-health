@@ -14,4 +14,10 @@
     <item name="vinPrivacyRow" type="id" />
     <item name="backupRow" type="id" />
     <item name="repliesRow" type="id" />
+    <item name="rtl_pad_applied" type="id" />
+    <item name="simpleSummaryStrip" type="id" />
+    <item name="readyToDriveCard" type="id" />
+    <item name="advancedToggleDash" type="id" />
+    <item name="advancedToggleDiag" type="id" />
+    <item name="expandableTag" type="id" />
 </resources>

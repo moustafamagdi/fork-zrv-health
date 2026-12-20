@@ -49,7 +49,12 @@ object ElmParser {
         val compact = lines.map { it.replace(" ", "") }
         val framed = compact.filter { FRAME.containsMatchIn(it) }
         return if (framed.isNotEmpty()) {
-            listOf(framed.mapNotNull { hexOnly(it) }.joinToString(""))
+            // Keep any unframed answers too: an adapter can mix a multi-frame reply with
+            // single-frame ones, and dropping those loses readings. The odd-length line
+            // before a multi-frame reply is its byte count, not an answer.
+            listOf(framed.mapNotNull { hexOnly(it) }.joinToString("")) +
+                compact.filterNot { FRAME.containsMatchIn(it) }.mapNotNull { hexOnly(it) }
+                    .filter { it.length % 2 == 0 && it.length >= 4 }
         } else {
             compact.mapNotNull { hexOnly(it) }
         }
@@ -133,10 +138,13 @@ object ElmParser {
     fun parseDtcs(lines: List<String>, header: String, isCan: Boolean): List<String> {
         val codes = LinkedHashSet<String>()
         for (p in payloads(lines)) {
-            var data = dataAfter(p, header) ?: continue
+            // The service echo must start the payload; a 43/47/4A buried in other data is not codes.
+            if (!p.startsWith(header)) continue
+            var data = p.substring(header.length)
             var limit = Int.MAX_VALUE
             if (isCan && data.length >= 2) {
                 limit = data.substring(0, 2).toInt(16)
+                if (limit > 40) continue // implausible count: a misread reply, not codes
                 data = data.substring(2)
             }
             data.chunked(4)

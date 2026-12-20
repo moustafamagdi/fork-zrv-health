@@ -1,8 +1,6 @@
 package com.obdreader.app.car
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import androidx.car.app.CarAppService
 import androidx.car.app.Screen
 import androidx.car.app.Session
@@ -12,16 +10,9 @@ import androidx.car.app.validation.HostValidator
 class ObdCarAppService : CarAppService() {
 
     // The Car App Library's published list of Android Auto hosts, as its documentation recommends.
-    @SuppressLint("PrivateResource")
-    override fun createHostValidator(): HostValidator =
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
-        } else {
-            // Android Auto and Android Automotive OS hosts, as published by the Car App Library.
-            HostValidator.Builder(applicationContext)
-                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
-                .build()
-        }
+    // Sideloaded personal app: the library's sample allowlist can reject real head-unit
+    // hosts (session flickers in/out with "unexpected error"), so accept all hosts.
+    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
     override fun onCreateSession(): Session = object : Session() {
         init {
@@ -33,12 +24,13 @@ class ObdCarAppService : CarAppService() {
         }
 
         override fun onCreateScreen(intent: Intent): Screen {
-            com.obdreader.app.session.CrashCatcher.install(applicationContext)
-            // Plugging the phone into the car usually means the ignition is on: connect straight away.
-            com.obdreader.app.session.DriveScorer.start(carContext)
-            com.obdreader.app.session.Alerts.start(applicationContext)
-            com.obdreader.app.session.AppPrefs.applyUnits(com.obdreader.app.session.AppPrefs.of(applicationContext))
-            com.obdreader.app.session.ObdSession.autoConnect(carContext)
+            CarDiag.log(applicationContext, "session created")
+            // Each step guarded: a failure here must never kill the car session.
+            runCatching { com.obdreader.app.session.CrashCatcher.install(applicationContext) }
+            runCatching { com.obdreader.app.session.DriveScorer.start(carContext) }
+            runCatching { com.obdreader.app.session.Alerts.start(applicationContext) }
+            runCatching { com.obdreader.app.session.AppPrefs.applyUnits(com.obdreader.app.session.AppPrefs.of(applicationContext)) }
+            runCatching { com.obdreader.app.session.ObdSession.autoConnect(carContext) }
             return DashboardScreen(carContext)
         }
     }

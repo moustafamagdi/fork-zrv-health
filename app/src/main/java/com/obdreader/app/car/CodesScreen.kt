@@ -10,6 +10,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.lifecycle.lifecycleScope
 import com.obdreader.app.obd.DtcLibrary
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.ObdSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -23,6 +24,8 @@ class CodesScreen(carContext: CarContext) : Screen(carContext) {
 
     /** The code on the phone's plate for your style (or the simple plate if drawing it fails). */
     private fun plate(code: String, stored: Boolean) = try { carTiles.plate(code, stored) } catch (e: Exception) { CarLivery.plate(carContext, code, stored) }
+
+    private fun t(ar: String, en: String) = AppLanguage.t(ar, en)
 
     private var loading = false
     private var error: String? = null
@@ -41,7 +44,7 @@ class CodesScreen(carContext: CarContext) : Screen(carContext) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "Couldn't read codes"
+                error = e.message ?: t("ما قدرش يقرأ الأكواد", "Couldn't read codes")
             }
             loading = false
             invalidate()
@@ -49,12 +52,13 @@ class CodesScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
+        AppLanguage.current(carContext)
         val builder = ListTemplate.Builder()
-            .setTitle("Trouble codes")
+            .setTitle(t("أكواد الأعطال", "Trouble codes"))
             .setHeaderAction(Action.BACK)
             .setActionStrip(
                 ActionStrip.Builder()
-                    .addAction(Action.Builder().setTitle("Read again").setOnClickListener { read() }.build())
+                    .addAction(Action.Builder().setTitle(t("اقرأ تاني", "Read again")).setOnClickListener { read() }.build())
                     .build(),
             )
 
@@ -63,20 +67,20 @@ class CodesScreen(carContext: CarContext) : Screen(carContext) {
         val list = ItemList.Builder()
         val codes = ObdSession.state.value.codes
         when {
-            error != null -> list.setNoItemsMessage("Couldn't read codes: $error")
-            codes == null || codes.total == 0 -> list.setNoItemsMessage("No trouble codes")
+            error != null -> list.setNoItemsMessage(t("ما قدرش يقرأ الأكواد: $error", "Couldn't read codes: $error"))
+            codes == null || codes.total == 0 -> list.setNoItemsMessage(t("مفيش أكواد أعطال", "No trouble codes"))
             else -> {
-                codes.stored.forEach { list.addItem(row(it, "Stored, check-engine light on")) }
-                codes.pending.forEach { list.addItem(row(it, "Pending, not yet confirmed")) }
+                (codes.stored.map { it to true } + codes.pending.map { it to false }).take(12).forEach { (c, st) -> list.addItem(row(c, st)) }
             }
         }
         return builder.setSingleList(list.build()).build()
     }
 
     /** Each code on the same plate as the phone's Diagnostics tab, beside its description. */
-    private fun row(code: String, kind: String) = Row.Builder()
+    private fun row(code: String, stored: Boolean) = Row.Builder()
         .setTitle(DtcLibrary.title(code, ObdSession.carMake(carContext), ObdSession.carYear(carContext), ObdSession.carModel(carContext), ObdSession.carEngine(carContext)))
-        .addText("$code, $kind")
-        .setImage(plate(code, kind.startsWith("Stored")), Row.IMAGE_TYPE_LARGE)
+        .addText("$code, " + if (stored) t("مخزّن، لمبة فحص المحرك منوّرة", "Stored, check-engine light on")
+            else t("منتظر، لسه ما اتأكدش", "Pending, not yet confirmed"))
+        .setImage(plate(code, stored), Row.IMAGE_TYPE_LARGE)
         .build()
 }

@@ -11,6 +11,7 @@ import org.junit.Test
 class LiveReadsTest {
 
     private val wanted = Pids.dashboard.filter { it.hex in setOf("0C", "0D", "05") }
+    private val zrvFast = Pids.dashboard.filter { it.hex in setOf("0C", "0D", "11", "04", "0B", "0E") }
 
     /** The demo car, except that it answers [multi] requests for several readings only if asked to. */
     private class Car(private val multi: Boolean, private val awake: Boolean = true) : ObdTransport {
@@ -74,5 +75,31 @@ class LiveReadsTest {
         val values = reads.read(ElmClient(car), wanted)
         assertNotNull(values["0C"])
         assertEquals(wanted.map { "01" + it.hex }, car.asked)
+    }
+
+    @Test
+    fun aTruncatedMultiFrameAnswerStillGetsThrottleLoadManifoldAndTiming() = runBlocking {
+        // The ZR-V clone adapter hands back only the first frame of the six-PID answer:
+        // RPM and speed arrive, throttle/load/manifold/timing are cut off. Each missing
+        // reading must be asked for on its own, and several-at-a-time switched off.
+        val car = object : ObdTransport {
+            override val name = "fake"
+            val asked = mutableListOf<String>()
+            private val demo = DemoTransport().also { it.open() }
+            override fun open() {}
+            override fun close() = demo.close()
+            override fun exchange(command: String, timeoutMs: Long): String {
+                asked += command
+                val several = command.startsWith("01") && command.length > 4
+                return if (several) "410C0BB80D00\r\r" else demo.exchange(command, timeoutMs)
+            }
+        }
+        val reads = LiveReads(startMulti = true)
+        val values = reads.read(ElmClient(car), zrvFast)
+        assertFalse(reads.multi)
+        for (hex in listOf("0C", "0D", "11", "04", "0B", "0E")) {
+            assertNotNull("PID $hex", values[hex])
+        }
+        assertTrue(car.asked.containsAll(listOf("0111", "0104", "010B", "010E")))
     }
 }

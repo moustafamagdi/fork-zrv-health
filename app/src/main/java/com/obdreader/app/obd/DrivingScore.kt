@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -21,14 +22,19 @@ import kotlin.math.roundToInt
  */
 class DrivingScore(redline: Float = 6500f) {
 
-    enum class Style(val label: String, val blurb: String) {
-        EFFICIENCY("Efficiency", "Gentle acceleration, low revs, little idling and anticipating stops."),
-        EVERYDAY("Everyday", "Smooth, relaxed driving: no harsh acceleration, braking or high revs."),
-        RACING("Racing", "For track days: full commitment, high revs without the limiter, cool engine."),
+    enum class Style(val labelAr: String, val labelEn: String, val blurbAr: String, val blurbEn: String) {
+        EFFICIENCY("اقتصادي", "Efficiency", "تسارع هادي، لفات قليلة، وقوف قليل والموتور شغال، وتوقّع الوقوف بدري.", "Gentle acceleration, low revs, little idling and anticipating stops."),
+        EVERYDAY("يومي", "Everyday", "قيادة ناعمة وهادية: من غير تسارع أو فرملة عنيفة ولا لفات عالية.", "Smooth, relaxed driving: no harsh acceleration, braking or high revs."),
+        RACING("سباقات", "Racing", "لأيام الحلبات: التزام كامل، لفات عالية من غير ما توصل للمحدّد، وموتور بارد.", "For track days: full commitment, high revs without the limiter, cool engine.");
+        val label: String get() = AppLanguage.t(labelAr, labelEn)
+        val blurb: String get() = AppLanguage.t(blurbAr, blurbEn)
     }
 
     /** One part of the score. [score] is null until the drive has included what it measures. */
-    data class Part(val name: String, val score: Int?, val tip: String)
+    data class Part(val nameAr: String, val nameEn: String, val score: Int?, val tipAr: String, val tipEn: String) {
+        val name: String get() = AppLanguage.t(nameAr, nameEn)
+        val tip: String get() = AppLanguage.t(tipAr, tipEn)
+    }
 
     data class Result(
         val style: Style,
@@ -175,23 +181,23 @@ class DrivingScore(redline: Float = 6500f) {
         val enough = driving >= MIN_DRIVING_MS
         val parts = when (style) {
             Style.EFFICIENCY -> listOf(
-                Part("Gentle acceleration", penalty(share(brisk, driving), 4.0), "Build speed gradually; most fuel goes into hard acceleration."),
-                Part("Low revs", penalty(share(revsOver2500, driving), 2.0), "Change up earlier, around 2,000 to 2,500 rpm."),
-                Part("Idling", penalty(share(idling, connected), 2.5), "Switch off if you'll be stopped for more than a minute."),
-                Part("Anticipation", penalty(share(lateBrake, driving), 8.0), "Look ahead and lift off early instead of braking late."),
-                Part("Cruising speed", penalty(share(fast, driving), 2.0), "Above about 100 km/h, fuel use climbs quickly."),
+                Part("تسارع هادي", "Gentle acceleration", penalty(share(brisk, driving), 4.0), "زوّد السرعة بالتدريج؛ معظم البنزين بيروح في التسارع العنيف.", "Build speed gradually; most fuel goes into hard acceleration."),
+                Part("لفات قليلة", "Low revs", penalty(share(revsOver2500, driving), 2.0), "انقل لغيار أعلى بدري، حوالين 2,000 إلى 2,500 لفة/دقيقة.", "Change up earlier, around 2,000 to 2,500 rpm."),
+                Part("الوقوف والموتور شغال", "Idling", penalty(share(idling, connected), 2.5), "اطفي الموتور لو هتقف أكتر من دقيقة.", "Switch off if you'll be stopped for more than a minute."),
+                Part("توقّع الطريق", "Anticipation", penalty(share(lateBrake, driving), 8.0), "بص قدامك وخفف بدري بدل ما تفرمل متأخر.", "Look ahead and lift off early instead of braking late."),
+                Part("سرعة الطريق السريع", "Cruising speed", penalty(share(fast, driving), 2.0), "فوق حوالي 100 كم/س، استهلاك البنزين بيزيد بسرعة.", "Above about 100 km/h, fuel use climbs quickly."),
             )
             Style.EVERYDAY -> listOf(
-                Part("Smooth acceleration", penalty(share(harshAccel, driving), 8.0), "Squeeze the accelerator rather than stamping on it."),
-                Part("Gentle braking", penalty(share(harshBrake, driving), 10.0), "Leave more room so you can brake gradually."),
-                Part("Relaxed revs", penalty(share(highRevs, driving), 4.0), "Change up before 4,000 rpm in normal driving."),
+                Part("تسارع ناعم", "Smooth acceleration", penalty(share(harshAccel, driving), 8.0), "دوس بنزين بالراحة بدل ما تخبط عليه.", "Squeeze the accelerator rather than stamping on it."),
+                Part("فرملة هادية", "Gentle braking", penalty(share(harshBrake, driving), 10.0), "سيب مسافة أكبر عشان تفرمل بالتدريج.", "Leave more room so you can brake gradually."),
+                Part("لفات هادية", "Relaxed revs", penalty(share(highRevs, driving), 4.0), "انقل لغيار أعلى قبل 4,000 لفة/دقيقة في القيادة العادية.", "Change up before 4,000 rpm in normal driving."),
             )
             Style.RACING -> listOf(
-                Part("Rev range", if (fullThrottle < 1000) null else pct(share(fullThrottleInBand, fullThrottle)), "At full throttle, keep the engine between about 70% and 98% of the redline."),
-                Part("Commitment", if (accelerating < 1000) null else pct(share(acceleratingCommitted, accelerating)), "When you accelerate, commit: a confident, full throttle."),
-                Part("No limiter", penalty(share(overRev, driving), 20.0), "Change up just before the redline instead of hitting the limiter."),
-                Part("Not labouring", penalty(share(lugging, driving), 6.0), "Drop a gear instead of flooring it at low revs."),
-                Part("Engine temperature", penalty(share(hot, driving), 6.0), "Running hot: do a cool-down lap and check coolant and oil."),
+                Part("نطاق اللفات", "Rev range", if (fullThrottle < 1000) null else pct(share(fullThrottleInBand, fullThrottle)), "عند الدوس الكامل، خلي الموتور بين حوالي 70% و98% من الخط الأحمر.", "At full throttle, keep the engine between about 70% and 98% of the redline."),
+                Part("الالتزام", "Commitment", if (accelerating < 1000) null else pct(share(acceleratingCommitted, accelerating)), "لما تتسارع، التزم: دوس كامل وبثقة.", "When you accelerate, commit: a confident, full throttle."),
+                Part("من غير محدّد", "No limiter", penalty(share(overRev, driving), 20.0), "انقل لغيار أعلى قبل الخط الأحمر على طول بدل ما توصل للمحدّد.", "Change up just before the redline instead of hitting the limiter."),
+                Part("من غير تحميل زايد", "Not labouring", penalty(share(lugging, driving), 6.0), "نزّل غيار بدل ما تدوس على الآخر ولفات الموتور قليلة.", "Drop a gear instead of flooring it at low revs."),
+                Part("حرارة الموتور", "Engine temperature", penalty(share(hot, driving), 6.0), "الموتور سخن: اعمل لفة تهدئة وشيّك على مية التبريد والزيت.", "Running hot: do a cool-down lap and check coolant and oil."),
             )
         }
         val weights = when (style) {

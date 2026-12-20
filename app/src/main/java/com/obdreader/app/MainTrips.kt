@@ -21,6 +21,7 @@ import com.obdreader.app.obd.DriveCars
 import com.obdreader.app.obd.DrivingScore
 import com.obdreader.app.obd.TripSummary
 import com.obdreader.app.obd.Units
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.DriveScorer
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.ui.SkewButton
@@ -44,8 +45,9 @@ internal fun MainActivity.setupScore() {
     scoreStyle = DrivingScore.Style.values().firstOrNull { it.name == prefs.getString(PREF_SCORE_STYLE, null) } ?: DrivingScore.Style.EVERYDAY
     val ids = mapOf(DrivingScore.Style.EFFICIENCY to R.id.styleEfficiency, DrivingScore.Style.EVERYDAY to R.id.styleEveryday, DrivingScore.Style.RACING to R.id.styleRacing)
     // Narrow padding and one line each, so "Efficiency" isn't cut short on small phones or with large text.
-    ids.values.forEach { id ->
+    ids.forEach { (style, id) ->
         findViewById<MaterialButton>(id).apply {
+            text = style.label
             maxLines = 1
             setPaddingRelative(dp(4f).toInt(), paddingTop, dp(4f).toInt(), paddingBottom)
         }
@@ -81,7 +83,7 @@ internal fun MainActivity.setupScore() {
         }
         lastTripButton = lastButton
         historyButton = histButton
-        val quickRow = LinearLayout(this@setupScore).apply {
+        val quickRow = LinearLayout(this@setupScore).apply { tag = "advancedOnly"
             orientation = LinearLayout.HORIZONTAL
             listOf(perfButton, lastButton, histButton).forEachIndexed { i, btn ->
                 addView(btn, LinearLayout.LayoutParams(0, dp(52f).toInt(), 1f).apply { if (i > 0) marginStart = dp(8f).toInt() })
@@ -103,7 +105,13 @@ internal fun MainActivity.renderScore() {
     val r = DriveScorer.results.value[scoreStyle]
     val connected = ObdSession.state.value.isConnected || ObdSession.state.value.phase == ObdSession.Phase.WAITING
     scoreCard.removeAllViews()
-    val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+    // The score is a number ("85/100"), so it always reads left-to-right; in Arabic the
+    // group sits at the right (start) edge instead of the "/100" flipping to the front.
+    val head = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        gravity = Gravity.BOTTOM or (if (AppLanguage.isArabic()) Gravity.END else Gravity.START)
+    }
     head.addView(TextView(this).apply {
         text = r?.score?.toString() ?: getString(R.string.dash)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 48f)
@@ -115,7 +123,7 @@ internal fun MainActivity.renderScore() {
         text = "/100"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(themeColor(R.attr.obdTextSecondary))
-        setPadding(dp(6f).toInt(), 0, 0, dp(6f).toInt())
+        setPaddingRelative(dp(6f).toInt(), 0, 0, dp(6f).toInt())
     })
     scoreCard.addView(head)
     scoreCard.addView(TextView(this).apply {
@@ -155,9 +163,11 @@ internal fun MainActivity.renderScore() {
     }
     val weakest = if (r?.score == null) null else r.parts.filter { it.score != null }.minByOrNull { it.score!! }?.takeIf { it.score!! < 90 }
     val extra = listOfNotNull(
-        weakest?.let { "Tip: ${it.tip}" },
-        r?.topSpeed?.let { "Top speed this drive: ${Units.speedText(it)}" },
-        r?.best0to100?.takeIf { scoreStyle == DrivingScore.Style.RACING }?.let { String.format(Locale.US, "Best 0 to 100 km/h this drive: %.1f s", it) },
+        weakest?.let { AppLanguage.t("نصيحة: ${it.tip}", "Tip: ${it.tip}") },
+        r?.topSpeed?.let { AppLanguage.t("أقصى سرعة في المشوار ده: ${Units.speedText(it)}", "Top speed this drive: ${Units.speedText(it)}") },
+        r?.best0to100?.takeIf { scoreStyle == DrivingScore.Style.RACING }?.let {
+            String.format(Locale.US, AppLanguage.t("أحسن \u20660 إلى 100 كم/س\u2069 في المشوار ده: %.1f ث", "Best 0 to 100 km/h this drive: %.1f s"), it)
+        },
         if (scoreStyle == DrivingScore.Style.RACING) getString(R.string.score_racing_note) else null,
     )
     for (line in extra) {
@@ -257,7 +267,10 @@ internal fun MainActivity.showHistory() {
 private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialog, trips: List<TripSummary>, garage: CarProfiles.Garage, carLine: Boolean) {
     val (km, secs) = com.obdreader.app.obd.TripHistory.totals(trips)
     body.addView(TextView(this).apply {
-        text = "${trips.size} ${if (trips.size == 1) "drive" else "drives"} · ${Units.distanceText(km)} · ${TripSummary.duration(secs)} driving"
+        text = AppLanguage.t(
+            "${trips.size} ${if (trips.size == 1) "مشوار" else "مشاوير"} · ${Units.distanceText(km)} · قيادة ${TripSummary.duration(secs)}",
+            "${trips.size} ${if (trips.size == 1) "drive" else "drives"} · ${Units.distanceText(km)} · ${TripSummary.duration(secs)} driving",
+        )
         setTextColor(themeColor(R.attr.obdTextSecondary)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(0, dp(4f).toInt(), 0, dp(12f).toInt())
     })
@@ -268,7 +281,10 @@ private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialo
             setTextColor(themeColor(R.attr.obdTextSecondary)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         })
         body.addView(com.obdreader.app.ui.TrendView(this, trend, themeColor(R.attr.obdAccent), themeColor(R.attr.obdOutline), themeColor(R.attr.obdTextSecondary)).apply {
-            contentDescription = "Drive score over your last ${trend.size} drives: from ${trend.first()} to ${trend.last()}"
+            contentDescription = AppLanguage.t(
+                "نتيجة القيادة في آخر ${trend.size} مشاوير: من ${trend.first()} إلى ${trend.last()}",
+                "Drive score over your last ${trend.size} drives: from ${trend.first()} to ${trend.last()}",
+            )
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96f).toInt()).apply { bottomMargin = dp(12f).toInt() })
     }
     val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
@@ -282,11 +298,15 @@ private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialo
             addView(LinearLayout(this@historyList).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@historyList).apply {
-                    text = "${day.format(java.util.Date(trip.startedAt))}, ${time.format(java.util.Date(trip.startedAt))}"
+                    text = AppLanguage.t(
+                        "${day.format(java.util.Date(trip.startedAt))}، \u2066${time.format(java.util.Date(trip.startedAt))}\u2069",
+                        "${day.format(java.util.Date(trip.startedAt))}, ${time.format(java.util.Date(trip.startedAt))}",
+                    )
                     setTextColor(themeColor(R.attr.obdTextPrimary)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 })
                 addView(TextView(this@historyList).apply {
-                    text = "${Units.distanceText(trip.distanceKm)} · ${TripSummary.duration(trip.drivingSeconds)}" + (trip.topSpeed?.let { " · top ${Units.speedText(it)}" } ?: "")
+                    text = "${Units.distanceText(trip.distanceKm)} · ${TripSummary.duration(trip.drivingSeconds)}" +
+                        (trip.topSpeed?.let { AppLanguage.t(" · أقصى ${Units.speedText(it)}", " · top ${Units.speedText(it)}") } ?: "")
                     setTextColor(themeColor(R.attr.obdTextSecondary)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 })
                 if (carLine) addView(TextView(this@historyList).apply {
@@ -300,7 +320,7 @@ private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialo
                 text = score?.toString() ?: "–"
                 typeface = titleTypeface(); setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
                 setTextColor(themeColor(R.attr.obdAccentText))
-                contentDescription = score?.let { "Drive score $it" } ?: "No score"
+                contentDescription = score?.let { AppLanguage.t("نتيجة القيادة $it", "Drive score $it") } ?: AppLanguage.t("مافيش نتيجة", "No score")
             })
             setOnClickListener { sheet.dismiss(); showTripSummary(trip, justEnded = false) }
             setOnLongClickListener {
@@ -364,7 +384,10 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
     val day = java.text.SimpleDateFormat("EEE d MMM", Locale.getDefault())
     body.addView(TextView(this).apply {
         text = listOfNotNull(
-            "${day.format(java.util.Date(trip.startedAt))}, ${time.format(java.util.Date(trip.startedAt))} to ${time.format(java.util.Date(trip.endedAt))}",
+            AppLanguage.t(
+                "${day.format(java.util.Date(trip.startedAt))}، \u2066${time.format(java.util.Date(trip.startedAt))}\u2069 إلى \u2066${time.format(java.util.Date(trip.endedAt))}\u2069",
+                "${day.format(java.util.Date(trip.startedAt))}, ${time.format(java.util.Date(trip.startedAt))} to ${time.format(java.util.Date(trip.endedAt))}",
+            ),
             DriveCars.forSummary(trip, CarProfiles.load(prefs.all), savedCar()?.label),
         ).joinToString(" · ")
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -372,12 +395,21 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
         setPadding(0, dp(2f).toInt(), 0, dp(14f).toInt())
     })
     val tiles = listOfNotNull(
-        "Distance" to Units.distanceText(trip.distanceKm),
-        "Driving time" to TripSummary.duration(trip.drivingSeconds),
-        trip.topSpeed?.let { "Top speed" to Units.speedText(it) },
-        trip.averageSpeed?.let { "Average speed" to Units.speedText(it) },
-        "Idling" to TripSummary.duration(trip.idleSeconds),
-        trip.best0to100?.let { "Best 0–100 km/h" to String.format(Locale.US, "%.1f s", it) },
+        AppLanguage.t("المسافة", "Distance") to Units.distanceText(trip.distanceKm),
+        AppLanguage.t("وقت القيادة", "Driving time") to TripSummary.duration(trip.drivingSeconds),
+        trip.topSpeed?.let { AppLanguage.t("أقصى سرعة", "Top speed") to Units.speedText(it) },
+        trip.averageSpeed?.let { AppLanguage.t("متوسط السرعة", "Average speed") to Units.speedText(it) },
+        AppLanguage.t("وقت الوقوف", "Idling") to TripSummary.duration(trip.idleSeconds),
+        trip.best0to100?.let {
+            AppLanguage.t("أحسن \u20660–100 كم/س\u2069", "Best 0–100 km/h") to
+                String.format(Locale.US, AppLanguage.t("%.1f ث", "%.1f s"), it)
+        },
+        // ZR-V Health v2: estimated fuel for this drive.
+        trip.fuelLitres?.let { l ->
+            AppLanguage.t("بنزين تقديري", "Estimated fuel") to
+                (String.format(Locale.US, AppLanguage.t("%.2f لتر", "%.2f L"), l) +
+                if (trip.distanceKm >= 1.0) String.format(Locale.US, AppLanguage.t(" · %.1f لتر/100كم", " · %.1f L/100 km"), l / trip.distanceKm * 100.0) else "")
+        },
     )
     tiles.chunked(2).forEach { pair ->
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

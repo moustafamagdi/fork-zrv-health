@@ -1,27 +1,28 @@
 package com.obdreader.app.car
 
-import android.os.SystemClock
 import androidx.car.app.CarContext
-import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.GridItem
 import androidx.car.app.model.GridTemplate
+import androidx.car.app.constraints.ConstraintManager
+import androidx.core.graphics.drawable.IconCompat
+import com.obdreader.app.R
 import androidx.car.app.model.ItemList
+import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.Template
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.obdreader.app.obd.Boost
 import com.obdreader.app.obd.CarReadings
-import com.obdreader.app.obd.DemoTransport
 import com.obdreader.app.obd.Pids
 import com.obdreader.app.obd.Units
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
-import com.obdreader.app.session.DriveScorer
 import com.obdreader.app.session.ObdSession
-import com.obdreader.app.ui.SmoothValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -29,259 +30,222 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The Android Auto screen: big, glanceable live readings while driving, built from Android
- * Auto's driving-safe templates.
+ * Android Auto screen, deliberately minimal and robust (2.15.3).
  *
- * Two Android Auto rules shape it:
- * - A screen may only send 5 *new* templates before the car closes the app with an error.
- *   An update only counts as a refresh (free) if the title, the number of tiles and each tile's
- *   title stay the same. So there's one grid for every state (not connected, connecting,
- *   live, ignition off) with fixed tile titles; the live numbers are drawn into the tiles'
- *   images, and the status goes in the engine-speed tile's text.
- * - The car throttles how often the screen redraws. Within that, the screen refreshes several
- *   times a second, and each reading glides between refreshes, like the phone's Dashboard.
+ * The previous version redrew six large bitmap tiles five times a second and changed the
+ * action-strip titles with connection state. On a real head unit that produced
+ * "unexpected error" and the app flickering in and out: heavy templates at 5 fps can be
+ * rejected/throttled by the host, and every title/item change counts toward Android
+ * Auto's limit of 5 new templates per task flow, after which the host closes the app.
+ *
+ * Now: one fixed grid of 6 text tiles (fixed template title, fixed tile titles, fixed
+ * action titles — only tile *text* changes, which counts as a free refresh), no bitmaps,
+ * updates throttled to once a second and only when the visible text actually changed,
+ * and every failure falls back to a plain message template instead of crashing the
+ * session. Safe defaults ("—") whenever disconnected or a reading is missing.
  */
 class DashboardScreen(carContext: CarContext) : Screen(carContext) {
 
-    private class Tile(val key: String, val title: String, val unit: String, val decimals: Int, val min: Float, val max: Float, val warnAt: Float?) {
-        val smooth = SmoothValue(tauMs = 140f, settle = if (decimals > 0) 0.05f else 0.5f, maxStepMs = 300L, firstStepMs = REFRESH_MS)
-    }
+    private fun t(ar: String, en: String) = AppLanguage.t(ar, en)
+
+    private data class Tile(val key: String, val title: String, val unit: String, val decimals: Int)
 
     private var tilesFor: String? = null
     private var tiles: List<Tile> = emptyList()
+    private var lastSentTexts: List<String>? = null
 
-    /** Speed and engine speed, then the four chosen readings (Diagnostics → Android Auto readings). */
     private fun buildTiles(chosen: List<String>): List<Tile> {
-        // In the chosen units (mph, °F, psi), like the phone.
-        fun u(k: String, v: Double) = Units.value(k, v).toFloat()
-        fun pidTile(n: Int, title: String, max: Float? = null, warn: Float? = null) = Pids.dashboard.first { it.number == n }.let {
-            val k = it.hex
-            Tile(k, title, Units.unit(k, it.unit), Units.decimals(k, it.decimals), u(k, it.min), max?.let { m -> u(k, m.toDouble()) } ?: u(k, it.max), warn ?: it.warnAbove?.let { w -> u(k, w) })
+        fun pidTile(number: Int, title: String): Tile {
+            val pid = Pids.dashboard.firstOrNull { it.number == number }
+                ?: return Tile(String.format(Locale.US, "%02X", number), title, "", 0)
+            return Tile(pid.hex, title, Units.unit(pid.hex, pid.unit), Units.decimals(pid.hex, pid.decimals))
         }
-        fun tile(k: String): Tile = when (k) {
-            ObdSession.VOLTAGE_KEY -> Tile(k, "Battery", "V", 1, 11f, 15f, null)
-            Boost.KEY -> Tile(k, Boost.LABEL, Units.unit(k, "kPa"), Units.decimals(k, 0), u(k, Boost.MIN), u(k, Boost.MAX), null)
-            else -> Pids.dashboard.first { it.hex == k }.let { pidTile(it.number, SHORT[k] ?: it.label) }
+        fun tile(key: String): Tile = when (key) {
+            ObdSession.VOLTAGE_KEY -> Tile(key, t("البطارية", "Battery"), "V", 1)
+            Boost.KEY -> Tile(key, Pids.localizeLabel(Boost.LABEL), Units.unit(key, "kPa"), Units.decimals(key, 0))
+            "2F" -> Tile(key, t("البنزين", "Fuel"), "%", 0)
+            else -> Pids.dashboard.firstOrNull { it.hex == key }
+                ?.let { pidTile(it.number, SHORT[key]?.let { s -> Pids.localizeLabel(s) } ?: it.displayLabel) }
+                ?: Tile(key, key, "", 0)
         }
-        // The rev roundel follows the car's engine, as the phone's dial does.
-        val rec = AppPrefs.savedCar(AppPrefs.of(carContext))?.let { com.obdreader.app.obd.VehicleCatalog.recommend(it) }
-        return listOf(
-            // Speed first, so engine speed sits top centre of the grid in every style.
-            pidTile(Pids.SPEED, "Speed", 240f),
-            pidTile(Pids.RPM, "Engine speed", max = com.obdreader.app.obd.VehicleCatalog.dialMax(rec?.redline).toFloat(), warn = (rec?.redline ?: 6500).toFloat()),
-        ) + chosen.map { tile(it) }
+        return (listOf(
+            pidTile(Pids.SPEED, t("السرعة", "Speed")),
+            pidTile(Pids.RPM, t("المحرك", "Engine")),
+        ) + chosen.map { tile(it) }).take(5) // 5 reading cards + codes card = 6, within host grid limit
     }
 
-    /** The tiles, rebuilt when the chosen readings change (new titles count as a new template, so only then). */
     private fun currentTiles(): List<Tile> {
-        val saved = AppPrefs.of(carContext).getString(AppPrefs.CAR_READINGS, null).orEmpty()
+        val saved = runCatching { AppPrefs.of(carContext).getString(AppPrefs.CAR_READINGS, null) }.getOrNull().orEmpty()
         if (saved != tilesFor || tiles.isEmpty()) {
             tiles = buildTiles(CarReadings.decode(saved))
             tilesFor = saved
-            carTiles.reset()
+            lastSentTexts = null
         }
         return tiles
     }
 
-    private val carTiles = CarTiles(carContext)
-    private var lastPhase: ObdSession.Phase? = null
-    private var lastTitle: String? = null
-
     init {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Status changes: redraw straight away, and say the important ones out loud as a toast.
-                launch {
-                    ObdSession.state.collect { s ->
-                        if (s.phase != lastPhase || s.title != lastTitle) {
-                            if (s.phase == ObdSession.Phase.ERROR && lastPhase != null) {
-                                CarToast.makeText(carContext, "${s.title}. ${s.detail}", CarToast.LENGTH_LONG).show()
-                            }
-                            lastPhase = s.phase
-                            lastTitle = s.title
-                            next = null // drawn before the change: draw afresh when the car asks
-                            invalidate()
-                        }
-                    }
-                }
-                // Live readings: several times a second while connected, so values glide. Each screen
-                // is drawn here first and only sent to the car when something on it changed, so a
-                // steady screen (parked, cruising) isn't redrawn and resent five times a second.
                 launch {
                     while (isActive) {
                         delay(REFRESH_MS)
-                        if (ObdSession.state.value.isConnected || tiles.any { it.smooth.target != null && it.smooth.shown != it.smooth.target }) {
-                            val frame = build()
-                            val last = sent
-                            // Comparing pictures is work for a background thread (the pictures don't change once drawn).
-                            if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { frame.looksLike(last) }) {
-                                next = frame
-                                invalidate()
-                            }
+                        runCatching {
+                            if (tileTexts() != lastSentTexts) invalidate()
                         }
                     }
                 }
-                // While this screen is up, live data keeps its usual pace even with the phone's screen off.
                 launch {
-                    ObdSession.watching(watcher, true)
-                    try { kotlinx.coroutines.awaitCancellation() } finally { ObdSession.watching(watcher, false) }
+                    runCatching { ObdSession.watching(watcher, true) }
+                    try { kotlinx.coroutines.awaitCancellation() }
+                    finally { runCatching { ObdSession.watching(watcher, false) } }
                 }
             }
         }
     }
 
-    /** This screen in [ObdSession.watching]. */
     private val watcher = "car@" + System.identityHashCode(this)
 
-    /**
-     * One car screen as drawn: the template, and what's on it (each tile's picture and text, and the
-     * buttons), to tell whether the next one looks any different.
-     */
-    private class Frame(val template: Template, val pictures: List<android.graphics.Bitmap?>, val texts: List<String>) {
-        /** True when [other] would look exactly the same on the car's screen. */
-        @androidx.annotation.WorkerThread
-        fun looksLike(other: Frame?): Boolean {
-            if (other == null || texts != other.texts || pictures.size != other.pictures.size) return false
-            return pictures.indices.all { i ->
-                val a = pictures[i]
-                val b = other.pictures[i]
-                // A tile drawn another way (the plain fallback) can't be compared: count it as changed.
-                a != null && b != null && a.sameAs(b)
-            }
-        }
-    }
-
-    /** The last screen handed to the car, and one drawn and waiting for the car to ask for it. */
-    private var sent: Frame? = null
-    private var next: Frame? = null
-
-    override fun onGetTemplate(): Template {
-        val frame = next ?: build()
-        next = null
-        sent = frame
-        return frame.template
-    }
-
-    private fun build(): Frame {
+    private fun tileTexts(): List<String> {
         val s = ObdSession.state.value
-        val now = SystemClock.uptimeMillis()
-        val tiles = currentTiles()
-        val items = ItemList.Builder()
-        // Step every reading first: the cockpit ring and the HUD show speed and engine speed together.
-        val shownAll = tiles.map { t ->
-            val raw = Units.value(t.key, s.readings[t.key])
-            t.smooth.set(raw?.toFloat())
-            t.smooth.step(now)
-            raw to (if (raw == null) null else t.smooth.shown)
+        return currentTiles().mapIndexed { i, tile ->
+            val raw = runCatching { Units.value(tile.key, s.readings[tile.key]) }.getOrNull()
+            when {
+                i == 1 && !s.isConnected -> statusLine(s)
+                // 2.16.8: the car reports no fuel-level PID (2F unsupported),
+                // so show the app's estimated level instead of "unsupported".
+                tile.key == "2F" -> runCatching {
+                    val est = com.obdreader.app.session.ZrvStore
+                        .fuelLevel(AppPrefs.of(carContext), 8.0)
+                    // Short two lines so nothing truncates on the head unit:
+                    // big percent first, litres + range on the second line.
+                    if (est == null) "—" else String.format(
+                        Locale.US, "%.0f%%\n%.0f L · ~%.0f km",
+                        est.percent, est.litres, est.rangeKm ?: 0.0,
+                    )
+                }.getOrDefault("—")
+                tile.key in s.unsupported -> t("غير مدعومة", "Not supported")
+                raw == null || !raw.isFinite() -> "—"
+                tile.key == HEX_SPEED -> {
+                    val gps = runCatching { com.obdreader.app.session.GpsSpeed.reading.value.gpsKmh }.getOrNull()
+                    val base = "${raw.roundToInt()} ${tile.unit}"
+                    if (gps != null && gps.isFinite()) "$base\nGPS ${Units.speed(gps).roundToInt()}" else base
+                }
+                else -> String.format(Locale.US, "%.${tile.decimals}f %s", raw, tile.unit).trim()
+            }
         }
-        val iRpm = tiles.indexOfFirst { it.key == HEX_RPM }
-        val iSpeed = tiles.indexOfFirst { it.key == HEX_SPEED }
-        val rpmTile = tiles[iRpm]
-        val speedTile = tiles[iSpeed]
-        val rpmShown = shownAll[iRpm].second
-        val speedShown = shownAll[iSpeed].second
-        val top = DriveScorer.topSpeed.value?.let { Units.speed(it).toFloat() }
-        val checkEngine = (s.codes?.total ?: 0) > 0
-        val pictures = mutableListOf<android.graphics.Bitmap?>()
-        val texts = mutableListOf<String>()
-        tiles.forEachIndexed { i, t ->
-            val (raw, shown) = shownAll[i]
-            val unsupported = t.key in s.unsupported
-            val high = raw != null && t.warnAt != null && raw >= t.warnAt
-            val text = when {
-                i == iRpm && !s.isConnected -> statusLine(s)
-                unsupported -> "Not supported"
-                high -> "High"
-                // The drive's top speed under the speed (tile text can change freely; only titles must stay fixed).
-                t.key == HEX_SPEED && top != null -> "Top ${top.roundToInt()} ${t.unit}"
-                // Battery: the estimated charging status under the voltage.
-                t.key == ObdSession.VOLTAGE_KEY && s.isConnected && s.charging != null -> "${t.unit} · ${s.charging.short} (est.)"
-                // Boost against sea level when the car doesn't give the outside air pressure.
-                t.key == Boost.KEY && s.isConnected && Boost.KEY in s.standIns -> "${t.unit} (est.)"
-                else -> t.unit
-            }
-            var picture: android.graphics.Bitmap? = null
-            val image = try {
-                carTiles.image(
-                    CarTiles.Reading(t.key, t.unit, t.decimals, t.min, t.max, t.warnAt, shown, unsupported),
-                    speed = speedShown, rpm = rpmShown, rpmMax = rpmTile.max, redline = rpmTile.warnAt ?: 6500f,
-                    speedMax = speedTile.max, speedUnit = speedTile.unit, top = top, checkEngine = checkEngine, slot = i,
-                ).also { picture = carTiles.lastPicture }
-            } catch (e: Exception) {
-                // Never lose the car screen over a drawing problem: fall back to the plain tiles.
-                android.util.Log.w("OBD2Car", "tile: ${e.message}")
-                if (t.key == HEX_RPM) CarLivery.roundel(carContext, ((shown ?: 0f) / t.max).coerceIn(0f, 1f), shown?.let { String.format(Locale.US, "%,d", ((it / 10f).toInt() * 10)) } ?: "—")
-                else CarLivery.readingTile(carContext, if (unsupported) "N/A" else shown?.let { String.format(Locale.US, "%.${t.decimals}f", it) } ?: "—", shown?.let { ((it - t.min) / (t.max - t.min)).coerceIn(0f, 1f) }, high)
-            }
-            pictures += picture
-            texts += text
+    }
+
+    private var loggedOk = false
+
+    override fun onGetTemplate(): Template = try {
+        runCatching { AppLanguage.current(carContext) }
+        val tiles = currentTiles()
+        val texts = tileTexts()
+        lastSentTexts = texts
+        // Cards (GridTemplate), within every host limit learned on the real
+        // head unit: each GridItem carries the mandatory icon (2.16.4), the
+        // item count stays within the host grid limit (6 max here), and
+        // header APP_ICON + one strip action = 2 actions (2.16.6). Fixed
+        // card titles, only card text changes, throttled to 1s on change.
+        val limit = runCatching {
+            carContext.getCarService(ConstraintManager::class.java)
+                .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID)
+        }.getOrDefault(6).coerceIn(2, 6)
+        val items = ItemList.Builder()
+        tiles.take(limit - 1).forEachIndexed { i, tile ->
             items.addItem(
                 GridItem.Builder()
-                    .setTitle(t.title) // fixed, so every update is a free refresh
-                    .setText(text)
-                    .setImage(image, GridItem.IMAGE_TYPE_LARGE)
+                    .setTitle(tile.title)
+                    .setText(texts.getOrElse(i) { "—" })
+                    .setImage(iconFor(tile.key), GridItem.IMAGE_TYPE_ICON)
                     .build(),
             )
         }
+        // Codes as a clickable card, not a second strip action.
+        items.addItem(
+            GridItem.Builder()
+                .setTitle(t("أكواد الأعطال", "Trouble codes"))
+                .setText(t("اضغط", "Tap"))
+                .setImage(iconFor("CODES"), GridItem.IMAGE_TYPE_ICON)
+                .setOnClickListener { runCatching { screenManager.push(CodesScreen(carContext)) } }
+                .build(),
+        )
         val template = GridTemplate.Builder()
-            .setTitle("OBD2 Reader") // fixed for the same reason
+            .setTitle("ZR-V Health")
             .setHeaderAction(Action.APP_ICON)
-            .setActionStrip(actions(s))
+            .setActionStrip(actions())
             .setSingleList(items.build())
+            // Large items: fewer, bigger cards per row so the 6 cards use
+            // both rows (3 + 3) instead of 5 cramped in one row + 1 below.
+            .setItemSize(GridTemplate.ITEM_SIZE_LARGE)
             .build()
-        // The buttons follow the connection and the number of codes.
-        texts += s.phase.name + ":" + (s.codes?.total ?: -1)
-        return Frame(template, pictures, texts)
+        if (!loggedOk) { loggedOk = true; CarDiag.log(carContext, "grid template ok (${tiles.size} cards, limit $limit)") }
+        template
+    } catch (e: Exception) {
+        CarDiag.log(carContext, "template failed", e)
+        MessageTemplate.Builder(
+            t("افتح التطبيق على التليفون", "Open the app on your phone") +
+                "\n${e.javaClass.simpleName}: ${e.message}",
+        )
+            .setTitle("ZR-V Health")
+            .setHeaderAction(Action.APP_ICON)
+            .build()
     }
+
+    private val iconCache = mutableMapOf<Int, CarIcon>()
+    private fun iconFor(key: String): CarIcon {
+        val res = when (key) {
+            HEX_SPEED -> R.drawable.ic_car_speed
+            "0C" -> R.drawable.ic_speed
+            "05", "67" -> R.drawable.ic_car_thermo
+            "2F" -> R.drawable.ic_car_fuel
+            ObdSession.VOLTAGE_KEY -> R.drawable.ic_car_battery
+            "11" -> R.drawable.ic_car_throttle
+            "CODES" -> R.drawable.ic_lamp_engine
+            else -> R.drawable.ic_car
+        }
+        return iconCache.getOrPut(res) {
+            CarIcon.Builder(IconCompat.createWithResource(carContext, res)).build()
+        }
+    }
+
+    /** Fixed titles in every state, so state changes never burn the template budget. */
+    /** Header APP_ICON + this single strip action = 2, the host action-list limit. */
+    private fun actions(): ActionStrip = ActionStrip.Builder()
+        .addAction(
+            Action.Builder()
+                .setTitle(t("اتصال / قطع", "Connect / Stop"))
+                .setOnClickListener {
+                    runCatching {
+                        val phase = ObdSession.state.value.phase
+                        if (phase == ObdSession.Phase.CONNECTED ||
+                            phase == ObdSession.Phase.CONNECTING ||
+                            phase == ObdSession.Phase.WAITING
+                        ) ObdSession.disconnect()
+                        else ObdSession.lastAdapter(carContext)?.let { ObdSession.connect(carContext, it) }
+                    }
+                }
+                .build(),
+        )
+        .build()
 
     private fun statusLine(s: ObdSession.State): String = when (s.phase) {
-        ObdSession.Phase.CONNECTING -> "Connecting…"
-        ObdSession.Phase.WAITING -> s.title // "Ignition off" or "Waiting for the car"
-        ObdSession.Phase.ERROR -> s.title
-        else -> if (ObdSession.lastAdapterName(carContext) != null) "Not connected" else "Pair on phone"
-    }
-
-    private fun actions(s: ObdSession.State): ActionStrip {
-        val strip = ActionStrip.Builder()
-        when (s.phase) {
-            ObdSession.Phase.CONNECTED -> {
-                val codes = s.codes
-                strip.addAction(
-                    Action.Builder()
-                        .setTitle(when { codes == null -> "Codes"; codes.total == 0 -> "No codes"; else -> "Codes (${codes.total})" })
-                        .setOnClickListener { screenManager.push(CodesScreen(carContext)) }
-                        .build(),
-                )
-                strip.addAction(Action.Builder().setTitle("Disconnect").setOnClickListener { ObdSession.disconnect() }.build())
-            }
-            ObdSession.Phase.CONNECTING, ObdSession.Phase.WAITING -> {
-                strip.addAction(Action.Builder().setTitle("Stop").setOnClickListener { ObdSession.disconnect() }.build())
-            }
-            else -> {
-                if (ObdSession.lastAdapterName(carContext) != null) {
-                    strip.addAction(Action.Builder().setTitle("Connect").setOnClickListener { connectLast() }.build())
-                }
-                strip.addAction(Action.Builder().setTitle("Demo").setOnClickListener { ObdSession.connect(carContext, DemoTransport(com.obdreader.app.obd.VinDecoder.sampleVin(com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.make, com.obdreader.app.session.AppPrefs.savedCar(com.obdreader.app.session.AppPrefs.of(carContext))?.year))) }.build())
-            }
+        ObdSession.Phase.CONNECTING -> t("جارٍ الاتصال…", "Connecting…")
+        ObdSession.Phase.WAITING, ObdSession.Phase.ERROR -> when (s.title) {
+            "Ignition off" -> t("الكونتاكت مطفي", s.title)
+            "Waiting for the car" -> t("مستني السيارة", s.title)
+            "Couldn't connect" -> t("ما قدرش يتصل", s.title)
+            "Connection lost" -> t("الاتصال اتقطع", s.title)
+            "Stopped reconnecting" -> t("وقف إعادة الاتصال", s.title)
+            else -> s.title.ifBlank { t("مش متصل", "Not connected") }
         }
-        return strip.build()
-    }
-
-    private fun connectLast() {
-        val t = ObdSession.lastAdapter(carContext)
-        if (t == null) {
-            CarToast.makeText(carContext, "Open OBD2 Reader on your phone to connect", CarToast.LENGTH_LONG).show()
-        } else {
-            ObdSession.connect(carContext, t)
-        }
+        else -> t("مش متصل", "Not connected")
     }
 
     companion object {
-        /** About 5 refreshes a second: smooth to the eye, and within what Android Auto shows. */
-        private const val REFRESH_MS = 200L
-        private val HEX_RPM = String.format(Locale.US, "%02X", Pids.RPM)
+        private const val REFRESH_MS = 1000L
         private val HEX_SPEED = String.format(Locale.US, "%02X", Pids.SPEED)
-        /** Shorter tile titles where the phone's label is long. */
         private val SHORT = mapOf("2F" to "Fuel", "0B" to "Manifold", "10" to "Airflow", "0E" to "Timing", "04" to "Load")
     }
 }

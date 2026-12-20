@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import java.util.Locale
 
 /**
@@ -12,14 +13,17 @@ data class FreezeFrame(val code: String?, val readings: List<Pair<Item, Double>>
     enum class Kind { TEMPERATURE, SPEED, PLAIN }
 
     /** One reading a freeze frame can hold: its PID, name, unit and how to decode it. */
-    data class Item(val pid: String, val label: String, val unit: String, val kind: Kind, val bytes: Int, val decode: (IntArray) -> Double)
+    data class Item(val pid: String, val label: String, val unit: String, val kind: Kind, val bytes: Int, val decode: (IntArray) -> Double) {
+        /** The name to show, in the app's current language ([label] stays English). */
+        val displayLabel: String get() = Pids.localizeLabel(label)
+    }
 
     val isEmpty: Boolean get() = code == null && readings.isEmpty() && fuelSystem == null
 
     /** "Engine RPM 2,140 rpm · Speed 64 km/h · …", with the user's units. */
     fun lines(): List<String> = buildList {
-        fuelSystem?.let { add("Fuel system: $it") }
-        readings.forEach { (item, v) -> add("${item.label}: ${format(item, v)}") }
+        fuelSystem?.let { add(AppLanguage.t("نظام البنزين: $it", "Fuel system: $it")) }
+        readings.forEach { (item, v) -> add("${item.displayLabel}: ${format(item, v)}") }
     }
 
     companion object {
@@ -50,11 +54,11 @@ data class FreezeFrame(val code: String?, val readings: List<Pair<Item, Double>>
         /** Service 02 PID 03: how the fuel system was running (system 1). */
         fun fuelSystem(bytes: IntArray?): String? = when (bytes?.firstOrNull()) {
             null, 0 -> null
-            1 -> "Open loop, engine still warming up"
-            2 -> "Closed loop, using the oxygen sensors (normal)"
-            4 -> "Open loop, under load or slowing down"
-            8 -> "Open loop, a fault in the system"
-            16 -> "Closed loop, with a fault in a sensor"
+            1 -> AppLanguage.t("حلقة مفتوحة، المحرك لسه بيسخن", "Open loop, engine still warming up")
+            2 -> AppLanguage.t("حلقة مقفولة، بيستخدم حساسات الأكسجين (طبيعي)", "Closed loop, using the oxygen sensors (normal)")
+            4 -> AppLanguage.t("حلقة مفتوحة، تحت حمل أو بيهدّي", "Open loop, under load or slowing down")
+            8 -> AppLanguage.t("حلقة مفتوحة، في عطل في النظام", "Open loop, a fault in the system")
+            16 -> AppLanguage.t("حلقة مقفولة، مع عطل في حساس", "Closed loop, with a fault in a sensor")
             else -> null
         }
 

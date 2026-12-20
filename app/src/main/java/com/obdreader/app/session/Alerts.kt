@@ -60,8 +60,33 @@ object Alerts {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastCheck < 1000) return@collect
                 lastCheck = now
-                rules.readings(now, s.readings["0C"], s.readings["05"], s.readings["5C"], s.readings[ObdSession.VOLTAGE_KEY]).forEach { notify(app, it) }
+                rules.readings(now, s.readings["0C"], s.readings["05"], s.readings["5C"], ObdSession.trustedVoltage(s.readings)).forEach { notify(app, it) }
+                checkFuelReserve(app)
             }
+        }
+    }
+
+    /** Once per state change: warn before the fuel reserve is touched, and again inside it. */
+    private fun checkFuelReserve(app: android.content.Context) {
+        val prefs = AppPrefs.of(app)
+        val level = ZrvStore.fuelLevel(prefs, 8.0) ?: return
+        val ranges = com.obdreader.app.obd.FuelReserve.ranges(level.litres, 8.0, ZrvStore.reserveBars(prefs)) ?: return
+        val last = prefs.getString("zrv_fuel_reserve_state", null)
+        if (ranges.state.name == last) return
+        prefs.edit().putString("zrv_fuel_reserve_state", ranges.state.name).apply()
+        val ar = AppLanguage.isArabic(app)
+        when (ranges.state) {
+            com.obdreader.app.obd.FuelReserve.State.APPROACHING -> notify(app, AlertRules.Alert(
+                AlertRules.Kind.FUEL_RESERVE,
+                if (ar) "فول قبل الاحتياطي" else "Refuel before the reserve",
+                if (ar) "فاضل حوالي ${ranges.usableRangeKm.toInt()} كم وتدخل احتياطي البنزين (${ranges.reserveBars} شرطة). فول قبل ما تلمسه."
+                else "About ${ranges.usableRangeKm.toInt()} km until the fuel reserve (${ranges.reserveBars} bars). Refuel before touching it."))
+            com.obdreader.app.obd.FuelReserve.State.IN_RESERVE -> notify(app, AlertRules.Alert(
+                AlertRules.Kind.FUEL_RESERVE,
+                if (ar) "دخلت احتياطي البنزين" else "Into the fuel reserve",
+                if (ar) "المستوى التقديري وصل للاحتياطي. فول دلوقتي."
+                else "Estimated level has reached the reserve. Refuel now."))
+            com.obdreader.app.obd.FuelReserve.State.OK -> {}
         }
     }
 

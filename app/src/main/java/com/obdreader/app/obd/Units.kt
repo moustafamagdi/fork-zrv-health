@@ -29,7 +29,7 @@ object Units {
     fun defaultPressure(country: String?): Pressure = if (country?.uppercase() in FAHRENHEIT) Pressure.PSI else Pressure.KPA
 
     /** Readings that are pressures in kPa: manifold pressure, boost, fuel pressure and fuel rail pressure. */
-    private val PRESSURES = setOf("0B", Boost.KEY, "0A", "22", "23", "59")
+    private val PRESSURES = setOf("0B", Boost.KEY, "0A", "22", "23", "59", "70")
 
     /** Readings that are temperatures: coolant, intake air, ambient air, oil, catalyst, exhaust gas and transmission fluid (Gearbox temp). */
     private val TEMPERATURES = setOf("05", "0F", "46", "5C", "3C", "3D", "3E", "3F", "78", "79", MakerLive.TRANS_TEMP)

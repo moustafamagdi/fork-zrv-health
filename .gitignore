@@ -1,11 +1,27 @@
+# Build output
 .gradle/
+.kotlin/
 build/
+app/build/
+captures/
+
+# Local config / IDE
 local.properties
 .idea/
 *.iml
 .DS_Store
-captures/
+
+# Artifacts - releases are published on GitHub, never committed
 *.apk
+*.aab
+*.apks
+
+# Signing material - NEVER commit (see README "Release build and signing")
+*.jks
 *.keystore
 keystore.properties
-*.jks
+
+# Telemetry secrets / local env
+.env
+.env.*
+dashboard-token.txt

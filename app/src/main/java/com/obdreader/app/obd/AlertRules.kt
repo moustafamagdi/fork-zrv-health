@@ -10,7 +10,7 @@ package com.obdreader.app.obd
  */
 class AlertRules {
 
-    enum class Kind { COOLANT_HOT, OIL_HOT, NOT_CHARGING, BATTERY_LOW, OVERCHARGING, NEW_CODE }
+    enum class Kind { COOLANT_HOT, OIL_HOT, NOT_CHARGING, BATTERY_LOW, OVERCHARGING, NEW_CODE, FUEL_RESERVE }
 
     data class Alert(val kind: Kind, val title: String, val text: String, val code: String? = null)
 
@@ -49,7 +49,9 @@ class AlertRules {
             out += Alert(Kind.OIL_HOT, "Oil running hot", "Oil is at ${Units.temperatureText(oilC)}. Ease off and let it cool down.")
         }
         val running = (rpm ?: 0.0) > 500
-        if (volts != null) {
+        // Implausible adapter voltage (uncalibrated ELM327 clones report 17.2 V on a
+        // healthy car): never alert on it. Trusted sources are PID 42 / battery sensor.
+        if (volts != null && volts <= IMPLAUSIBLE_VOLTS) {
             if (notCharging.check(nowMs, running && volts < NOT_CHARGING, !running || volts > NOT_CHARGING + 0.4)) {
                 out += Alert(Kind.NOT_CHARGING, "Battery not charging", "Only ${fmt(volts)} V with the engine running (normally 13.5–14.7 V). The alternator or its belt may be failing; get it checked soon.")
             }
@@ -82,5 +84,6 @@ class AlertRules {
         const val NOT_CHARGING = 12.8
         const val BATTERY_LOW = 11.8
         const val OVERCHARGING = 15.2
+        const val IMPLAUSIBLE_VOLTS = 15.5
     }
 }

@@ -2,6 +2,138 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.16.9 (20 December 2026)
+
+- Phone diagnostics cards: text no longer moves/ghosts while updating or scrolling. Root cause: writers set the full summary text first and the collapse ran 200ms later, so every live update flashed the full RTL text and reflowed the card. Writers now go through a state holder that only ever renders the visible lines, with fixed line height/minimum height and updates paused while scrolling.
+- Arabic UI audit: strings complete (428/428); hardcoded reading labels now translated (Gearbox temp → حرارة الفتيس and all manufacturer/enhanced reading names), and MakerLive/enhanced labels pass through localization at display.
+- Android Auto cards redesigned to use both rows: large grid items (3 + 3 instead of 5 cramped + 1), shorter titles, fuel card shows percent first with litres/range on a short second line instead of truncating, speed shows GPS on its own line.
+
+## 2.16.8 (20 December 2026)
+
+- Diagnostics card text ghosting reduced (render only on visible change, coalesced updates, stable minimum height); Android Auto fuel card shows the estimated level instead of unsupported.
+
+## 2.16.7 (20 December 2026)
+
+- Android Auto readings are cards again (GridTemplate) instead of list rows, within the host limits learned on the real head unit: every GridItem carries its mandatory icon, at most 6 cards (5 readings + trouble codes, trimmed to the host grid content limit), header APP_ICON plus one strip action = 2 actions, fixed card titles with only card text changing, updates throttled to once a second and only on change.
+
+## 2.16.6 (20 December 2026)
+
+- Android Auto fix for the exact head-unit error `IllegalArgumentException: Action list exceeded max number of 2`: the dashboard template had header APP_ICON plus two strip actions (Codes, Connect/Stop) = 3 actions. Now header plus one strip action (Connect/Stop); trouble codes moved to a clickable list row (5 reading rows + codes row = 6, the host list limit). Audited all car templates: dashboard 2 actions, codes screen BACK + Read again = 2, fallback message APP_ICON only = 1.
+
+## 2.16.5 (20 December 2026)
+
+- Android Auto screen simplified to a plain text ListTemplate with visible diagnostics: session/template events logged on the phone under the Fix Android Auto button and uploaded as `android_auto` telemetry; fallback message shows the exception type and cause.
+
+## 2.16.4 (20 December 2026)
+
+- Android Auto fix: screen showed "Open the app on your phone" even with phone app open. Cause: 2.15.3 text-only GridItems have no image, GridItem.build() requires one and threw, so fallback message always rendered. Tiles now carry small static vector icons (cached), still 1s throttled text-only updates.
+
+## 2.16.3 (19 December 2026)
+
+- Hotfix for the actual 2.16.1 launch crash (confirmed by crash report): `UnsupportedOperationException: Chip does not support multi-line text`. Material Chip extends Button, so button normalisation set `maxLines = 2` on graph/style chips and threw during launch layout. 2.16.2's guard stopped the crash but aborted normalisation at the first Chip and left sheet normalisation unguarded. Chips are now excluded and each button is guarded individually, so traversal always completes.
+
+## 2.16.2 (19 December 2026)
+
+- Hotfix: app could fail to open after 2.16.1. Removed the global-layout listener that re-normalised buttons on every view-count change during launch (layout loop), stopped mutating button layout params at runtime, and guarded card-text setup so it can never block launch. Button/card appearance unchanged.
+
+## 2.16.1 (19 December 2026)
+
+- Button layout fixed across all cards and sheets: equal-height aligned rows, consistent 56dp min height and padding, centred labels capped at two lines so Arabic and English fit without uneven wrapping.
+- Card text shortened everywhere, values first: health, fuel, maintenance, probe and battery summaries collapse to their first three lines with a bilingual Details toggle to expand the rest on demand.
+
+## 2.16.0 (19 December 2026)
+
+- Android Auto fix: a "Fix Android Auto" button in the updates row sends the currently installed APK to King Installer (com.example.kinginstaller) so it reinstalls as if from the Play Store and appears on the car screen; if King Installer is missing it explains and links its releases page, with a share-sheet fallback. Updates now have two paths: the normal auto-update, and an "Android Auto update (King Installer)" option in the update dialog that downloads the update and hands it to King Installer, since a normal self-update rewrites the install record and the app vanishes from Android Auto again.
+
+## 2.15.4 (19 December 2026)
+
+- The release APK is now named `ZR-V-Health.apk` instead of `OBD2Reader.apk`. Auto-update accepts the new name first, then the legacy name, then any `.apk` asset; the release-page fallback probes both names. This transitional release also carries a legacy-named copy so older installs whose fallback URL is fixed still update.
+
+## 2.15.3 (19 December 2026)
+
+- Android Auto crash fix: the car screen showed "unexpected error" and flickered in and out on a real head unit. The screen now uses one fixed grid of 6 text tiles (fixed titles/actions, only values change), no bitmap tiles, updates throttled to once a second and only when values changed, safe "—" defaults while disconnected, and a plain fallback template instead of crashing. Host validation accepts all hosts (the library sample allowlist can reject real head units for sideloaded installs), session start-up steps are individually guarded, and the codes list is capped without bitmap plates.
+
+## 2.15.2 (19 December 2026)
+
+- Fuel reserve logic: the dashboard strip and fuel card now show both the full-tank range and the usable range before the reserve (the car's own range display, 615 km vs the app's 707 km full-tank, excludes a reserve; the 92 km gap at about 8 L/100 km implies the car holds back roughly 7.4 L, about 1 bar). Reserve size is configurable in dashboard bars (default 2 of 8 bars = 14.25 L, the safer planning figure) from the new Reserve button in the fuel card. Warning «فول قبل الاحتياطي / Refuel before the reserve» on the dashboard and fuel card, plus a once-per-state-change notification (also on Android Auto), when usable range falls to 80 km, and again once inside the reserve. Bilingual.
+
+## 2.15.1 (19 December 2026)
+
+- Fuel prediction validation in the fuel card: shows how many litres the next full fill is predicted to take (57 L tank minus estimated level), records that prediction at each fill-up entry, and compares it with the litres the pump actually delivered — last-fill accuracy and error %, mean accuracy over full fills, and recent prediction history. The existing full-tank calibration adjusts the consumption factor from that error. Bilingual.
+
+## 2.15.0 (19 December 2026)
+
+- Ready-to-drive card on the main screen: tells you when to move off from coolant temperature, CVT temperature, idle RPM settling, charging voltage and fuel mixture (trims/lambda when available). States: wait a moment (fast idle), move off gently (no long idle warm-up needed; avoid hard acceleration until coolant is about 70 °C and the CVT is warming), fully warm, and caution for low charging voltage or an off mixture. Bilingual.
+
+## 2.14.1 (19 December 2026)
+
+- Maintenance profiles in the maintenance center: Gulf/hot countries (default; engine oil every 10,000 km or 6 months, shorter time intervals for filters/fluids/battery) vs normal countries (engine oil 10,000 km or 12 months). Selecting a profile applies its intervals to all items, keeping last-done records; items remain individually editable.
+- Throttle, engine load, manifold pressure and timing advance now reach live data and graphs on the ZR-V: clone adapters can return only the first frame(s) of a multi-PID answer (RPM and speed arrived, the rest were silently dropped), so any reading missing from a multi-PID answer is now asked for on its own, and several-at-a-time polling switches off for that connection if a single request succeeds. Mixed framed/unframed answers are no longer discarded.
+
+## 2.14.0 (19 December 2026)
+
+- Simpler app: the Dashboard now shows only the essentials — OBD/GPS speed, RPM, coolant, estimated fuel, a new CVT temperature / consumption / oil-life strip, the readings-sharing toggle and language. Duplicates and rarely used items (live-data list, driving score, trip recording buttons, demo car, compass, theme/car switchers) and all advanced features (Honda PID probe, deeper checks, address scan, custom readings, raw adapter log, VIN, battery card, settings groups and the Graphs tab) are hidden behind one «متقدم / Advanced» toggle on the Dashboard and Diagnostics pages. Nothing was removed and no data is lost; the toggle is remembered. Header strips now show values only (explanations moved off the Dashboard). Every drive is recorded automatically on connect, route included, with no tap; the route file stays on the phone and coordinates are never uploaded.
+
+## 2.13.1 (19 December 2026)
+
+- Dashboard fuel and coolant tiles no longer show N/A when the data exists: the fuel tile shows the estimated level percent (the ZR-V reports no fuel-level PID), and coolant falls back to the PID 67 sensor reading when PID 05 is silent. Audited all dashboard tiles: ambient/oil temperature remain genuinely unsupported on this car.
+
+## 2.13.0 (19 December 2026)
+
+- GPS speed beside OBD speed on the dashboard, with a correction factor calibrated from the median GPS/OBD ratio at steady speeds above 40 km/h and a corrected speed. Location permission is used for speed only: coordinates are never stored or uploaded; only speed values are recorded in trips/telemetry. Measured example: OBD 85, GPS 88, dashboard 90 km/h (factor about 1.035).
+- Estimated fuel level on the dashboard (litres, percent, range) anchored at the last full fill-up (57 L tank) minus integrated consumption, with manual correction by dashboard bars.
+- ZR-V live-data fix: confirmed-supported PIDs (throttle, load, manifold, timing, boost, module voltage) are polled even if the supported list is truncated; battery voltage comes from PID 42 instead of uncalibrated adapter voltage. Genuinely unsupported ambient/oil temperature stay marked unsupported.
+- Telemetry sharing toggle moved to the top of the dashboard, clearly labelled. Android Auto screen shows GPS/corrected speed under OBD speed; sideloaded installs need developer mode + unknown sources in Android Auto settings on the phone.
+
+## 2.12.1 (19 December 2026)
+
+- Fixed false module trouble codes (e.g. identical 76-code lists on PCM and TCM): module replies are now read with headers on and verified against the module's own reply address, the UDS/KWP payload must start with the exact service echo with whole records and a plausible count, identical broadcast lists are deduplicated, and the raw reply is logged/uploaded for debugging.
+- Charging-voltage alerts/health now use PID 42 (or plausible ATRV only); implausible >15.5 V uncalibrated adapter readings are suppressed, fixing false "Charging voltage high 17.2 V" warnings.
+- Telemetry now uploads every data source under the same opt-in anonymous ID: address-scan ECUs + module DTCs, DTC reads/freeze frame, cleared-code counters, readiness, calibration IDs, self-tests, car scan, enhanced/custom readings, module info (VIN excluded), battery checks, trips/driving scores/g-force, and user-entered fuel/maintenance/odometer/oil-calibration entries; dashboard gained a kind filter.
+- Faster "Search every address": silent-address wait halved (ATST 0D, ~52 ms), sweep setup/teardown once instead of per block, known and previously-answering ECUs asked first with the discovered addresses cached per car, and progress now shows asked/total count.
+
+## 2.12.0 (19 December 2026)
+
+- Honda PID probe page scrolling fixed; engine oil-life calibration from the car's remaining-km display; CVT oil-life estimate from accumulated CVT temperature.
+
+## 2.11.1 (18 December 2026)
+
+- Prominent العربية | English language toggle in the dashboard top bar: one tap switches immediately (RTL/LTR follows), the choice persists, and the settings entry remains available.
+
+## 2.11.0 (18 December 2026)
+
+- Arabic RTL fix: bundled Latin fonts no longer forced on Arabic text (they clipped the first/rightmost letters of headings and cards); Arabic now uses the system font with correct shaping, no letter-spacing, and heading start padding.
+- Automatic updates from GitHub Releases of moustafamagdi/fork-zrv-health: checked on launch and manually in settings, with release notes, in-app APK download and installer hand-off (install-permission flow included). Version code is now derived from the version name so newer releases always install as updates.
+
+## 2.10.2 (18 December 2026)
+
+- Complete Arabic translation audit: trip summary, driving-score parts/styles, live-data PID labels, connection status, dashboard/graphs/widget/car screens, settings, diagnostics and dialogs now follow the chosen language; RTL date and /100 score layout fixed.
+- Odometer: 28,340/28,378 relabelled unknown counter (dash is over 31,000 km); real odometer bytes are in the truncated reply tail.
+
+## 2.10.1 (18 December 2026)
+
+- Full Arabic/English switching including ZR-V health card, fuel/maintenance center, Honda PID probe, telemetry opt-in and inference messages (RTL/LTR follows the chosen language).
+- Expanded opt-in telemetry: probe and live-data sessions record all standard Mode 01 readings the car reports (with supported/unsupported PID lists), all Honda candidate PIDs raw + decoded, DTCs, adapter/protocol, app version, car profile, start/end context, duration and inference scores; batched upload; dashboard shows reading kinds, per-PID counts and PID filtering per session/install.
+
+## 2.10.0 (18 December 2026)
+
+- Long Honda replies: adaptive timing off, max adapter timeout, three flow-control pacing attempts, frame-count logging; odometer candidate from truncated reply; CVT temperature confirmed.
+
+## 2.9.0 (18 December 2026)
+- **ZR-V Health improvement update from the 2026-12-18 in-car probe.** CVT temperature: the r29/d26 candidate (33 °C at coolant 51 °C) is now primary and r26/d23 (-40 °C) is labelled rejected/low-confidence, with one unified r/d naming in the probe, telemetry inference and dashboard. Cluster-ECU probes (odometer, fuel litres, ambient, range, Maintenance Minder) confirmed NO DATA on this car: labelled advanced/no-response and never retried. Paced ISO-TP flow control (ATFCSD 30010A) plus truncation labelling for the 31-byte ECM/TCM replies, so odometer/misfire tails are no longer silently lost. Knock candidate moved to data byte 10 (0.494 on the real frame) and battery-voltage candidate to data byte 6 (14.45 V vs PID 42 14.34 V), both labelled unconfirmed; direct-injection fuel pressure no longer shows implausible values. Service-06 misfire parsing fixed to the CAN TID/UASID/value/min/max layout (real frames decode to 0/1, not 9216). Telemetry fix: candidate pid names now fit the Worker contract (the 18-char sensor name silently dropped every readings batch — sessions arrived, readings stayed 0), raw hex kept to 256 chars, and upload only counts a session sent when the server confirms every reading row was inserted. Opt-in anonymous telemetry remains off by default.
+
+## 2.8.1-telemetry (18 December 2026)
+- **ZR-V Health Honda probe: paced flow control + truncation labelling.** The first in-car probe run showed the generic ELM327 v2.1 clone dropping the tail of every long ECM/TCM reply (stopping at 31 data bytes, before the odometer and misfire bytes), so the probe now asks the module for one ISO-TP frame at a time with a 10 ms separation (ATFCSD 30010A instead of unlimited). A reply that still stops short of the bytes its decoder needs is now labelled الرد اتقطع (the reply was cut) with the received/needed byte counts, in the row and the shared log. CVT temperature still shows both byte candidates. Includes the opt-in anonymous telemetry from 2.8.0-telemetry (off by default).
+
+## 2.7.1-probe (18 December 2026)
+- **ZR-V Health experimental Honda PID probe (تجريبي).** A parked-car, read-only diagnostic pass on the Diagnostics page over Honda's manufacturer readings recorded for the petrol ZR-V (odometer, fuel level in litres, CVT fluid temperature candidates, misfire counters, knock control and more, plus standard service-06 misfire monitors), showing each answer's status, decoded candidate value and raw hex, with a shareable log. Live polling pauses during the probe and normal adapter addressing is restored after every request. Vehicle data definitions from the OBDb (obdb.clutch.engineering), licensed CC BY-SA 4.0.
+
+## 2.7.0 (18 December 2026)
+- **ZR-V Health v2: fuel use and maintenance center (Arabic).** Estimated fuel consumption calculated from the MAF sensor (66) and lambda — instant L/100 km, litres and average per trip, idle fuel, estimated cost at a user-entered price per litre, and calibration against full-tank fill-ups (the car reports neither fuel rate nor fuel level, so this is labelled an estimate until calibrated). A maintenance center with a user-entered odometer advanced by recorded trips, editable service intervals (placeholders, not Honda factory specifications), due/overdue status, service history, and an estimated oil-life percentage adjusted by recorded cold short trips, idling, high load/boost and hot coolant.
+
+## 2.6.0 (18 December 2026)
+- **ZR-V Health.** First version of the fork for the petrol Honda ZR-V 1.5 turbo: Arabic health summary (trouble codes, coolant, charging voltage from PID 42, fuel trims, lambda), metric units and the ZR-V profile by default, and the newer standard readings the car reports — MAF sensor (66) and intake-air sensors (68) now stand in for MAF airflow and intake air, and boost pressure (70) and wastegate position (72) can be graphed.
+
 ## 2.5.36 (16 December 2026)
 - **Gearbox temp on many more makes.** The transmission fluid temperature you could graph and put in a Dashboard readout on a Subaru now works on Ford, Lincoln, Mazda, Toyota, Lexus, Holden, Chevrolet, GMC, Cadillac, Buick, Nissan, Infiniti, Hyundai, Kia, Genesis, Honda and Acura too, using the same reading Enhanced diagnostics already showed on those cars. Choose your car, then find Gearbox temp under Engine in Graphs → Add a graph, or pick it for a readout in Diagnostics → Dashboard readouts.
 - **Newer cars of those makes.** Makers often moved the reading on newer models, so the app now also knows where to find it on 2018 and later Toyotas and Lexuses (Camry, Corolla, RAV4, Kluger, HiLux, LandCruiser 300 and others), Toyota and Lexus hybrids, the GR Yaris and GR Corolla, Ford hybrids (such as the Escape and Kuga hybrids), 2022 and later Chevrolet and GMC trucks, and the 2016 and later Honda Civic. These show in Enhanced diagnostics as well.

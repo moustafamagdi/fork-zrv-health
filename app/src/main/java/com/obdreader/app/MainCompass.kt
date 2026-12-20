@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 /** Shows or hides the strip, wires its setting, and draws whatever heading the feed has. */
 internal fun MainActivity.setupCompass() {
     val strip = findViewById<CompassStripView>(R.id.compassStrip)
-    strip.visibility = if (AppPrefs.compassStrip(prefs)) View.VISIBLE else View.GONE
+    strip.visibility = if (AppPrefs.compassStrip(prefs) && advancedUi()) View.VISIBLE else View.GONE
     strip.setOnClickListener { showCompassSheet() }
     findViewById<MaterialSwitch>(R.id.compassSwitch).apply {
         isChecked = AppPrefs.compassStrip(prefs)
@@ -40,7 +40,7 @@ internal fun MainActivity.setupCompass() {
 internal fun MainActivity.setCompassStrip(on: Boolean) {
     if (AppPrefs.compassStrip(prefs) == on) return
     prefs.edit().putBoolean(AppPrefs.COMPASS_STRIP, on).apply()
-    findViewById<View>(R.id.compassStrip).visibility = if (on) View.VISIBLE else View.GONE
+    findViewById<View>(R.id.compassStrip).visibility = if (on && advancedUi()) View.VISIBLE else View.GONE
     findViewById<MaterialSwitch>(R.id.compassSwitch).let { if (it.isChecked != on) it.isChecked = on }
     android.util.Log.i("OBD2Compass", "strip: ${if (on) "on" else "off"}")
     updateCompassFeed()

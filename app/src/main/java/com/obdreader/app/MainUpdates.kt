@@ -20,6 +20,8 @@ import com.obdreader.app.ui.uiTypeface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // App updates from the GitHub releases, and setup help.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -30,7 +32,7 @@ internal fun MainActivity.showInstallPrompt(confirm: Intent) {
         startActivity(confirm)
     } catch (e: Exception) {
         android.util.Log.i("OBD2Updater", "couldn't open the install prompt: ${e.message}")
-        updateProblem("Android didn't open its Install screen." + (e.message?.let { "\n\nAndroid said: $it" } ?: ""))
+        updateProblem(lt("أندرويد مفتحش شاشة التثبيت بتاعته.", "Android didn't open its Install screen.") + (e.message?.let { lt("\n\nأندرويد قال: $it", "\n\nAndroid said: $it") } ?: ""))
     }
 }
 /** Why an update didn't go through, said plainly, with a way to get the APK by hand. */
@@ -43,7 +45,7 @@ internal fun MainActivity.updateProblem(why: String) {
         .setPositiveButton(R.string.updates_open_page) { _, _ ->
             try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASES_PAGE))) } catch (e: Exception) {}
         }
-        .setNegativeButton("Close", null)
+        .setNegativeButton(lt("إغلاق", "Close"), null)
         .show()
 }
 internal fun MainActivity.showUpdateRow(release: com.obdreader.app.obd.UpdateCheck.Release?) {
@@ -182,19 +184,20 @@ internal fun MainActivity.offerUpdate(release: com.obdreader.app.obd.UpdateCheck
         .setTitle(getString(R.string.updates_available_title, release.version))
         .setView(androidx.core.widget.NestedScrollView(this).apply { addView(body) })
         .setPositiveButton(R.string.updates_update) { _, _ -> downloadAndInstall(release) }
+        .setNeutralButton(lt("تحديث Android Auto (King Installer)", "Android Auto update (King Installer)")) { _, _ -> downloadAndInstall(release, viaKing = true) }
         .setNegativeButton(R.string.updates_later) { _, _ -> prefs.edit().putInt(Updater.SNOOZED_BUILD, release.build).apply() }
         .setOnDismissListener { updateBusy = false }
         .show()
 }
-internal fun MainActivity.downloadAndInstall(release: com.obdreader.app.obd.UpdateCheck.Release) {
-    if (!Updater.canInstall(this)) {
+internal fun MainActivity.downloadAndInstall(release: com.obdreader.app.obd.UpdateCheck.Release, viaKing: Boolean = false) {
+    if (!viaKing && !Updater.canInstall(this)) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.updates_permission_title)
             .setMessage(R.string.updates_permission_body)
             .setPositiveButton(R.string.updates_open_settings) { _, _ ->
                 try { startActivity(Updater.permissionIntent(this)) } catch (e: Exception) { toast(getString(R.string.updates_permission_body)) }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
         return
     }
@@ -215,10 +218,17 @@ internal fun MainActivity.downloadAndInstall(release: com.obdreader.app.obd.Upda
         } catch (e: Exception) { android.util.Log.i("OBD2Updater", "download failed: ${e.message}"); downloadError = e.message; null }
         dialog.dismiss()
         if (file == null) {
-            updateProblem(getString(R.string.updates_download_failed) + (downloadError?.let { "\n\nWhat happened: $it" } ?: ""))
+            updateProblem(getString(R.string.updates_download_failed) + (downloadError?.let { lt("\n\nاللي حصل: $it", "\n\nWhat happened: $it") } ?: ""))
             return@launch
         }
         android.util.Log.i("OBD2Updater", "downloaded ${file.length()} bytes")
+        if (viaKing) {
+            val dir = java.io.File(cacheDir, "exports").apply { mkdirs() }
+            val dest = java.io.File(dir, "ZR-V-Health-${release.version}.apk")
+            try { file.copyTo(dest, overwrite = true); sendApkToKingInstaller(dest) }
+            catch (e: Exception) { updateProblem(lt("معرفتش أبعت التحديث لـKing Installer.", "Couldn't send the update to King Installer.")) }
+            return@launch
+        }
         val handedOver = android.os.SystemClock.elapsedRealtime()
         try {
             Updater.install(this@downloadAndInstall, file, release.build)
@@ -230,7 +240,7 @@ internal fun MainActivity.downloadAndInstall(release: com.obdreader.app.obd.Upda
             }
         } catch (e: Exception) {
             android.util.Log.i("OBD2Updater", "install failed: ${e.message}")
-            updateProblem("Android didn't accept the update." + (e.message?.let { "\n\nAndroid said: $it" } ?: ""))
+            updateProblem(lt("أندرويد مقبلش التحديث.", "Android didn't accept the update.") + (e.message?.let { lt("\n\nأندرويد قال: $it", "\n\nAndroid said: $it") } ?: ""))
         }
     }
 }

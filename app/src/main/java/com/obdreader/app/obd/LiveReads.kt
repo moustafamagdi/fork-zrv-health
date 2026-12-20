@@ -10,6 +10,9 @@ class LiveReads(startMulti: Boolean) {
     var multi: Boolean = startMulti
         private set
 
+    /** Readings that answered neither several-at-a-time nor on their own; not retried every round. */
+    private val silent = mutableSetOf<String>()
+
     /**
      * Reads [wanted] into [values], each one's value by hex (null for one the car didn't answer).
      * Throws [AdapterTimeoutException] if the adapter stops replying; [values] then keeps the
@@ -30,6 +33,21 @@ class LiveReads(startMulti: Boolean) {
                     }
                 }
                 for (p in chunk) values[p.hex] = got[p]
+            }
+            // A partial answer is not proof the rest don't exist: clone adapters can hand back
+            // only the first frame(s) of a multi-frame reply (on the ZR-V that kept RPM and
+            // speed and silently dropped throttle/load/manifold/timing every round). Ask for
+            // each missing reading on its own; if one answers that way, several-at-a-time
+            // can't be trusted on this adapter, so switch to one at a time for the connection.
+            if (multi) {
+                var filled = false
+                for (p in wanted) {
+                    if (values[p.hex] != null) { silent.remove(p.hex); continue }
+                    if (p.hex in silent) continue
+                    val single = c.readPid(p)
+                    if (single != null) { values[p.hex] = single; filled = true } else silent += p.hex
+                }
+                if (filled) multi = false
             }
         }
         if (!multi) {

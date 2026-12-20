@@ -27,7 +27,7 @@ object ModuleScan {
     }
 
     sealed class Answer {
-        data class Codes(val codes: List<Code>) : Answer()
+        data class Codes(val codes: List<Code>, val raw: String? = null) : Answer()
         /** The module answered but said no to the request (it doesn't support that service). */
         object Refused : Answer()
         /** Nothing came back: not fitted, or on a bus the adapter can't reach. */
@@ -200,7 +200,25 @@ object ModuleScan {
 
     /** Commands that set the adapter up for [sweep] (headers on so each answer's address shows) and back. */
     fun sweepSetup(sweep: Sweep): List<String> =
-        listOf("ATH1", "ATCF ${sweep.filter}", "ATCM ${sweep.mask}", "ATST 19") + if (sweep.is29Bit) listOf("ATCP 18") else emptyList()
+        // ATST 0D = ~52 ms wait per silent address (was ATST 19 = ~100 ms): CAN modules
+        // answer well inside the UDS P2 window, so halving the wait roughly halves the
+        // silent-address cost that made a 255-address sweep take about a minute.
+        listOf("ATH1", "ATCF ${sweep.filter}", "ATCM ${sweep.mask}", "ATST 0D") + if (sweep.is29Bit) listOf("ATCP 18") else emptyList()
+
+    /** [preferred] addresses (known/cached ECUs) first, then the rest in sweep order. */
+    fun prioritize(requests: List<String>, preferred: Collection<String>): List<String> {
+        val pref = preferred.filter { it in requests }.distinct()
+        return pref + requests.filter { it !in pref }
+    }
+
+    /** Cache of answering addresses per car: "request=reply;request=reply". */
+    fun encodeCache(found: Map<String, String>): String =
+        found.entries.joinToString(";") { "${it.key}=${it.value}" }
+    fun decodeCache(text: String?): Map<String, String> =
+        text.orEmpty().split(";").mapNotNull { part ->
+            val kv = part.split("=", limit = 2)
+            if (kv.size == 2 && kv[0].isNotBlank() && kv[1].isNotBlank()) kv[0] to kv[1] else null
+        }.toMap()
     fun sweepProbe(request: String): String = "ATSH " + if (request.length == 8) request.substring(2) else request
     fun sweepTeardown(defaultHeader: String?): List<String> =
         listOfNotNull("ATH0", "ATCRA", "ATAR", "ATST 32", defaultHeader?.let { "ATSH $it" })
@@ -414,29 +432,108 @@ object ModuleScan {
     /** A code from the two bytes every OBD-style code is packed into: "P0133", "C1145", "B1342", "U0100". */
     fun decode(hi: Int, lo: Int): String = ElmParser.decodeDtc(String.format(Locale.US, "%02X%02X", hi, lo))
 
+    /** Most codes one module plausibly reports; more means the reply was misread, not a sick car. */
+    const val MAX_CODES_PER_MODULE = 40
+
     /**
-     * Reads a module's reply to [UDS_REQUEST]. Records are four bytes (two-byte code, failure type,
-     * status). Status bit 3: confirmed (stored); bit 2: pending.
+     * Reassembled reply payloads from [lines]. When [expectedReply] is given and the adapter
+     * showed CAN headers (ATH1), only frames from that exact source address count — a broadcast
+     * answer, or another module's answer the receive filter let through, is never attributed to
+     * this module. ISO-TP single/first/consecutive frames are joined by their PCI bytes, and
+     * ELM "N:" framed lines by their numbering. Returns payload byte lists.
      */
-    fun parseUds(lines: List<String>): Answer {
-        if (lines.isEmpty() || ElmParser.errorIn(lines) != null) return Answer.Silent
-        if (ElmParser.extractData(lines, "7F19") != null) return Answer.Refused
-        val data = ElmParser.extractData(lines, "5902") ?: return Answer.Silent
-        val records = data.drop(1).chunked(4).filter { it.size == 4 } // the first byte is the status mask the module supports
-        val codes = records.filter { it[3] and 0x0C != 0 || it[3] and 0x01 != 0 }.map {
-            Code(decode(it[0], it[1]), confirmed = it[3] and 0x08 != 0, pending = it[3] and 0x04 != 0, subtype = it[2])
+    fun payloadsFrom(lines: List<String>, expectedReply: String?): List<List<Int>> {
+        val compact = lines.map { it.replace(" ", "").uppercase(Locale.US) }
+            .filter { it.isNotEmpty() && it.all { c -> c in '0'..'9' || c in 'A'..'F' || c == ':' } }
+        if (expectedReply != null) {
+            val addrs = listOf(expectedReply.uppercase(Locale.US)) +
+                if (expectedReply.length == 8) listOf(expectedReply.substring(2).uppercase(Locale.US)) else emptyList()
+            val framed = compact.mapNotNull { line ->
+                val addr = addrs.firstOrNull { line.startsWith(it) && line.length > it.length } ?: return@mapNotNull null
+                ElmParser.toBytes(line.substring(addr.length)).toList()
+            }
+            if (framed.isNotEmpty()) {
+                val out = mutableListOf<MutableList<Int>>()
+                var expectedLen = -1
+                for (frame in framed) {
+                    if (frame.isEmpty()) continue
+                    when (frame[0] shr 4) {
+                        0 -> { val n = frame[0] and 0x0F; out += frame.drop(1).take(n).toMutableList(); expectedLen = -1 }
+                        1 -> { expectedLen = ((frame[0] and 0x0F) shl 8) or frame.getOrElse(1) { 0 }
+                               out += frame.drop(2).toMutableList() }
+                        2 -> if (out.isNotEmpty() && expectedLen > 0) out.last() += frame.drop(1)
+                        else -> {}
+                    }
+                    if (expectedLen > 0 && out.isNotEmpty() && out.last().size >= expectedLen) {
+                        out[out.lastIndex] = out.last().take(expectedLen).toMutableList(); expectedLen = -1
+                    }
+                }
+                return out.filter { it.isNotEmpty() }
+            }
+            // Headers were requested but none shown (a clone ignoring ATH1): fall through to the
+            // strict headerless parse; identical lists across modules are deduplicated later.
         }
-        return Answer.Codes(codes.distinctBy { it.label })
+        val messages = mutableListOf<StringBuilder>()
+        for (line in compact) {
+            if (line.length >= 2 && line[1] == ':') {
+                if (line[0] == '0' || messages.isEmpty()) messages.add(StringBuilder())
+                messages.last().append(line.substring(2))
+            } else if (line.length % 2 == 0) messages.add(StringBuilder(line))
+        }
+        return messages.map { ElmParser.toBytes(it.toString()).toList() }.filter { it.isNotEmpty() }
     }
 
-    /** Reads a module's reply to [KWP_REQUEST]: a count, then three bytes per code (code, status). */
-    fun parseKwp(lines: List<String>): Answer {
+    /**
+     * Reads a module's reply to [UDS_REQUEST]. The payload must start exactly 59 02 (the service
+     * echo), then the supported-status mask, then whole four-byte records (two-byte code, failure
+     * type, status) — a 59 02 buried inside other data, a ragged length, mostly-invalid records,
+     * or an implausible code count is a misread reply, reported as silence, never as codes.
+     * Status bit 3: confirmed (stored); bit 2: pending; bit 0: test failed now.
+     */
+    fun parseUds(lines: List<String>, expectedReply: String? = null): Answer {
         if (lines.isEmpty() || ElmParser.errorIn(lines) != null) return Answer.Silent
-        if (ElmParser.extractData(lines, "7F18") != null) return Answer.Refused
-        val data = ElmParser.extractData(lines, "58") ?: return Answer.Silent
-        val records = data.drop(1).chunked(3).filter { it.size == 3 && !(it[0] == 0 && it[1] == 0) }
+        val payloads = payloadsFrom(lines, expectedReply)
+        if (payloads.any { it.size >= 2 && it[0] == 0x7F && it[1] == 0x19 }) return Answer.Refused
+        val data = payloads.firstOrNull { it.size >= 2 && it[0] == 0x59 && it[1] == 0x02 } ?: return Answer.Silent
+        if (data.size < 3 || (data.size - 3) % 4 != 0) return Answer.Silent
+        val mask = data[2]
+        val records = data.drop(3).chunked(4)
+        if (records.size > MAX_CODES_PER_MODULE) return Answer.Silent
+        val valid = records.filter { !(it[0] == 0 && it[1] == 0) && it[3] != 0 && it[3] and mask.inv() == 0 }
+        if (records.isNotEmpty() && valid.size * 2 < records.size) return Answer.Silent
+        val codes = valid.filter { it[3] and 0x0D != 0 }.map {
+            Code(decode(it[0], it[1]), confirmed = it[3] and 0x08 != 0, pending = it[3] and 0x04 != 0, subtype = it[2])
+        }
+        return Answer.Codes(codes.distinctBy { it.label }, raw = lines.joinToString(" | "))
+    }
+
+    /** Reads a module's reply to [KWP_REQUEST]: payload starts 58, a count, then three bytes per code. */
+    fun parseKwp(lines: List<String>, expectedReply: String? = null): Answer {
+        if (lines.isEmpty() || ElmParser.errorIn(lines) != null) return Answer.Silent
+        val payloads = payloadsFrom(lines, expectedReply)
+        if (payloads.any { it.size >= 2 && it[0] == 0x7F && it[1] == 0x18 }) return Answer.Refused
+        val data = payloads.firstOrNull { it.isNotEmpty() && it[0] == 0x58 } ?: return Answer.Silent
+        if (data.size < 2 || (data.size - 2) % 3 != 0) return Answer.Silent
+        val count = data[1]
+        val records = data.drop(2).chunked(3)
+        if (count != records.size || count > MAX_CODES_PER_MODULE) return Answer.Silent
+        val valid = records.filter { !(it[0] == 0 && it[1] == 0) }
+        if (records.isNotEmpty() && valid.size * 2 < records.size) return Answer.Silent
         // KWP2000 status bytes vary by maker, so every code it lists is shown as stored.
-        return Answer.Codes(records.map { Code(decode(it[0], it[1]), confirmed = true, pending = false, subtype = null) }.distinctBy { it.label })
+        return Answer.Codes(valid.map { Code(decode(it[0], it[1]), confirmed = true, pending = false, subtype = null) }
+            .distinctBy { it.label }, raw = lines.joinToString(" | "))
+    }
+
+    /**
+     * The same non-empty code list (and raw reply) from two modules is one broadcast answer
+     * attributed twice, not two sick modules: keep it on the first, silence the rest.
+     */
+    fun dedupeBroadcast(results: List<Pair<Module, Answer>>): List<Pair<Module, Answer>> {
+        val seen = mutableSetOf<Pair<List<String>, String?>>()
+        return results.map { (m, a) ->
+            if (a is Answer.Codes && a.codes.isNotEmpty() && !seen.add(a.codes.map { it.label } to a.raw)) m to Answer.Silent
+            else m to a
+        }
     }
 
     /**

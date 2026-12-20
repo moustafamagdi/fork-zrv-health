@@ -28,7 +28,12 @@ class AlertRulesTest {
     }
 
     @Test fun overcharging() {
-        assertEquals(listOf(AlertRules.Kind.OVERCHARGING), run(AlertRules(), 0, 15000, 2000.0, 90.0, 15.6).map { it.kind })
+        assertEquals(listOf(AlertRules.Kind.OVERCHARGING), run(AlertRules(), 0, 15000, 2000.0, 90.0, 15.4).map { it.kind })
+    }
+
+    @Test fun implausibleAdapterVoltageNeverAlerts() {
+        // Uncalibrated ELM327 clone ATRV: 17.2 V on a healthy car.
+        assertTrue(run(AlertRules(), 0, 60000, 2000.0, 90.0, 17.2).isEmpty())
     }
 
     @Test fun onlyCodesThatAppearDuringTheDriveAreNew() {

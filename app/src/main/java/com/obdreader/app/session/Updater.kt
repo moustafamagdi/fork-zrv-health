@@ -26,10 +26,11 @@ import java.net.URL
 object Updater {
 
     /** The repo's name since the owner's account was renamed (CalmAussie → zakwakian, December 2026). */
-    const val REPO = "zakwakian/obd2-reader"
+    const val REPO = "moustafamagdi/fork-zrv-health" // ZR-V Health fork
     private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     const val RELEASES_PAGE = "https://github.com/$REPO/releases/latest"
-    private const val APK_NAME = "OBD2Reader.apk"
+    private const val APK_NAME = "ZR-V-Health.apk"
+    private const val LEGACY_APK_NAME = "OBD2Reader.apk"
 
     const val LAST_CHECK = "update_last_check"
     const val SNOOZED_BUILD = "update_snoozed_build"
@@ -91,7 +92,16 @@ object Updater {
         val notes = try {
             com.obdreader.app.obd.Changelog.parse(changelog()).firstOrNull { it.version == version }?.text ?: ""
         } catch (e: Exception) { "" }
-        UpdateCheck.Release(found, version, build, notes, "https://github.com/$REPO/releases/download/$found/$APK_NAME", 0L, location)
+        val apkName = listOf(APK_NAME, LEGACY_APK_NAME).firstOrNull { name ->
+            try {
+                val probe = (URL("https://github.com/$REPO/releases/download/$found/$name").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"; connectTimeout = 10_000; readTimeout = 15_000
+                    setRequestProperty("User-Agent", "OBD2Reader")
+                }
+                try { probe.responseCode == 200 } finally { probe.disconnect() }
+            } catch (e: Exception) { false }
+        } ?: APK_NAME
+        UpdateCheck.Release(found, version, build, notes, "https://github.com/$REPO/releases/download/$found/$apkName", 0L, location)
     }
 
     private suspend fun fromApi(): UpdateCheck.Release = withContext(Dispatchers.IO) {
@@ -106,7 +116,10 @@ object Updater {
             val tag = json.getString("tag_name")
             val (version, build) = UpdateCheck.parseTag(tag) ?: throw IOException("Unexpected release tag $tag")
             val assets = json.getJSONArray("assets")
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == APK_NAME }
+            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                .sortedByDescending { when (it.optString("name")) { APK_NAME -> 2; LEGACY_APK_NAME -> 1; else -> 0 } }
+                .firstOrNull()
                 ?: throw IOException("The release has no APK")
             UpdateCheck.Release(
                 tag, version, build, UpdateCheck.notes(json.optString("body")),
@@ -126,7 +139,7 @@ object Updater {
     suspend fun download(context: Context, release: UpdateCheck.Release, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = folder(context).apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "OBD2Reader-${release.build}.apk")
+        val file = File(dir, "ZR-V-Health-${release.build}.apk")
         val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000; readTimeout = 30_000; instanceFollowRedirects = true
             setRequestProperty("User-Agent", "OBD2Reader")
@@ -272,7 +285,7 @@ object Updater {
         }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
-            session.openWrite("OBD2Reader.apk", 0, apk.length()).use { out ->
+            session.openWrite(APK_NAME, 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }

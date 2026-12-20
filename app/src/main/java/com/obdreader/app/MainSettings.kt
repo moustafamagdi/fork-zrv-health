@@ -26,6 +26,8 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // Custom readings, market, car and widget readings, and the app icon.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -58,7 +60,7 @@ internal fun MainActivity.showCustomReadings() {
                 values[r] = this
             })
             setOnLongClickListener {
-                MaterialAlertDialogBuilder(this@showCustomReadings).setTitle("Delete ${r.name}?")
+                MaterialAlertDialogBuilder(this@showCustomReadings).setTitle(lt("تحذف ${r.name}؟", "Delete ${r.name}?"))
                     .setPositiveButton(R.string.history_delete) { _, _ -> saveCustom(customReadings().filter { it != r }); sheet.dismiss(); showCustomReadings() }
                     .setNegativeButton(android.R.string.cancel, null).show(); true
             }
@@ -98,11 +100,11 @@ internal fun MainActivity.addCustomReading() {
         }
         box.addView(e); form.addView(box); return e
     }
-    val name = field("Name (e.g. Transmission temp)", false)
-    val req = field("Request, hex (e.g. 221E1C)", true)
-    val hdr = field("Module address, optional (e.g. 7E0)", true)
-    val f = field("Formula (e.g. (A*256+B)/16)", true)
-    val unit = field("Unit (e.g. °C)", false)
+    val name = field(lt("الاسم (مثلًا حرارة الفتيس)", "Name (e.g. Transmission temp)"), false)
+    val req = field(lt("الطلب، هيكس (مثلًا 221E1C)", "Request, hex (e.g. 221E1C)"), true)
+    val hdr = field(lt("عنوان الوحدة، اختياري (مثلًا 7E0)", "Module address, optional (e.g. 7E0)"), true)
+    val f = field(lt("المعادلة (مثلًا (A*256+B)/16)", "Formula (e.g. (A*256+B)/16)"), true)
+    val unit = field(lt("الوحدة (مثلًا °C)", "Unit (e.g. °C)"), false)
     val d = MaterialAlertDialogBuilder(this).setTitle(R.string.custom_add).setView(form)
         .setPositiveButton(R.string.save, null).setNegativeButton(android.R.string.cancel, null).show()
     d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -115,7 +117,7 @@ internal fun MainActivity.addCustomReading() {
     }
 }
 internal fun MainActivity.marketLabel(): String =
-    if (prefs.contains(AppPrefs.MARKET)) AppPrefs.market(prefs).label else "Automatic (${AppPrefs.market(prefs).label})"
+    if (prefs.contains(AppPrefs.MARKET)) AppPrefs.market(prefs).label else lt("تلقائي (${AppPrefs.market(prefs).label})", "Automatic (${AppPrefs.market(prefs).label})")
 /**
  * Diagnostics → Where your car was sold: decides the notes on when OBD2 became required.
  * Automatic follows the phone's country; an imported car follows the market it was built for.
@@ -123,10 +125,10 @@ internal fun MainActivity.marketLabel(): String =
 internal fun MainActivity.showMarketPicker() {
     val all = com.obdreader.app.obd.Market.values()
     val auto = com.obdreader.app.obd.Market.fromCountry(AppPrefs.phoneCountry())
-    val names = listOf("Automatic, from your phone (${auto.label})") + all.map { it.label }
+    val names = listOf(lt("تلقائي، من موبايلك (${auto.label})", "Automatic, from your phone (${auto.label})")) + all.map { it.label }
     val chosen = com.obdreader.app.obd.Market.byName(prefs.getString(AppPrefs.MARKET, null))
     choiceSheet(getString(R.string.market)) { body, sheet ->
-        sheetNote(body, "Decides the notes on when OBD2 became required. An imported car follows the market it was built for.")
+        sheetNote(body, lt("بيحدد الملاحظات عن إمتى بقى OBD2 إلزامي. العربية المستوردة بتتبع السوق اللي اتصنعت له.", "Decides the notes on when OBD2 became required. An imported car follows the market it was built for."))
         sheetOptions(body, names, if (chosen == null) 0 else all.indexOf(chosen) + 1) { i ->
             if (i == 0) prefs.edit().remove(AppPrefs.MARKET).apply() else prefs.edit().putString(AppPrefs.MARKET, all[i - 1].name).apply()
             AppPrefs.applyUnits(prefs)
@@ -146,8 +148,8 @@ internal fun MainActivity.carReadingsLabel(): String =
 internal fun MainActivity.showCarReadings(chosen: MutableList<String>) {
     val all = com.obdreader.app.obd.CarReadings.CHOICES
     placesSheet(
-        getString(R.string.car_readings), "Speed and engine speed always come first. Choose the four tiles after them.",
-        (1..com.obdreader.app.obd.CarReadings.COUNT).map { "Tile ${it + 2}" }, chosen,
+        getString(R.string.car_readings), lt("السرعة وسرعة الموتور دايمًا الأول. اختار الأربع خانات اللي بعدهم.", "Speed and engine speed always come first. Choose the four tiles after them."),
+        (1..com.obdreader.app.obd.CarReadings.COUNT).map { lt("خانة ${it + 2}", "Tile ${it + 2}") }, chosen,
         { all.map { it.key to it.label } }, { com.obdreader.app.obd.CarReadings.label(it) },
         save = { keys ->
             prefs.edit().putString(AppPrefs.CAR_READINGS, com.obdreader.app.obd.CarReadings.encode(keys)).apply()
@@ -169,13 +171,13 @@ internal fun MainActivity.widgetReadingsLabel(): String =
  */
 internal fun MainActivity.showWidgetReadings(chosen: MutableList<String>) {
     val all = com.obdreader.app.obd.WidgetContent.READINGS
-    fun name(k: String?) = k?.let { key -> all.firstOrNull { it.key == key }?.label } ?: "None"
-    val places = listOf("Reading 1 (also the 2 × 1 widget)", "Reading 2", "Reading 3")
+    fun name(k: String?) = k?.let { key -> all.firstOrNull { it.key == key }?.label } ?: lt("مفيش", "None")
+    val places = listOf(lt("قراءة 1 (وهي بتاعة ويدجت 2 × 1 كمان)", "Reading 1 (also the 2 × 1 widget)"), lt("قراءة 2", "Reading 2"), lt("قراءة 3", "Reading 3"))
     val slotsNow: MutableList<String?> = (0 until 3).map { chosen.getOrNull(it) }.toMutableList()
     placesSheet(
         getString(R.string.widget_readings), null, places, slotsNow,
         // Reading 1 is always set; the others can be left empty.
-        { slot -> (if (slot == 0) emptyList() else listOf(null to "None")) + all.map { it.key to it.label } }, { name(it) },
+        { slot -> (if (slot == 0) emptyList() else listOf(null to lt("مفيش", "None"))) + all.map { it.key to it.label } }, { name(it) },
         save = { keys ->
             val list = keys.filterNotNull()
             prefs.edit().putString(com.obdreader.app.widget.ObdWidget.PREF_READINGS, com.obdreader.app.obd.WidgetContent.encodeReadings(list)).apply()
@@ -203,7 +205,7 @@ internal fun MainActivity.showIconPicker() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = sheetPanel(); val p = dp(12f).toInt(); setPadding(p, p, p, p)
             isClickable = true; isFocusable = true
-            contentDescription = icon.name + if (icon == current) ", chosen" else ""
+            contentDescription = icon.name + if (icon == current) lt("، المختارة", ", chosen") else ""
             addView(android.widget.ImageView(this@showIconPicker).apply {
                 setImageDrawable(androidx.core.content.ContextCompat.getDrawable(this@showIconPicker, icon.icon))
                 // The launcher's own shape: a rounded square here, as most phones show it.
@@ -226,7 +228,7 @@ internal fun MainActivity.showIconPicker() {
                 sheet.dismiss()
                 if (icon == current) return@setOnClickListener
                 android.util.Log.i("OBD2Icon", "app icon: ${icon.id}")
-                toast("App icon changed to ${icon.name}. Your home screen can take a few seconds to show it.")
+                toast(lt("أيقونة التطبيق بقت ${icon.name}. الشاشة الرئيسية ممكن تاخد ثواني عشان تظهرها.", "App icon changed to ${icon.name}. Your home screen can take a few seconds to show it."))
                 AppIcons.choose(this@showIconPicker, icon)
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f).toInt() })

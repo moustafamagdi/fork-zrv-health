@@ -28,6 +28,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // Performance timers.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -83,14 +85,14 @@ internal fun MainActivity.showPerformance() {
     body.addView(history)
 
     fun results() = PerformanceTimer.decode(prefs.getString(PREF_PERF_HISTORY, null))
-    fun fmt(r: PerformanceTimer.Result) = String.format(Locale.US, "%.2f s", r.seconds) + (r.trapSpeed?.let { " at ${Units.speedText(it)}" } ?: "")
+    fun fmt(r: PerformanceTimer.Result) = String.format(Locale.US, "%.2f s", r.seconds) + (r.trapSpeed?.let { lt(" عند ${Units.speedText(it)}", " at ${Units.speedText(it)}") } ?: "")
     fun renderHistory() {
         history.removeAllViews()
         val mine = results().filter { it.mode == mode }
         if (mine.isEmpty()) return
         val best = mine.minByOrNull { it.seconds }!!
         history.addView(TextView(this).apply {
-            text = "Best ${mode.label}: ${fmt(best)}"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = uiTypeface(600); setTextColor(themeColor(R.attr.obdTextPrimary))
+            text = lt("الأفضل ${mode.label}: ${fmt(best)}", "Best ${mode.label}: ${fmt(best)}"); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = uiTypeface(600); setTextColor(themeColor(R.attr.obdTextPrimary))
         })
         val day = java.text.SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
         mine.sortedByDescending { it.atMs }.take(5).forEach { r ->
@@ -109,12 +111,12 @@ internal fun MainActivity.showPerformance() {
                 // A start-light countdown, then go (the clock starts when the car moves).
                 if (readyAt == 0L) readyAt = android.os.SystemClock.elapsedRealtime()
                 val n = 3 - ((android.os.SystemClock.elapsedRealtime() - readyAt) / 1000).toInt()
-                big.text = if (n > 0) n.toString() else "GO"
-                status.text = if (mode.from != null) "Ready. The clock starts as you pass ${mode.label.substringBefore("–")} ${mode.label.substringAfterLast(" ")}." else "Ready. The clock starts when the car moves."
+                big.text = if (n > 0) n.toString() else lt("ابدأ", "GO")
+                status.text = if (mode.from != null) lt("جاهز. الساعة هتبدأ أول ما تعدّي ${mode.label.substringBefore("–")} ${mode.label.substringAfterLast(" ")}.", "Ready. The clock starts as you pass ${mode.label.substringBefore("–")} ${mode.label.substringAfterLast(" ")}.") else lt("جاهز. الساعة هتبدأ أول ما العربية تتحرك.", "Ready. The clock starts when the car moves.")
             }
             is PerformanceTimer.State.Running -> {
                 big.text = String.format(Locale.US, "%.1f", s.seconds)
-                status.text = if (mode == PerformanceTimer.Mode.QUARTER) "${s.metres.roundToInt()} m of 402" else "Timing…"
+                status.text = if (mode == PerformanceTimer.Mode.QUARTER) lt("${s.metres.roundToInt()} م من 402", "${s.metres.roundToInt()} m of 402") else lt("بيوقّت…", "Timing…")
             }
             is PerformanceTimer.State.Done -> {
                 // Readings keep arriving after the finish; save and show the result only once.
@@ -123,11 +125,11 @@ internal fun MainActivity.showPerformance() {
                 val r = s.result
                 val previous = results().filter { it.mode == mode }.minOfOrNull { it.seconds }
                 big.text = String.format(Locale.US, "%.2f s", r.seconds)
-                status.text = listOfNotNull(r.trapSpeed?.let { "Trap speed ${Units.speedText(it)}" }, if (previous == null || r.seconds < previous) "New best!" else null).joinToString(" · ").ifEmpty { mode.label }
+                status.text = listOfNotNull(r.trapSpeed?.let { lt("سرعة النهاية ${Units.speedText(it)}", "Trap speed ${Units.speedText(it)}") }, if (previous == null || r.seconds < previous) lt("أفضل وقت جديد!", "New best!") else null).joinToString(" · ").ifEmpty { mode.label }
                 prefs.edit().putString(PREF_PERF_HISTORY, PerformanceTimer.encode((results() + r).takeLast(30))).apply()
                 renderHistory(); again.visibility = View.VISIBLE
             }
-            is PerformanceTimer.State.Aborted -> { big.text = "—"; status.text = "${s.reason}. Run again when you're ready."; again.visibility = View.VISIBLE }
+            is PerformanceTimer.State.Aborted -> { big.text = "—"; status.text = lt("${s.reason}. جرّب تاني لما تكون جاهز.", "${s.reason}. Run again when you're ready."); again.visibility = View.VISIBLE }
         }
     }
     fun arm() {

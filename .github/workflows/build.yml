@@ -72,7 +72,7 @@ jobs:
 
       - name: Check the APK is installable
         run: |
-          cp app/build/outputs/apk/release/app-release.apk OBD2Reader-test.apk
+          cp app/build/outputs/apk/release/app-release.apk ZR-V-Health-test.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
           if "$AAPT" dump badging OBD2Reader-test.apk | grep -q "testOnly"; then
             echo "::error::APK is marked test-only and won't install from a file."; exit 1
@@ -99,8 +99,8 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OBD2Reader-test-apk
-          path: OBD2Reader-test.apk
+          name: ZR-V-Health-test-apk
+          path: ZR-V-Health-test.apk
 
   # Whether this build is a new version that can be released (see .github/scripts/release-check.sh).
   # A push that doesn't raise obdVersion isn't released, so no approval is asked for; a version
@@ -122,7 +122,10 @@ jobs:
           # The newest release, counting pre-releases (one waiting for its install test, or one that
           # failed it), so a version or build number is never used twice. No release at all is fine.
           TAG=$(bash .github/scripts/newest-release.sh) || exit 1
-          bash .github/scripts/release-check.sh "$VERSION" "$CHANGELOG" "$TAG" "${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # ZR-V Health build number = versionCode derived from the version (2.16.9 -> 21609),
+          # matching app/build.gradle.kts and the manual release tags.
+          BUILD=$(echo "$VERSION" | awk -F. '{printf "%d", ($1*10000)+($2*100)+$3}')
+          bash .github/scripts/release-check.sh "$VERSION" "$CHANGELOG" "$TAG" "$BUILD" >> "$GITHUB_OUTPUT"
 
   # Signs and publishes a release. It runs only for main, only for a new version (the check job
   # above), and only after the "release" environment's required reviewer approves it on the run's
@@ -151,9 +154,11 @@ jobs:
           VERSION=$(grep '^obdVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
           CHANGELOG=$(grep -m1 -oE '^## [0-9][0-9.]*' CHANGELOG.md | cut -c4-)
           TAG=$(bash .github/scripts/newest-release.sh) || exit 1
-          OUT=$(bash .github/scripts/release-check.sh "$VERSION" "$CHANGELOG" "$TAG" "${{ github.run_number }}") || exit 1
+          BUILD=$(echo "$VERSION" | awk -F. '{printf "%d", ($1*10000)+($2*100)+$3}')
+          echo "BUILD_NUMBER=$BUILD" >> "$GITHUB_ENV"
+          OUT=$(bash .github/scripts/release-check.sh "$VERSION" "$CHANGELOG" "$TAG" "$BUILD") || exit 1
           if [ "$OUT" != "publish=true" ]; then
-            echo "::error::$TAG was published since this build was checked, so build ${{ github.run_number }} isn't released. Raise obdVersion to release again."; exit 1
+            echo "::error::$TAG was published since this build was checked, so build $BUILD isn't released. Raise obdVersion to release again."; exit 1
           fi
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -212,28 +217,28 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.jks"
 
       # The certificate every release must carry (also in the README, so anyone can check their download).
-      # Since 2.5.0: the key behind the earlier certificate was lost, so releases moved to a new one.
+      # ZR-V Health persistent release key, first used in 2.11.2. See README.
       - name: Check the APK is signed with the release key and installable
         env:
-          EXPECTED_CERT_SHA256: 67eb2dd363dd994f7fe4b3a747564d2c2ccb52e5ad4953c3391bd24e412d04c2
+          EXPECTED_CERT_SHA256: c9dc3ceb18da5e047615795eb1b78d4caeed585490582646d47e76105f72ee44
         run: |
-          cp app/build/outputs/apk/release/app-release.apk OBD2Reader.apk
+          cp app/build/outputs/apk/release/app-release.apk ZR-V-Health.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          CERTS=$("$APKSIGNER" verify --verbose --print-certs OBD2Reader.apk)
+          CERTS=$("$APKSIGNER" verify --verbose --print-certs ZR-V-Health.apk)
           echo "$CERTS"
           if ! echo "$CERTS" | grep -q "certificate SHA-256 digest: $EXPECTED_CERT_SHA256"; then
             echo "::error::The APK isn't signed with the release certificate, so it isn't published."; exit 1
           fi
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
-          if "$AAPT" dump badging OBD2Reader.apk | grep -q "testOnly"; then
+          if "$AAPT" dump badging ZR-V-Health.apk | grep -q "testOnly"; then
             echo "::error::APK is marked test-only and won't install from a file."; exit 1
           fi
-          sha256sum OBD2Reader.apk
+          sha256sum ZR-V-Health.apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OBD2Reader-apk
-          path: OBD2Reader.apk
+          name: ZR-V-Health-apk
+          path: ZR-V-Health.apk
 
       # Release notes: the newest CHANGELOG.md entry, then how to install.
       - name: Write release notes
@@ -248,14 +253,14 @@ jobs:
           } > release-body.md
 
       # Published as a pre-release: phones aren't offered it, and the "latest" download link
-      # (https://github.com/<you>/<repo>/releases/latest/download/OBD2Reader.apk) still gives the
+      # (https://github.com/<you>/<repo>/releases/latest/download/ZR-V-Health.apk) still gives the
       # previous version, until the install test passes and makes this the latest release.
       - name: Publish a pre-release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          tag_name: v${{ env.APP_VERSION }}-build${{ github.run_number }}
-          name: OBD2 Reader ${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          tag_name: v${{ env.APP_VERSION }}-build${{ env.BUILD_NUMBER }}
+          name: ZR-V Health ${{ env.APP_VERSION }} (build ${{ env.BUILD_NUMBER }})
           body_path: release-body.md
-          files: OBD2Reader.apk
+          files: ZR-V-Health.apk
           prerelease: true
           make_latest: false

@@ -35,6 +35,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
+
 // Diagnostics groups and the deeper checks: recordings, code history, cleared codes, modules, enhanced readings, EV battery.
 // Split out of MainActivity to keep it a readable size. These are MainActivity's own functions,
 // unchanged apart from being written as extensions, so they run on the activity exactly as before.
@@ -50,11 +52,11 @@ import kotlinx.coroutines.launch
  */
 internal fun MainActivity.setupGroups() {
     val groups = listOf(
-        Triple("car", "Car and connection", listOf(R.id.carRow, R.id.vinPrivacyRow, R.id.marketRow, R.id.protocolRow, R.id.reconnectRow, R.id.fasterRow, R.id.repliesRow, R.id.routeRow, R.id.logCard)),
-        Triple("checks", "Deeper checks", listOf(R.id.scanRow, R.id.clearedRow, R.id.historyRow, R.id.readinessRow, R.id.testsRow, R.id.modulesRow, R.id.enhancedRow, R.id.evRow, R.id.customRow, R.id.alertsRow)),
-        Triple("display", "Display and readings", listOf(R.id.unitsRow, R.id.slotsRow, R.id.widgetRow, R.id.autoRow, R.id.pipRow, R.id.compassRow, R.id.appIconRow)),
-        Triple("backup", "Back up", listOf(R.id.backupRow)),
-        Triple("help", "Help and feedback", listOf(R.id.helpRow, R.id.reportRow, R.id.ideaRow, R.id.updatesRow)),
+        Triple("car", lt("العربية والاتصال", "Car and connection"), listOf(R.id.carRow, R.id.vinPrivacyRow, R.id.marketRow, R.id.protocolRow, R.id.reconnectRow, R.id.fasterRow, R.id.repliesRow, R.id.routeRow, R.id.logCard)),
+        Triple("checks", lt("فحوصات أعمق", "Deeper checks"), listOf(R.id.scanRow, R.id.clearedRow, R.id.historyRow, R.id.readinessRow, R.id.testsRow, R.id.modulesRow, R.id.enhancedRow, R.id.evRow, R.id.customRow, R.id.alertsRow)),
+        Triple("display", lt("العرض والقراءات", "Display and readings"), listOf(R.id.unitsRow, R.id.slotsRow, R.id.widgetRow, R.id.autoRow, R.id.pipRow, R.id.compassRow, R.id.appIconRow)),
+        Triple("backup", lt("النسخ الاحتياطي", "Back up"), listOf(R.id.backupRow)),
+        Triple("help", lt("المساعدة والملاحظات", "Help and feedback"), listOf(R.id.helpRow, R.id.reportRow, R.id.ideaRow, R.id.updatesRow)),
     )
     val parent = findViewById<View>(R.id.carRow).parent as ViewGroup
     // The old "Connection" heading sat above the first of these rows: the sections replace it.
@@ -74,7 +76,7 @@ internal fun MainActivity.setupGroups() {
         val names = rows.mapNotNull { rowTitle(it) }
         // Closed to start with, except Car and connection until a car is chosen (that's the first thing to set).
         val open = prefs.getBoolean("group_$key", key == "car" && AppPrefs.savedCar(prefs) == null)
-        val box = LinearLayout(this).apply {
+        val box = LinearLayout(this).apply { tag = "advBox"
             orientation = LinearLayout.VERTICAL; visibility = if (open) View.VISIBLE else View.GONE
             rows.forEach { r -> addView(r, (r.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply { topMargin = dp(6f).toInt() }) }
         }
@@ -82,7 +84,7 @@ internal fun MainActivity.setupGroups() {
             setImageResource(R.drawable.ic_chevron_right); rotation = if (open) 270f else 90f
             imageTintList = ColorStateList.valueOf(themeColor(R.attr.obdAccent)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val header = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply { tag = "advHeader"
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             isClickable = true; isFocusable = true
             background = android.util.TypedValue().let { tv -> theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); androidx.core.content.ContextCompat.getDrawable(this@setupGroups, tv.resourceId) }
@@ -98,7 +100,7 @@ internal fun MainActivity.setupGroups() {
                 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(chevron, LinearLayout.LayoutParams(dp(28f).toInt(), dp(28f).toInt()))
-            fun describe(isOpen: Boolean) { contentDescription = "$title, " + if (isOpen) "expanded" else "collapsed" }
+            fun describe(isOpen: Boolean) { contentDescription = "$title, " + if (isOpen) lt("مفتوح", "expanded") else lt("مقفول", "collapsed") }
             describe(open)
             setOnClickListener {
                 val nowOpen = box.visibility != View.VISIBLE
@@ -111,7 +113,7 @@ internal fun MainActivity.setupGroups() {
         val lp = { top: Int -> LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top.toFloat()).toInt() } }
         parent.addView(header, at++, lp(if (key == "car") 20 else 10))
         parent.addView(box, at++, lp(0))
-        parent.addView(View(this).apply { setBackgroundColor(themeColor(R.attr.obdTextSecondary)); alpha = 0.2f }, at++, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { topMargin = dp(12f).toInt() })
+        parent.addView(View(this).apply { tag = "advHeader"; setBackgroundColor(themeColor(R.attr.obdTextSecondary)); alpha = 0.2f }, at++, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { topMargin = dp(12f).toInt() })
     }
 }
 /** The first line of a row (its name), for its section's summary. */
@@ -159,7 +161,7 @@ internal fun MainActivity.setupDeeperChecks() {
     row(R.id.clearedRow, getString(R.string.cleared_title), getString(R.string.cleared_help)) { runCheck(getString(R.string.cleared_title)) { showClearedCheck() } }
     row(R.id.readinessRow, getString(R.string.readiness_title), getString(R.string.readiness_help)) { runCheck(getString(R.string.readiness_title)) { showReadiness() } }
     row(R.id.testsRow, getString(R.string.tests_title), getString(R.string.tests_help)) { runCheck(getString(R.string.tests_title)) { showTestResults() } }
-    row(R.id.modulesRow, getString(R.string.modules_title), getString(R.string.modules_help)) { runCheck(getString(R.string.modules_title), "Asking each module in turn. This can take half a minute.") { showModules() } }
+    row(R.id.modulesRow, getString(R.string.modules_title), getString(R.string.modules_help)) { runCheck(getString(R.string.modules_title), lt("بيسأل كل وحدة بالدور. ده ممكن ياخد نص دقيقة.", "Asking each module in turn. This can take half a minute.")) { showModules() } }
     row(R.id.enhancedRow, getString(R.string.enhanced_title), getString(R.string.enhanced_help)) { runCheck(getString(R.string.enhanced_title)) { showEnhanced() } }
     row(R.id.evRow, getString(R.string.ev_title), getString(R.string.ev_help)) { runCheck(getString(R.string.ev_title)) { showEvBattery() } }
     row(R.id.customRow, getString(R.string.custom_title), getString(R.string.custom_help)) { showCustomReadings() }
@@ -206,8 +208,8 @@ internal fun MainActivity.recordingActions(file: java.io.File, parent: BottomShe
         })
         if (rec == null) sheetNote(body, getString(R.string.replies_unreadable))
         rec?.let { r ->
-            val made = listOfNotNull(r.app?.let { "Made by OBD2 Reader $it" }, com.obdreader.app.session.ReplyRecordings.madeText(r.made)?.let { "on $it" }).joinToString(" ")
-            sheetNote(body, listOf(made, String.format(Locale.getDefault(), "%,d requests", r.exchanges.size)).filter { it.isNotEmpty() }.joinToString(". ") + ".")
+            val made = listOfNotNull(r.app?.let { lt("اتعمل بـOBD2 Reader $it", "Made by OBD2 Reader $it") }, com.obdreader.app.session.ReplyRecordings.madeText(r.made)?.let { lt("في $it", "on $it") }).joinToString(" ")
+            sheetNote(body, listOf(made, String.format(Locale.getDefault(), lt("%,d طلب", "%,d requests"), r.exchanges.size)).filter { it.isNotEmpty() }.joinToString(". ") + ".")
         }
         val buttons = mutableListOf<Pair<String, () -> Unit>>()
         if (rec != null) buttons += getString(R.string.replies_replay) to { sheet.dismiss(); parent.dismiss(); replay(file, rec) }
@@ -215,7 +217,7 @@ internal fun MainActivity.recordingActions(file: java.io.File, parent: BottomShe
             sheet.dismiss()
             // Shared from the exports folder (the one the file provider serves), never from the recordings folder itself.
             val copy = try { Exports.exportFile(this, "OBD2Reader_" + file.name).also { file.copyTo(it, overwrite = true) } } catch (e: Exception) { null }
-            if (copy == null) toast(getString(R.string.file_save_failed)) else offerFile(copy, "OBD2 Reader recording")
+            if (copy == null) toast(getString(R.string.file_save_failed)) else offerFile(copy, lt("تسجيل OBD2 Reader", "OBD2 Reader recording"))
         }
         sheetStackedButtons(body, buttons, getString(R.string.history_delete) to {
             MaterialAlertDialogBuilder(this)
@@ -294,15 +296,15 @@ internal fun MainActivity.showCodeHistory() {
     }
 }
 /** Shows a "please wait" while [work] asks the car, then its sheet; says so if the car stops answering. */
-internal fun MainActivity.runCheck(title: String, message: String = "Asking your car. This takes a few seconds.", work: suspend () -> Unit) {
-    if (!ObdSession.state.value.isConnected) { toast("Connect to your car first."); return }
+internal fun MainActivity.runCheck(title: String, message: String = lt("بيسأل عربيتك. ده بياخد ثواني.", "Asking your car. This takes a few seconds."), work: suspend () -> Unit) {
+    if (!ObdSession.state.value.isConnected) { toast(lt("وصّل عربيتك الأول.", "Connect to your car first.")); return }
     val wait = MaterialAlertDialogBuilder(this).setTitle(title)
         .setView(com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
             isIndeterminate = true; setPadding(dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt(), dp(8f).toInt())
         })
         .setMessage(message).setCancelable(false).show()
     lifecycleScope.launch {
-        try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { toast("The car stopped answering. Try again.") }
+        try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { toast(lt("العربية بطلت ترد. جرّب تاني.", "The car stopped answering. Try again.")) }
         finally { wait.dismiss() }
     }
 }
@@ -334,29 +336,29 @@ internal suspend fun MainActivity.showClearedCheck() {
     infoSheet(getString(R.string.cleared_title)) { heading, line, _ ->
         line(check.headline(), false)
         check.notes().forEach { line(it, false) }
-        heading("What the car counts")
+        heading(lt("اللي العربية بتعدّه", "What the car counts"))
         check.lines().forEach { (k, v) -> line("$k: $v", v == com.obdreader.app.obd.ClearedCheck.NA) }
-        heading("What this means")
-        line("When trouble codes are cleared, the engine computer starts these counts again from zero. Very small numbers on a car for sale can mean a fault was cleared to hide the warning light until it comes back.", true)
+        heading(lt("ده معناه إيه", "What this means"))
+        line(lt("لما أكواد الأعطال بتتمسح، كمبيوتر الموتور بيبدأ العدّادات دي من الصفر تاني. أرقام صغيرة أوي في عربية معروضة للبيع ممكن تعني إن عطل اتمسح عشان يخفي لمبة التحذير لحد ما ترجع.", "When trouble codes are cleared, the engine computer starts these counts again from zero. Very small numbers on a car for sale can mean a fault was cleared to hide the warning light until it comes back."), true)
         line(com.obdreader.app.obd.ClearedCheck.CAVEAT, true)
-        line("It's also in the code report when you share it.", true)
+        line(lt("وهي موجودة كمان في تقرير الأكواد لما تشاركه.", "It's also in the code report when you share it."), true)
     }
 }
 internal suspend fun MainActivity.showReadiness() {
     val r = ObdSession.readReadiness()
     val cal = ObdSession.readCalibrationIds()
-    if (r == null) { toast("The car didn't report its readiness monitors."); return }
+    if (r == null) { toast(lt("العربية مبلغتش عن مراقبات الجاهزية بتاعتها.", "The car didn't report its readiness monitors.")); return }
     android.util.Log.i("OBD2Deep", "readiness: ${r.summary()}")
     infoSheet(getString(R.string.readiness_title)) { heading, line, _ ->
-        line(r.summary() + ". Check-engine light " + (if (r.milOn) "on" else "off") + ", ${r.codeCount} stored ${if (r.codeCount == 1) "code" else "codes"}.", false)
-        heading("Monitors")
+        line(r.summary() + lt(". لمبة فحص الموتور ", ". Check-engine light ") + (if (r.milOn) lt("منوّرة", "on") else lt("مطفية", "off")) + lt("، و${r.codeCount} كود متخزّن.", ", ${r.codeCount} stored ${if (r.codeCount == 1) "code" else "codes"}."), false)
+        heading(lt("المراقبات", "Monitors"))
         r.monitors.forEach { m ->
             line((if (m.state == Readiness.State.COMPLETE) "✓  " else "…  ") + "${m.name}: ${m.state.label}", m.state == Readiness.State.COMPLETE)
             line("     ${m.about}", true)
         }
-        heading("What this means")
-        line("The engine computer runs these checks by itself as you drive. They reset whenever the codes are cleared or the battery is disconnected, and finish again after a few days of normal driving, town and highway. An emissions inspection usually wants them complete.", true)
-        if (cal.isNotEmpty()) { heading("Engine computer software (calibration ID)"); cal.forEach { line(it, false) } }
+        heading(lt("ده معناه إيه", "What this means"))
+        line(lt("كمبيوتر الموتور بيشغّل الفحوصات دي لوحده وانت سايق. بتتصفّر كل ما الأكواد تتمسح أو البطارية تتفصل، وبتخلص تاني بعد كام يوم سواقة عادية، مدينة وطريق سريع. فحص العادم غالبًا بيحتاجها كاملة.", "The engine computer runs these checks by itself as you drive. They reset whenever the codes are cleared or the battery is disconnected, and finish again after a few days of normal driving, town and highway. An emissions inspection usually wants them complete."), true)
+        if (cal.isNotEmpty()) { heading(lt("سوفت وير كمبيوتر الموتور (رقم المعايرة)", "Engine computer software (calibration ID)")); cal.forEach { line(it, false) } }
     }
 }
 internal suspend fun MainActivity.showTestResults() {
@@ -364,17 +366,17 @@ internal suspend fun MainActivity.showTestResults() {
     android.util.Log.i("OBD2Deep", "self-tests: ${results?.size ?: "not CAN"}")
     infoSheet(getString(R.string.tests_title)) { heading, line, _ ->
         when {
-            results == null -> line("Self-test results are read on CAN cars (most from 2008, many earlier). This car uses an older protocol, where each maker sets out these results its own way.", true)
-            results.isEmpty() -> line("The car didn't report any self-test results.", true)
+            results == null -> line(lt("نتائج الفحص الذاتي بتتقرا في عربيات CAN (معظمها من 2008، وكتير قبل كده). العربية دي بتستخدم بروتوكول أقدم، وكل شركة بترتّب النتائج دي بطريقتها.", "Self-test results are read on CAN cars (most from 2008, many earlier). This car uses an older protocol, where each maker sets out these results its own way."), true)
+            results.isEmpty() -> line(lt("العربية مبلغتش عن أي نتائج فحص ذاتي.", "The car didn't report any self-test results."), true)
             else -> {
                 val fails = results.count { !it.passed }
-                line(if (fails == 0) "All ${results.size} tests within their limits." else "$fails of ${results.size} tests outside their limits.", false)
+                line(if (fails == 0) lt("كل الـ${results.size} فحص جوه حدودهم.", "All ${results.size} tests within their limits.") else lt("$fails من ${results.size} فحص بره حدودهم.", "$fails of ${results.size} tests outside their limits."), false)
                 results.groupBy { it.mid }.forEach { (_, list) ->
                     heading(list.first().monitor)
-                    list.forEach { t -> line("${if (t.passed) "✓" else "✗"}  Test ${String.format(Locale.US, "%02X", t.tid)}: ${t.text()}", t.passed) }
+                    list.forEach { t -> line("${if (t.passed) "✓" else "✗"}  ${lt("اختبار", "Test")} ${String.format(Locale.US, "%02X", t.tid)}: ${t.text()}", t.passed) }
                 }
-                heading("What this means")
-                line("These are the engine computer's own measurements from the last time it ran each check, with the limits they must stay between. A result close to a limit can show a part wearing out before it sets a trouble code. The test numbers are the maker's own, so what each one measures isn't always published.", true)
+                heading(lt("ده معناه إيه", "What this means"))
+                line(lt("دي قياسات كمبيوتر الموتور نفسه من آخر مرة شغّل فيها كل فحص، مع الحدود اللي لازم تفضل بينها. نتيجة قريبة من حد ممكن تبيّن قطعة بتتآكل قبل ما تعمل كود عطل. أرقام الفحوصات بتاعة الشركة نفسها، فاللي كل واحد بيقيسه مش دايمًا منشور.", "These are the engine computer's own measurements from the last time it ran each check, with the limits they must stay between. A result close to a limit can show a part wearing out before it sets a trouble code. The test numbers are the maker's own, so what each one measures isn't always published."), true)
             }
         }
     }
@@ -395,20 +397,20 @@ internal fun MainActivity.moduleSheet(results: List<Pair<ModuleScan.Module, Modu
     val model = ObdSession.carModel(this); val engine = ObdSession.carEngine(this)
     infoSheet(getString(R.string.modules_title)) { heading, line, body ->
         if (results == null) {
-            line("Other modules are read on CAN cars (most from 2008), and on Fords and Mazdas that use J1850. This car uses an older protocol, where only the engine computer can be reached with a standard adapter.", true)
+            line(lt("الوحدات التانية بتتقرا في عربيات CAN (معظمها من 2008)، وفي فورد ومازدا اللي بتستخدم J1850. العربية دي بتستخدم بروتوكول أقدم، وكمبيوتر الموتور بس هو اللي يتوصل له بأدابتر عادي.", "Other modules are read on CAN cars (most from 2008), and on Fords and Mazdas that use J1850. This car uses an older protocol, where only the engine computer can be reached with a standard adapter."), true)
             return@infoSheet
         }
         val all = results + found.orEmpty()
         val total = all.sumOf { (it.second as? ModuleScan.Answer.Codes)?.codes?.size ?: 0 }
-        line(if (total == 0) "No codes in the modules that answered." else "$total ${if (total == 1) "code" else "codes"} found.", false)
+        line(if (total == 0) lt("مفيش أكواد في الوحدات اللي ردّت.", "No codes in the modules that answered.") else lt("اتلاقى $total كود.", "$total ${if (total == 1) "code" else "codes"} found."), false)
         fun show(list: List<Pair<ModuleScan.Module, ModuleScan.Answer>>) = list.forEach { (m, a) ->
             heading(m.name)
             when (a) {
-                is ModuleScan.Answer.Codes -> if (a.codes.isEmpty()) line("No codes", true) else a.codes.forEach { c ->
-                    line("${c.label}  ${c.text ?: DtcLibrary.lookup(c.code, make, year, model, engine).title}" + if (c.pending && !c.confirmed) " (pending)" else " (stored)", false)
+                is ModuleScan.Answer.Codes -> if (a.codes.isEmpty()) line(lt("مفيش أكواد", "No codes"), true) else a.codes.forEach { c ->
+                    line("${c.label}  ${c.text ?: DtcLibrary.lookup(c.code, make, year, model, engine).title}" + if (c.pending && !c.confirmed) lt(" (لسه مش مؤكد)", " (pending)") else lt(" (متخزّن)", " (stored)"), false)
                 }
-                ModuleScan.Answer.Refused -> line("Answered, but doesn't share its codes this way.", true)
-                ModuleScan.Answer.Silent -> line("Didn't answer: not fitted, or on a part of the car's network the adapter can't reach.", true)
+                ModuleScan.Answer.Refused -> line(lt("ردّت، بس مش بتشارك أكوادها بالطريقة دي.", "Answered, but doesn't share its codes this way."), true)
+                ModuleScan.Answer.Silent -> line(lt("مردتش: مش راكبة، أو على جزء من شبكة العربية الأدابتر مش قادر يوصله.", "Didn't answer: not fitted, or on a part of the car's network the adapter can't reach."), true)
             }
         }
         val volvo = ObdSession.isVolvoD3B0(this)
@@ -417,29 +419,29 @@ internal fun MainActivity.moduleSheet(results: List<Pair<ModuleScan.Module, Modu
             // Only the modules this car has: the rest are listed together, not one "didn't answer" each.
             val answered = results.filter { it.second !is ModuleScan.Answer.Silent }
             if (ObdSession.volvoAdapterRefused) {
-                line("Your adapter can't wake Volvo's own modules: it doesn't support the command they need, which many cheap clones leave out. Adapters that can: OBDLink (MX+, LX, EX), BAFX and Veepeak OBDCheck BLE+. Everything else in the app still works with your adapter.", false)
+                line(lt("الأدابتر بتاعك مش قادر يصحّي وحدات فولفو نفسها: مش بيدعم الأمر اللي محتاجاه، ونسخ رخيصة كتير بتشيله. أدابترات تقدر: OBDLink (MX+ وLX وEX) وBAFX وVeepeak OBDCheck BLE+. كل حاجة تانية في التطبيق شغالة مع الأدابتر بتاعك.", "Your adapter can't wake Volvo's own modules: it doesn't support the command they need, which many cheap clones leave out. Adapters that can: OBDLink (MX+, LX, EX), BAFX and Veepeak OBDCheck BLE+. Everything else in the app still works with your adapter."), false)
             } else {
                 show(answered)
                 if (answered.none { it.first.request in com.obdreader.app.obd.VolvoD3B0.ENGINES }) {
-                    heading("Engine")
-                    line("Your engine's codes are on the Diagnostics tab. This engine (such as the turbo 850's Motronic 4.3) reports them with standard OBD2 rather than Volvo's own protocol, and the app reads those on every car.", true)
+                    heading(lt("الموتور", "Engine"))
+                    line(lt("أكواد موتورك في تبويب التشخيص. الموتور ده (زي Motronic 4.3 بتاع 850 التيربو) بيبلّغ عنها بـOBD2 العادي بدل بروتوكول فولفو نفسه، والتطبيق بيقرا دول في كل عربية.", "Your engine's codes are on the Diagnostics tab. This engine (such as the turbo 850's Motronic 4.3) reports them with standard OBD2 rather than Volvo's own protocol, and the app reads those on every car."), true)
                 }
                 if (answered.none { it.first.request == com.obdreader.app.obd.VolvoD3B0.COMBI.address }) {
                     heading(com.obdreader.app.obd.VolvoD3B0.COMBI.name)
-                    line("Didn't answer. Some 1996–97 850s have a Yazaki-made cluster that doesn't talk through the OBD2 port; its warning lights still work as normal.", true)
+                    line(lt("مردتش. بعض عربيات 850 موديل 1996–97 فيها عدادات من Yazaki مش بتتكلم من منفذ OBD2؛ لمبات التحذير بتاعتها شغالة عادي.", "Didn't answer. Some 1996–97 850s have a Yazaki-made cluster that doesn't talk through the OBD2 port; its warning lights still work as normal."), true)
                 }
                 val skip = com.obdreader.app.obd.VolvoD3B0.ENGINES + com.obdreader.app.obd.VolvoD3B0.COMBI.address
                 val missing = results.filter { it.second is ModuleScan.Answer.Silent && it.first.request !in skip }
-                if (missing.isNotEmpty()) line("Not on this car (or not answering): " + missing.joinToString(", ") { it.first.name } + ".", true)
+                if (missing.isNotEmpty()) line(lt("مش في العربية دي (أو مش بترد): ", "Not on this car (or not answering): ") + missing.joinToString(", ") { it.first.name } + ".", true)
             }
-            heading("About Volvo module codes")
-            line("Read with Volvo's own keyword D3 B0 protocol, which these 1996–2000 cars use. The airbag module is never asked. Code meanings come from Volvo owners' work (jonesrh.info) and aren't Volvo's official list.", true)
+            heading(lt("عن أكواد وحدات فولفو", "About Volvo module codes"))
+            line(lt("اتقرت ببروتوكول فولفو نفسه D3 B0، اللي عربيات 1996–2000 دي بتستخدمه. وحدة الإيرباج عمرها ما بتتسأل. معاني الأكواد جاية من شغل ملاك فولفو (jonesrh.info) ومش قائمة فولفو الرسمية.", "Read with Volvo's own keyword D3 B0 protocol, which these 1996–2000 cars use. The airbag module is never asked. Code meanings come from Volvo owners' work (jonesrh.info) and aren't Volvo's official list."), true)
         } else if (found != null) {
             body.addView(TextView(this).apply {
-                text = "Found by searching"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = titleTypeface(); setTextColor(themeColor(R.attr.obdTextPrimary))
+                text = lt("اتلاقت بالبحث", "Found by searching"); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = titleTypeface(); setTextColor(themeColor(R.attr.obdTextPrimary))
                 setPadding(0, dp(24f).toInt(), 0, 0)
             })
-            if (found.isEmpty()) line("No other modules answered.", true) else show(found)
+            if (found.isEmpty()) line(lt("مفيش وحدات تانية ردّت.", "No other modules answered."), true) else show(found)
         } else {
             body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = getString(R.string.modules_search); setTextColor(themeColor(R.attr.obdAccentText))
@@ -454,24 +456,27 @@ internal fun MainActivity.moduleSheet(results: List<Pair<ModuleScan.Module, Modu
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16f).toInt() })
             line(getString(R.string.modules_second_help), true)
         }
-        heading("About this")
-        line("Read-only: the app asks each module for its codes and never clears them. Airbag modules are never asked. Codes starting C (chassis), B (body) or U (network) with a 1 after the letter are the maker's own; look them up in your maker's service information.", true)
+        heading(lt("عن ده", "About this"))
+        line(lt("قراءة بس: التطبيق بيسأل كل وحدة عن أكوادها وعمره ما بيمسحها. وحدات الإيرباج عمرها ما بتتسأل. الأكواد اللي بتبدأ بـC (شاسيه) أو B (هيكل) أو U (شبكة) وبعد الحرف 1 دي بتاعة الشركة نفسها؛ دوّر عليها في معلومات صيانة شركتك.", "Read-only: the app asks each module for its codes and never clears them. Airbag modules are never asked. Codes starting C (chassis), B (body) or U (network) with a 1 after the letter are the maker's own; look them up in your maker's service information."), true)
     }
 }
 /** "Search every address", with a progress bar, then the sheet again with what it found. */
 internal fun MainActivity.searchAllModules(results: List<Pair<ModuleScan.Module, ModuleScan.Answer>>) {
-    if (!ObdSession.state.value.isConnected) { toast("Connect to your car first."); return }
+    if (!ObdSession.state.value.isConnected) { toast(lt("وصّل عربيتك الأول.", "Connect to your car first.")); return }
     currentSheet?.dismiss()
     val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
         isIndeterminate = false; max = 100; setPadding(dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt(), dp(8f).toInt())
     }
     val wait = MaterialAlertDialogBuilder(this).setTitle(R.string.modules_search).setView(bar)
-        .setMessage("Asking every module address in turn. This takes about a minute.").setCancelable(false).show()
+        .setMessage(lt("بيسأل كل عنوان وحدة بالدور، والمعروفة الأول.", "Asking every module address in turn, known ones first.")).setCancelable(false).show()
     lifecycleScope.launch {
         try {
             val known = results.filter { it.second !is ModuleScan.Answer.Silent }.map { it.first.request }.toSet()
             val found = ObdSession.searchModules(this@searchAllModules, known) { done, total ->
-                runOnUiThread { bar.setProgressCompat(if (total == 0) 100 else done * 100 / total, true) }
+                runOnUiThread {
+                    bar.setProgressCompat(if (total == 0) 100 else done * 100 / total, true)
+                    wait.setMessage(lt("اتسأل $done من $total عنوان…", "Asked $done of $total addresses…"))
+                }
             }
             logModules(found, "search")
             foundModules = found.orEmpty().filter { it.second !is ModuleScan.Answer.Silent }.map { it.first }
@@ -480,19 +485,19 @@ internal fun MainActivity.searchAllModules(results: List<Pair<ModuleScan.Module,
             val foundReq = found.orEmpty().map { it.first.request }.toSet()
             moduleSheet(results.filter { it.first.request !in foundReq }, found.orEmpty())
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            wait.dismiss(); toast("The car stopped answering. Try again.")
+            wait.dismiss(); toast(lt("العربية بطلت ترد. جرّب تاني.", "The car stopped answering. Try again."))
         }
     }
 }
 /** "Search the second network" (Fords and Mazdas, STN adapters), with a progress bar, then its own sheet. */
 internal fun MainActivity.searchSecondNetwork() {
-    if (!ObdSession.state.value.isConnected) { toast("Connect to your car first."); return }
+    if (!ObdSession.state.value.isConnected) { toast(lt("وصّل عربيتك الأول.", "Connect to your car first.")); return }
     currentSheet?.dismiss()
     val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
         isIndeterminate = false; max = 100; setPadding(dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt(), dp(8f).toInt())
     }
     val wait = MaterialAlertDialogBuilder(this).setTitle(R.string.modules_second).setView(bar)
-        .setMessage("Asking every module address on the second network in turn. This takes about a minute.").setCancelable(false).show()
+        .setMessage(lt("بيسأل كل عنوان وحدة على الشبكة التانية بالدور. ده بياخد حوالي دقيقة.", "Asking every module address on the second network in turn. This takes about a minute.")).setCancelable(false).show()
     lifecycleScope.launch {
         try {
             val result = ObdSession.searchSecondNetwork { done, total ->
@@ -505,8 +510,8 @@ internal fun MainActivity.searchSecondNetwork() {
                 ObdSession.SecondNetworkResult.AdapterCantReach -> {
                     android.util.Log.i("OBD2Deep", "second network: adapter can't reach it")
                     infoSheet(getString(R.string.modules_second)) { _, line, _ ->
-                        line("Your adapter can't switch to the second network. Adapters built on STN chips can, such as OBDLink MX+ and OBDLink EX; most cheap ELM327 adapters can't.", false)
-                        line("Everything else in Deeper checks still works with your adapter.", true)
+                        line(lt("الأدابتر بتاعك مش قادر يبدّل للشبكة التانية. الأدابترات المبنية على شرائح STN تقدر، زي OBDLink MX+ وOBDLink EX؛ ومعظم أدابترات ELM327 الرخيصة متقدرش.", "Your adapter can't switch to the second network. Adapters built on STN chips can, such as OBDLink MX+ and OBDLink EX; most cheap ELM327 adapters can't."), false)
+                        line(lt("كل حاجة تانية في الفحوصات الأعمق شغالة مع الأدابتر بتاعك.", "Everything else in Deeper checks still works with your adapter."), true)
                     }
                 }
                 is ObdSession.SecondNetworkResult.Found -> {
@@ -514,27 +519,27 @@ internal fun MainActivity.searchSecondNetwork() {
                     infoSheet(getString(R.string.modules_second)) { heading, line, _ ->
                         val total = result.modules.sumOf { (it.second as? ModuleScan.Answer.Codes)?.codes?.size ?: 0 }
                         line(when {
-                            result.modules.isEmpty() -> "No modules answered on the second network. Your car may not have one, or its modules don't share their codes this way."
-                            total == 0 -> "${result.modules.size} ${if (result.modules.size == 1) "module" else "modules"} answered, with no codes."
-                            else -> "$total ${if (total == 1) "code" else "codes"} found."
+                            result.modules.isEmpty() -> lt("مفيش وحدات ردّت على الشبكة التانية. ممكن عربيتك ميكونش فيها واحدة، أو وحداتها مش بتشارك أكوادها بالطريقة دي.", "No modules answered on the second network. Your car may not have one, or its modules don't share their codes this way.")
+                            total == 0 -> lt("${result.modules.size} وحدة ردّت، من غير أكواد.", "${result.modules.size} ${if (result.modules.size == 1) "module" else "modules"} answered, with no codes.")
+                            else -> lt("اتلاقى $total كود.", "$total ${if (total == 1) "code" else "codes"} found.")
                         }, false)
                         result.modules.forEach { (m, a) ->
                             heading(m.name)
                             when (a) {
-                                is ModuleScan.Answer.Codes -> if (a.codes.isEmpty()) line("No codes", true) else a.codes.forEach { c ->
-                                    line("${c.label}  ${DtcLibrary.lookup(c.code, make, year, model, engine).title}" + if (c.pending && !c.confirmed) " (pending)" else " (stored)", false)
+                                is ModuleScan.Answer.Codes -> if (a.codes.isEmpty()) line(lt("مفيش أكواد", "No codes"), true) else a.codes.forEach { c ->
+                                    line("${c.label}  ${DtcLibrary.lookup(c.code, make, year, model, engine).title}" + if (c.pending && !c.confirmed) lt(" (لسه مش مؤكد)", " (pending)") else lt(" (متخزّن)", " (stored)"), false)
                                 }
-                                ModuleScan.Answer.Refused -> line("Answered, but doesn't share its codes this way.", true)
-                                ModuleScan.Answer.Silent -> line("Didn't answer when asked for its codes.", true)
+                                ModuleScan.Answer.Refused -> line(lt("ردّت، بس مش بتشارك أكوادها بالطريقة دي.", "Answered, but doesn't share its codes this way."), true)
+                                ModuleScan.Answer.Silent -> line(lt("مردتش لما اتسألت عن أكوادها.", "Didn't answer when asked for its codes."), true)
                             }
                         }
-                        heading("About this")
-                        line("Read-only: the app asks each module for its codes and never clears them. The airbag module is never asked.", true)
+                        heading(lt("عن ده", "About this"))
+                        line(lt("قراءة بس: التطبيق بيسأل كل وحدة عن أكوادها وعمره ما بيمسحها. وحدة الإيرباج عمرها ما بتتسأل.", "Read-only: the app asks each module for its codes and never clears them. The airbag module is never asked."), true)
                     }
                 }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            wait.dismiss(); toast("The car stopped answering. Try again.")
+            wait.dismiss(); toast(lt("العربية بطلت ترد. جرّب تاني.", "The car stopped answering. Try again."))
         }
     }
 }
@@ -552,32 +557,32 @@ internal suspend fun MainActivity.showEnhanced() {
     android.util.Log.i("OBD2Deep", "enhanced: tried ${tried.size}, answered " + answered.joinToString(", ") { "${it.name}=${first[it]?.let(it::format)}" }.ifEmpty { "none" })
     val values = mutableMapOf<EnhancedReadings.Reading, TextView>()
     infoSheet(getString(R.string.enhanced_title)) { heading, line, body ->
-        heading("Manufacturer readings")
+        heading(lt("قراءات الشركة المصنّعة", "Manufacturer readings"))
         if (volvo) {
-            val odo = volvoKm?.let { km -> if (Units.mph) String.format(Locale.US, "%,.0f miles", km / 1.609344) else String.format(Locale.US, "%,.0f km", km) } ?: "N/A"
+            val odo = volvoKm?.let { km -> if (Units.mph) String.format(Locale.US, lt("%,.0f ميل", "%,.0f miles"), km / 1.609344) else String.format(Locale.US, "%,.0f km", km) } ?: "N/A"
             body.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6f).toInt(), 0, 0)
                 addView(LinearLayout(this@showEnhanced).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(TextView(this@showEnhanced).apply { text = "Odometer (true mileage)"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextPrimary)) })
-                    addView(TextView(this@showEnhanced).apply { text = "Instrument cluster (COMBI)"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(themeColor(R.attr.obdTextSecondary)) })
+                    addView(TextView(this@showEnhanced).apply { text = lt("عداد الكيلومترات (المسافة الحقيقية)", "Odometer (true mileage)"); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextPrimary)) })
+                    addView(TextView(this@showEnhanced).apply { text = lt("لوحة العدادات (COMBI)", "Instrument cluster (COMBI)"); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(themeColor(R.attr.obdTextSecondary)) })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(TextView(this@showEnhanced).apply { text = odo; typeface = titleTypeface(); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(themeColor(R.attr.obdAccentText)) })
             })
-            line(if (volvoKm == null && ObdSession.volvoAdapterRefused) "Your adapter can't wake Volvo's instrument cluster (many cheap clones can't). An OBDLink, BAFX or Veepeak OBDCheck BLE+ can."
-                else if (volvoKm == null) "Your instrument cluster didn't share its mileage. Some 1996–97 850s have a Yazaki-made cluster that doesn't give it out through the OBD2 port at all, so no app can read it there; the mileage is still on the dashboard."
-                else "The mileage the instrument cluster has stored, counted in 10-mile steps, so it's right to within 10 miles (16 km) even if the dashboard odometer has stopped. A replaced cluster shows its own mileage.", true)
+            line(if (volvoKm == null && ObdSession.volvoAdapterRefused) lt("الأدابتر بتاعك مش قادر يصحّي لوحة عدادات فولفو (نسخ رخيصة كتير متقدرش). OBDLink أو BAFX أو Veepeak OBDCheck BLE+ يقدروا.", "Your adapter can't wake Volvo's instrument cluster (many cheap clones can't). An OBDLink, BAFX or Veepeak OBDCheck BLE+ can.")
+                else if (volvoKm == null) lt("لوحة العدادات بتاعتك مشاركتش المسافة بتاعتها. بعض عربيات 850 موديل 1996–97 فيها عدادات من Yazaki مش بتطلّعها من منفذ OBD2 خالص، فمفيش تطبيق يقدر يقراها من هناك؛ المسافة لسه على التابلوه.", "Your instrument cluster didn't share its mileage. Some 1996–97 850s have a Yazaki-made cluster that doesn't give it out through the OBD2 port at all, so no app can read it there; the mileage is still on the dashboard.")
+                else lt("المسافة اللي لوحة العدادات مخزّناها، بتتعدّ بخطوات 10 ميل، فهي صح في حدود 10 ميل (16 كم) حتى لو عداد التابلوه وقف. اللوحة المتغيّرة بتورّي مسافتها هي.", "The mileage the instrument cluster has stored, counted in 10-mile steps, so it's right to within 10 miles (16 km) even if the dashboard odometer has stopped. A replaced cluster shows its own mileage."), true)
         }
         when {
             volvo && tried.isEmpty() -> {}
-            tried.isEmpty() -> line("No manufacturer readings are known for ${make ?: "this make"} yet. Module information, below, works on every make.", true)
-            answered.isEmpty() -> line("Your car didn't answer any of the $known readings known for ${make ?: "its make"}. Not every model has them.", true)
+            tried.isEmpty() -> line(lt("لسه مفيش قراءات شركة مصنّعة معروفة لـ${make ?: "الشركة دي"}. معلومات الوحدات، تحت، شغالة على كل الشركات.", "No manufacturer readings are known for ${make ?: "this make"} yet. Module information, below, works on every make."), true)
+            answered.isEmpty() -> line(lt("عربيتك مردتش على أي واحدة من الـ$known قراءة المعروفة لـ${make ?: "شركتها"}. مش كل الموديلات عندها دول.", "Your car didn't answer any of the $known readings known for ${make ?: "its make"}. Not every model has them."), true)
             else -> answered.forEach { r ->
                 body.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6f).toInt(), 0, 0)
                     addView(LinearLayout(this@showEnhanced).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(TextView(this@showEnhanced).apply { text = r.name; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextPrimary)) })
+                        addView(TextView(this@showEnhanced).apply { text = com.obdreader.app.obd.Pids.localizeLabel(r.name); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextPrimary)) })
                         addView(TextView(this@showEnhanced).apply { text = if (r.confirmed) r.module else getString(R.string.enhanced_unconfirmed_module, r.module); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(themeColor(R.attr.obdTextSecondary)) })
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(this@showEnhanced).apply {
@@ -587,17 +592,17 @@ internal suspend fun MainActivity.showEnhanced() {
                 })
             }
         }
-        if (answered.isNotEmpty() && answered.size < known) line("${known - answered.size} more known for your make weren't answered by your car.", true)
+        if (answered.isNotEmpty() && answered.size < known) line(lt("${known - answered.size} قراءة تانية معروفة لشركتك عربيتك مردتش عليها.", "${known - answered.size} more known for your make weren't answered by your car."), true)
         if (tried.isNotEmpty()) line(getString(R.string.enhanced_source), true)
         if (answered.any { !it.confirmed }) line(getString(R.string.enhanced_unconfirmed), true)
-        heading("Module information")
-        line("Part numbers, software versions and the VIN each module holds, read with the standard identifiers every make's modules use.", true)
+        heading(lt("معلومات الوحدات", "Module information"))
+        line(lt("أرقام القطع وإصدارات السوفت وير والـVIN اللي كل وحدة شايلاه، بيتقروا بالمعرّفات العادية اللي وحدات كل الشركات بتستخدمها.", "Part numbers, software versions and the VIN each module holds, read with the standard identifiers every make's modules use."), true)
         body.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.enhanced_module_info); setTextColor(themeColor(R.attr.obdAccentText))
             setOnClickListener { readModuleInfo() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f).toInt() })
-        heading("About this")
-        line("Read-only: these only read from the car, with the makers' own read services. Nothing is changed or cleared.", true)
+        heading(lt("عن ده", "About this"))
+        line(lt("قراءة بس: دول بيقروا من العربية بس، بخدمات قراءة الشركات نفسها. مفيش حاجة بتتغيّر أو بتتمسح.", "Read-only: these only read from the car, with the makers' own read services. Nothing is changed or cleared."), true)
     }
     // Live while the sheet is open: the readings that answered, every 2 seconds.
     val sheet = currentSheet ?: return
@@ -654,14 +659,14 @@ internal suspend fun MainActivity.showEvBattery() {
             })
             return v
         }
-        heading("Battery")
+        heading(lt("البطارية", "Battery"))
         // The standard Charge row, unless the car doesn't list it and a maker charge reading answered instead:
         // a "Charge N/A" right above that reading's percentage would look broken.
         if (listed || answered.none { EvBattery.isCharge(it) })
             standardView = valueRow(getString(R.string.ev_charge), getString(R.string.ev_charge_sub), pct(ObdSession.state.value.readings[EvBattery.CHARGE_KEY]), false)
-        answered.forEach { r -> values[r] = valueRow(r.name, r.module, fmt(r, first[r]), true) }
+        answered.forEach { r -> values[r] = valueRow(com.obdreader.app.obd.Pids.localizeLabel(r.name), r.module, fmt(r, first[r]), true) }
         if (!listed && answered.isEmpty()) line(getString(R.string.ev_none), true)
-        heading("Charging")
+        heading(lt("الشحن", "Charging"))
         if (hasCharge) {
             val pace = TextView(this).apply {
                 text = getString(R.string.ev_watching); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(themeColor(R.attr.obdTextPrimary))
@@ -675,7 +680,7 @@ internal suspend fun MainActivity.showEvBattery() {
             line(getString(R.string.ev_charging_help), true)
         } else line(getString(R.string.ev_no_charge), true)
         if (answered.isNotEmpty()) line(getString(R.string.ev_unofficial_note), true)
-        heading("About this")
+        heading(lt("عن ده", "About this"))
         line(getString(R.string.ev_about), true)
     }
     val sheet = currentSheet ?: return
@@ -703,17 +708,17 @@ internal fun MainActivity.evPace(packKwh: Double?): String? {
     val text = EvBattery.describe(evLog) ?: return null
     if (evLog.state() != EvBattery.State.CHARGING) return text
     val parts = mutableListOf(text)
-    EvBattery.powerKw(evLog.ratePerHour(), packKwh)?.let { parts += String.format(Locale.US, "about %.1f kW", it) }
+    EvBattery.powerKw(evLog.ratePerHour(), packKwh)?.let { parts += String.format(Locale.US, lt("حوالي %.1f kW", "about %.1f kW"), it) }
     val to80 = evLog.minutesTo(80.0)
     val toFull = evLog.minutesTo(100.0)
     when {
-        to80 != null -> parts += "80 % in about ${EvBattery.duration(to80)}"
-        toFull != null -> parts += "full in about ${EvBattery.duration(toFull)}"
+        to80 != null -> parts += lt("80 % في حوالي ${EvBattery.duration(to80)}", "80 % in about ${EvBattery.duration(to80)}")
+        toFull != null -> parts += lt("كاملة في حوالي ${EvBattery.duration(toFull)}", "full in about ${EvBattery.duration(toFull)}")
     }
     return parts.joinToString(" · ")
 }
 internal fun MainActivity.readModuleInfo() {
-    if (!ObdSession.state.value.isConnected) { toast("Connect to your car first."); return }
+    if (!ObdSession.state.value.isConnected) { toast(lt("وصّل عربيتك الأول.", "Connect to your car first.")); return }
     currentSheet?.dismiss()
     val car = AppPrefs.savedCar(AppPrefs.of(this))
     val modules = (ModuleScan.modulesFor(ObdSession.carMake(this), car?.model, ObdSession.state.value.protocolCode?.removePrefix("A") in setOf("7", "9")) + foundModules).distinctBy { it.request }
@@ -721,27 +726,27 @@ internal fun MainActivity.readModuleInfo() {
         isIndeterminate = false; max = 100; setPadding(dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt(), dp(8f).toInt())
     }
     val wait = MaterialAlertDialogBuilder(this).setTitle(R.string.enhanced_module_info).setView(bar)
-        .setMessage("Asking each module for its part numbers and versions.").setCancelable(false).show()
+        .setMessage(lt("بيسأل كل وحدة عن أرقام قطعها وإصداراتها.", "Asking each module for its part numbers and versions.")).setCancelable(false).show()
     lifecycleScope.launch {
         val info = try {
             ObdSession.readModuleInfo(ObdSession.carMake(this@readModuleInfo), modules) { done, total -> runOnUiThread { bar.setProgressCompat(done * 100 / total.coerceAtLeast(1), true) } }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         wait.dismiss()
-        if (info == null) { toast("The car stopped answering. Try again."); return@launch }
+        if (info == null) { toast(lt("العربية بطلت ترد. جرّب تاني.", "The car stopped answering. Try again.")); return@launch }
         android.util.Log.i("OBD2Deep", com.obdreader.app.obd.VinPrivacy.scrub("module info: " + info.joinToString("; ") { (m, f) -> "${m.name}: " + f.joinToString(", ") { "${it.first}=${it.second}" } }.ifEmpty { "none" }, vinMode(), Exports.knownVins(this@readModuleInfo, ObdSession.state.value.vin)))
         infoSheet(getString(R.string.enhanced_module_info)) { heading, line, _ ->
-            if (info.isEmpty()) { line("No module answered with its identifiers. Older modules don't have them.", true); return@infoSheet }
+            if (info.isEmpty()) { line(lt("مفيش وحدة ردّت بمعرّفاتها. الوحدات القديمة معندهاش دول.", "No module answered with its identifiers. Older modules don't have them."), true); return@infoSheet }
             val carVin = ObdSession.state.value.vin
             info.forEach { (m, fields) ->
                 heading(m.name)
-                if (fields.isEmpty()) line("Answered, but gave none of the standard identifiers.", true)
+                if (fields.isEmpty()) line(lt("ردّت، بس مدتش أي معرّف من المعرّفات العادية.", "Answered, but gave none of the standard identifiers."), true)
                 fields.forEach { (k, v) ->
-                    val vinNote = if (k.startsWith("VIN") && carVin != null && v != carVin) "  (not the VIN the engine computer reports)" else ""
+                    val vinNote = if (k.startsWith("VIN") && carVin != null && v != carVin) lt("  (مش الـVIN اللي كمبيوتر الموتور بيبلّغ عنه)", "  (not the VIN the engine computer reports)") else ""
                     line("$k: ${if (k.startsWith("VIN")) com.obdreader.app.obd.VinPrivacy.mask(v, vinMode()) else v}$vinNote", false)
                 }
             }
-            heading("About this")
-            line("A module's VIN that doesn't match the car's can mean it came from another car, or wasn't programmed with this car's VIN when it was fitted.", true)
+            heading(lt("عن ده", "About this"))
+            line(lt("VIN وحدة مش مطابق لبتاع العربية ممكن يعني إنها جاية من عربية تانية، أو ماتبرمجتش بـVIN العربية دي لما اتركّبت.", "A module's VIN that doesn't match the car's can mean it came from another car, or wasn't programmed with this car's VIN when it was fitted."), true)
         }
     }
 }

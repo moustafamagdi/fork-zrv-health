@@ -49,6 +49,38 @@ class DeepDiagnosticsTest {
     }
 
     @Test
+    fun falseModuleCodesAreRejected() {
+        // 59 02 buried inside other data is not a DTC reply.
+        assertTrue(ModuleScan.parseUds(listOf("6202005902FF51451C08")) is ModuleScan.Answer.Silent)
+        // Ragged record length.
+        assertTrue(ModuleScan.parseUds(listOf("5902FF51451C")) is ModuleScan.Answer.Silent)
+        // Implausible count (the 76-code false list): 41+ records is a misread reply.
+        val many = "5902FF" + "061B0008".repeat(41)
+        assertTrue(ModuleScan.parseUds(listOf(many)) is ModuleScan.Answer.Silent)
+        // Mostly-invalid records (status outside the supported mask).
+        assertTrue(ModuleScan.parseUds(listOf("590208" + "061B00FF".repeat(4))) is ModuleScan.Answer.Silent)
+        // KWP: 58 buried in data, and count not matching the records.
+        assertTrue(ModuleScan.parseKwp(listOf("62005801934220")) is ModuleScan.Answer.Silent)
+        assertTrue(ModuleScan.parseKwp(listOf("5805934220")) is ModuleScan.Answer.Silent)
+        // Headers on: another module's answer is never attributed to this one.
+        val pcm = listOf("7E8100B5902FF5145", "7E8211C08C1210104")
+        assertTrue(ModuleScan.parseUds(pcm, "7E9") is ModuleScan.Answer.Silent)
+        val mine = ModuleScan.parseUds(listOf("7E9100B5902FF5145", "7E9211C08C1210104"), "7E9") as ModuleScan.Answer.Codes
+        assertEquals(listOf("C1145-1C", "U0121-01"), mine.codes.map { it.label })
+        // Identical list+raw from two modules: kept once, silenced on the second.
+        val dup = ModuleScan.Answer.Codes(listOf(ModuleScan.Code("P061B", true, false, 0)), raw = "same")
+        val deduped = ModuleScan.dedupeBroadcast(listOf(
+            ModuleScan.Module("PCM", "7E0", "7E8") to dup,
+            ModuleScan.Module("TCM", "7E1", "7E9") to dup))
+        assertTrue(deduped[0].second is ModuleScan.Answer.Codes)
+        assertTrue(deduped[1].second is ModuleScan.Answer.Silent)
+        // Mode 03: header buried in data, and implausible count.
+        assertTrue(ElmParser.parseDtcs(listOf("620043020133"), "43", true).isEmpty())
+        assertTrue(ElmParser.parseDtcs(listOf("434C" + "061B".repeat(76)), "43", true).isEmpty())
+        assertEquals(listOf("P0133"), ElmParser.parseDtcs(listOf("43010133"), "43", true))
+    }
+
+    @Test
     fun everyMakesModulesAnswerWhereTheyShould() {
         fun mod(make: String, req: String, is29: Boolean = false) = ModuleScan.modulesFor(make, null, is29).first { it.request == req }
         assertEquals("7B8", mod("Toyota", "7B0").reply)        // + 8
@@ -76,7 +108,10 @@ class DeepDiagnosticsTest {
     fun searchingEveryAddress() {
         val toyota = ModuleScan.sweepsFor("Toyota", false).single()
         assertTrue("7B0" in toyota.requests && "7DF" !in toyota.requests && "7E8" !in toyota.requests)
-        assertEquals(listOf("ATH1", "ATCF 700", "ATCM 700", "ATST 19"), ModuleScan.sweepSetup(toyota))
+        assertEquals(listOf("ATH1", "ATCF 700", "ATCM 700", "ATST 0D"), ModuleScan.sweepSetup(toyota))
+        // Known/cached addresses are asked first; cache round-trips.
+        assertEquals(listOf("7B0", "700", "701"), ModuleScan.prioritize(listOf("700", "701", "7B0"), listOf("7B0", "999")))
+        assertEquals(mapOf("18DA28F1" to "18DAF128"), ModuleScan.decodeCache(ModuleScan.encodeCache(mapOf("18DA28F1" to "18DAF128"))))
         assertEquals("640", ModuleScan.sweepsFor("Cadillac", false).first().filter)
         assertTrue(ModuleScan.sweepsFor("Honda", false).any { it.is29Bit })
         assertEquals("ATSH DA28F1", ModuleScan.sweepProbe("18DA28F1"))

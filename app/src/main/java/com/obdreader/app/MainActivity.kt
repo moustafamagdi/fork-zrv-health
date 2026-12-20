@@ -38,6 +38,7 @@ import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.Updater
 import com.obdreader.app.session.LogRecorder
+
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.ui.GraphStripView
 import com.google.android.material.chip.ChipGroup
@@ -90,8 +91,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+private fun lt(ar: String, en: String) = com.obdreader.app.session.AppLanguage.t(ar, en)
 
 open class MainActivity : AppCompatActivity() {
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.obdreader.app.session.AppLanguage.wrap(newBase))
+    }
 
     internal enum class Status { IDLE, CONNECTING, CONNECTED, ERROR }
 
@@ -181,12 +187,12 @@ open class MainActivity : AppCompatActivity() {
     internal data class Readout(val key: String, val label: String, val unit: String, val decimals: Int, val min: Double, val max: Double, val warn: Double?)
 
     internal fun readout(key: String): Readout =
-        (Pids.byHex(key)?.let { Readout(it.hex, it.label, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
-            ?: com.obdreader.app.obd.MakerLive.byKey(key)?.let { Readout(it.key, it.label, it.unit, it.decimals, it.min, it.max, null) }
-            ?: if (key == Boost.KEY) Readout(Boost.KEY, Boost.LABEL, "kPa", 0, Boost.MIN, Boost.MAX, null)
+        (Pids.byHex(key)?.let { Readout(it.hex, it.displayLabel, it.unit, it.decimals, it.min, it.max, it.warnAbove) }
+            ?: com.obdreader.app.obd.MakerLive.byKey(key)?.let { Readout(it.key, Pids.localizeLabel(it.label), it.unit, it.decimals, it.min, it.max, null) }
+            ?: if (key == Boost.KEY) Readout(Boost.KEY, Pids.localizeLabel(Boost.LABEL), "kPa", 0, Boost.MIN, Boost.MAX, null)
             else if (key == GForce.FORWARD_KEY) Readout(key, getString(R.string.g_forward), "g", 2, -1.0, 1.0, null)
             else if (key == GForce.SIDE_KEY) Readout(key, getString(R.string.g_side), "g", 2, -1.0, 1.0, null)
-            else Readout(VOLTAGE_KEY, "Battery", "V", 1, 11.0, 15.0, null)).inUnits().inThousands()
+            else Readout(VOLTAGE_KEY, lt("البطارية", "Battery"), "V", 1, 11.0, 15.0, null)).inUnits().inThousands()
 
     /** The readout in the chosen units (°F, mph, psi, miles) where that applies. */
     internal fun Readout.inUnits(): Readout = if (!Units.isTemperature(key) && !Units.isSpeed(key) && !Units.isPressure(key) && !Units.isDistance(key)) this else copy(
@@ -283,7 +289,7 @@ open class MainActivity : AppCompatActivity() {
             val action = afterPermissions
             afterPermissions = null
             if (result.values.all { it }) action?.invoke()
-            else toast("Permission is needed to find and talk to the adapter")
+            else toast(lt("محتاج إذن عشان يلاقي الأدابتر ويتكلم معاه", "Permission is needed to find and talk to the adapter"))
         }
 
     /** Location for a recorded drive's route: asked when recording starts, never otherwise. */
@@ -292,7 +298,7 @@ open class MainActivity : AppCompatActivity() {
             val fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
             // "Save route" counts only once location is allowed, so allowing it later for the compass strip doesn't save routes.
             AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, fine).apply()
-            if (!fine) toast("Recording without the route")
+            if (!fine) toast(lt("بيسجّل من غير الطريق", "Recording without the route"))
             beginRecording(withLocation = fine)
         }
 
@@ -312,6 +318,34 @@ open class MainActivity : AppCompatActivity() {
             if (!fine) toast(getString(R.string.route_setting_denied))
             showRouteSetting()
         }
+
+    internal var gpsSpeedStrip: TextView? = null
+
+    /** Location only for GPS speed comparison: coordinates are never stored or uploaded. */
+    internal val gpsSpeedPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (result.values.any { it }) com.obdreader.app.session.GpsSpeed.start(this)
+            else toast(lt("من غير إذن الموقع هتظهر سرعة OBD بس", "Without location permission only OBD speed is shown"))
+            renderGpsSpeed(com.obdreader.app.session.GpsSpeed.reading.value)
+        }
+
+    internal fun renderGpsSpeed(r: com.obdreader.app.session.GpsSpeed.Reading) {
+        val strip = gpsSpeedStrip ?: return
+        fun fmt(v: Double?) = v?.let { String.format(Locale.US, "%.0f", Units.speed(it)) } ?: "—"
+        strip.text = if (!r.permitted) {
+            lt("OBD ${fmt(r.obdKmh)} · GPS — ${Units.speedUnit} (دوس للتفعيل)",
+               "OBD ${fmt(r.obdKmh)} · GPS — ${Units.speedUnit} (tap to enable)")
+        } else {
+            val base = lt("OBD ${fmt(r.obdKmh)} · GPS ${fmt(r.gpsKmh)} ${Units.speedUnit}",
+                          "OBD ${fmt(r.obdKmh)} · GPS ${fmt(r.gpsKmh)} ${Units.speedUnit}")
+            val extra = when {
+                r.correctedKmh != null && r.factor != null ->
+                    lt(" · مصححة ${fmt(r.correctedKmh)}", " · corrected ${fmt(r.correctedKmh)}")
+                else -> ""
+            }
+            base + extra
+        }
+    }
 
     /** This screen in [com.obdreader.app.session.HeadingFeed.want], by its own name. */
     internal val compassOwner = "phone@" + System.identityHashCode(this)
@@ -421,6 +455,7 @@ open class MainActivity : AppCompatActivity() {
         }
         startSteps.mark("theme")
         setContentView(R.layout.activity_main)
+        setupCardText()
         startSteps.mark("layout")
         findViewById<View>(R.id.root).applyTitleFonts()
         fadeFromLastStyle()
@@ -483,6 +518,60 @@ open class MainActivity : AppCompatActivity() {
         applyRedline()
         applyOrientation()
         setupCompass()
+        gpsSpeedStrip = findViewById(R.id.gpsSpeedStrip)
+        gpsSpeedStrip?.setOnClickListener {
+            if (com.obdreader.app.session.GpsSpeed.permitted(this)) com.obdreader.app.session.GpsSpeed.start(this)
+            else gpsSpeedPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+        if (com.obdreader.app.session.GpsSpeed.permitted(this)) com.obdreader.app.session.GpsSpeed.start(this)
+        renderGpsSpeed(com.obdreader.app.session.GpsSpeed.reading.value)
+        // Prominent telemetry sharing toggle, top of dashboard (not buried in probe screen).
+        val teleStrip = findViewById<TextView>(R.id.telemetryToggleStrip)
+        fun renderTele() {
+            val on = com.obdreader.app.session.ZrvTelemetry.enabled(this)
+            teleStrip.text = lt("مشاركة القراءات: " + if (on) "مفعّلة ✓" else "موقوفة",
+                "Share readings: " + if (on) "ON ✓" else "OFF")
+        }
+        renderTele()
+        teleStrip.setOnClickListener {
+            val on = !com.obdreader.app.session.ZrvTelemetry.enabled(this)
+            com.obdreader.app.session.ZrvTelemetry.setEnabled(this, on)
+            renderTele()
+            toast(lt(if (on) "مشاركة القراءات اتفعّلت" else "مشاركة القراءات اتوقفت",
+                     if (on) "Readings sharing on" else "Readings sharing off"))
+        }
+        // Estimated fuel level (car reports no 2F): litres + % + range, tap to correct by bars.
+        val fuelStrip = findViewById<TextView>(R.id.fuelLevelStrip)
+        fun renderFuel() {
+            val avg = try { com.obdreader.app.obd.FuelAverages.recentL100(tripHistory()) } catch (e: Exception) { null } ?: 8.0
+            val est = com.obdreader.app.session.ZrvStore.fuelLevel(prefs, avg)
+            val ranges = est?.let { com.obdreader.app.obd.FuelReserve.ranges(it.litres, avg,
+                com.obdreader.app.session.ZrvStore.reserveBars(prefs)) }
+            fuelStrip.text = if (est == null || ranges == null) lt("البنزين: — (دوس لتحديد الشرطات)", "Fuel: — (tap to set bars)")
+            else {
+                val warn = when (ranges.state) {
+                    com.obdreader.app.obd.FuelReserve.State.IN_RESERVE -> lt("⚠ دخلت الاحتياطي — فول دلوقتي · ", "⚠ In the reserve — refuel now · ")
+                    com.obdreader.app.obd.FuelReserve.State.APPROACHING -> lt("⚠ فول قبل الاحتياطي · ", "⚠ Refuel before the reserve · ")
+                    com.obdreader.app.obd.FuelReserve.State.OK -> ""
+                }
+                warn + lt("بنزين ${String.format(Locale.US, "%.1f", est.litres)} لتر · ${String.format(Locale.US, "%.0f", est.percent)}% · مدى كامل ${String.format(Locale.US, "%.0f", ranges.fullRangeKm)} كم · قبل الاحتياطي ${String.format(Locale.US, "%.0f", ranges.usableRangeKm)} كم",
+                    "Fuel ${String.format(Locale.US, "%.1f", est.litres)} L · ${String.format(Locale.US, "%.0f", est.percent)}% · full range ${String.format(Locale.US, "%.0f", ranges.fullRangeKm)} km · before reserve ${String.format(Locale.US, "%.0f", ranges.usableRangeKm)} km")
+            }
+        }
+        renderFuel()
+        fuelStrip.setOnClickListener {
+            val labels = (0..8).map { b -> lt("$b شرطة (${String.format(Locale.US, "%.1f", com.obdreader.app.obd.FuelLevel.litresForBars(b))} لتر)",
+                "$b bars (${String.format(Locale.US, "%.1f", com.obdreader.app.obd.FuelLevel.litresForBars(b))} L)") }.toTypedArray()
+            MaterialAlertDialogBuilder(this)
+                .setTitle(lt("شرطات البنزين في التابلوه", "Fuel bars on the dashboard"))
+                .setItems(labels) { _, which ->
+                    com.obdreader.app.session.ZrvStore.setFuelBars(prefs, which)
+                    renderFuel()
+                }.show()
+        }
+        findViewById<TextView>(R.id.androidAutoNote).text = lt(
+            "Android Auto: لو البرنامج مش ظاهر في العربية، فعّل وضع المطور في إعدادات Android Auto على التليفون وفعّل «مصادر غير معروفة».",
+            "Android Auto: if the app doesn't appear in the car, enable developer mode in Android Auto settings on the phone and turn on unknown sources.")
         setupRouteSetting()
 
         connectBtn.display = true
@@ -508,18 +597,24 @@ open class MainActivity : AppCompatActivity() {
         // The button checks GitHub; the rest of the row shows what's changed since this version.
         findViewById<View>(R.id.updatesRow).setOnClickListener { showChangesSince() }
         findViewById<View>(R.id.updatesCheck).setOnClickListener { checkForUpdate(manual = true) }
+        findViewById<View>(R.id.kingInstallerFix).setOnClickListener { fixAndroidAuto() }
         showUpdateRow(null)
         // Once a day, a quiet look at GitHub for a newer release.
         lifecycleScope.launch { kotlinx.coroutines.delay(4000); checkForUpdate(manual = false) }
         // And about once a day in the background, so a new version is announced even when the app isn't open.
         // (Asking Android's job list is a call to the system, so it's done off the screen's thread.)
         lifecycleScope.launch(Dispatchers.IO) { com.obdreader.app.session.UpdateCheckJob.schedule(applicationContext) }
+        findViewById<View>(R.id.languageToggleButton).setOnClickListener {
+            val next = if (com.obdreader.app.session.AppLanguage.isArabic(this)) "en" else "ar"
+            com.obdreader.app.session.AppLanguage.set(this, next)
+            recreate()
+        }
         findViewById<View>(R.id.themeButton).setOnClickListener { showThemePicker() }
         findViewById<View>(R.id.carSwitchButton).setOnClickListener { showCarSwitcher() }
         shrinkClockAmPm()
         startSteps.mark("buttons")
         findViewById<View>(R.id.logShare).setOnClickListener {
-            offerFile(Exports.adapterLog(this, ObdSession.fullLog(), ObdSession.state.value), "OBD2 Reader adapter log")
+            offerFile(Exports.adapterLog(this, ObdSession.fullLog(), ObdSession.state.value), lt("سجل الأدابتر", "OBD2 Reader adapter log"))
         }
         shareReportBtn = findViewById(R.id.shareReportButton)
         shareReportBtn.setOnClickListener {
@@ -528,7 +623,7 @@ open class MainActivity : AppCompatActivity() {
                 if (ObdSession.state.value.isConnected && ObdSession.state.value.cleared == null) {
                     try { ObdSession.readClearedCheck() } catch (e: CancellationException) { throw e } catch (ignored: Exception) { }
                 }
-                offerFile(Exports.codeReport(this@MainActivity, ObdSession.state.value, savedCar()?.label), "OBD2 Reader trouble code report")
+                offerFile(Exports.codeReport(this@MainActivity, ObdSession.state.value, savedCar()?.label), lt("تقرير أكواد الأعطال", "OBD2 Reader trouble code report"))
             }
         }
         findViewById<MaterialSwitch>(R.id.reconnectSwitch).apply {
@@ -611,6 +706,9 @@ open class MainActivity : AppCompatActivity() {
         setupGraphs()
         startSteps.mark("graphs")
         setupScore()
+        setupZrvV2() // ZR-V Health v2 cards
+        setupZrvProbe() // ZR-V Health experimental Honda probe card
+        setupSimpleUi() // Simple dashboard; advanced features behind a toggle
         // Drawn again in another style while connected: the traces carry on from the last 30 seconds.
         seedDashTraces()
         if (savedInstanceState == null) Exports.cleanUp(this) // shared reports and logs are temporary copies
@@ -664,6 +762,7 @@ open class MainActivity : AppCompatActivity() {
                 launch { LogRecorder.active.collect { renderRecording(it) } }
                 launch { DriveScorer.results.collect { renderScore() } }
                 launch { DriveScorer.topSpeed.collect { showTopSpeed(it) } }
+                launch { com.obdreader.app.session.GpsSpeed.reading.collect { renderGpsSpeed(it) } }
                 launch { com.obdreader.app.session.PhoneMotion.status.collect { showMotionStatus(it) } }
                 // When a drive ends, sum it up (once), and keep it as the last drive.
                 launch {
@@ -673,6 +772,7 @@ open class MainActivity : AppCompatActivity() {
                         val trip = latest ?: savedTrip()
                         if (trip == null || trip.endedAt <= prefs.getLong(PREF_LAST_TRIP_SHOWN, 0L)) return@collect
                         prefs.edit().putString(PREF_LAST_TRIP, trip.encode()).putLong(PREF_LAST_TRIP_SHOWN, trip.endedAt).apply()
+                        com.obdreader.app.session.ZrvTelemetry.recordTrip(this@MainActivity, trip)
                         lastTripButton?.visibility = View.VISIBLE
                         historyButton?.visibility = View.VISIBLE
                         showTripSummary(trip, justEnded = true)
@@ -766,14 +866,14 @@ open class MainActivity : AppCompatActivity() {
         // Maker readings, only for the car they're tied to.
         makerLive.map { Channel(it.key, it.label, Units.unit(it.key, it.unit), Units.decimals(it.key, it.decimals), Units.value(it.key, it.min), Units.value(it.key, it.max)) }
     private val baseChannels: List<Channel> by lazy {
-        Pids.dashboard.map { Channel(it.hex, if (it.number == Pids.RPM) "RPM" else it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
-            Channel(Boost.KEY, Boost.LABEL, Units.unit(Boost.KEY, "kPa"), Units.decimals(Boost.KEY, 0), Units.value(Boost.KEY, Boost.MIN), Units.value(Boost.KEY, Boost.MAX)) +
-            Channel(VOLTAGE_KEY, "Battery", "V", 1, 11.0, 15.0) +
+        Pids.dashboard.map { Channel(it.hex, if (it.number == Pids.RPM) "RPM" else it.displayLabel, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) } +
+            Channel(Boost.KEY, Pids.localizeLabel(Boost.LABEL), Units.unit(Boost.KEY, "kPa"), Units.decimals(Boost.KEY, 0), Units.value(Boost.KEY, Boost.MIN), Units.value(Boost.KEY, Boost.MAX)) +
+            Channel(VOLTAGE_KEY, lt("البطارية", "Battery"), "V", 1, 11.0, 15.0) +
             // G-force from the phone's motion sensor (no car reading needed beyond speed).
             Channel(GForce.FORWARD_KEY, getString(R.string.g_forward), "g", 2, -1.0, 1.0) +
             Channel(GForce.SIDE_KEY, getString(R.string.g_side), "g", 2, -1.0, 1.0) +
             // More standard readings, read only when the car lists them.
-            Pids.extraNumbers.map { Channel(it.hex, it.label, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) }
+            Pids.extraNumbers.map { Channel(it.hex, it.displayLabel, Units.unit(it.hex, it.unit), Units.decimals(it.hex, it.decimals), Units.value(it.hex, it.min), Units.value(it.hex, it.max)) }
     }
 
     /** The graphs shown, in order: a newly added reading goes to the bottom, and Change order moves them. */
@@ -837,7 +937,7 @@ open class MainActivity : AppCompatActivity() {
             intent.removeExtra("update_notice_demo")
             val build = Updater.installedBuild(this).toInt() + 1
             com.obdreader.app.session.UpdateCheckJob.post(applicationContext, com.obdreader.app.obd.UpdateCheck.Release(
-                "v9.9.9-build$build", "9.9.9", build, "• A sample of what's new.", Updater.RELEASES_PAGE, 0L, Updater.RELEASES_PAGE))
+                "v9.9.9-build$build", "9.9.9", build, lt("• مثال على الجديد.", "• A sample of what's new."), Updater.RELEASES_PAGE, 0L, Updater.RELEASES_PAGE))
             return
         }
         if (intent?.getBooleanExtra(com.obdreader.app.session.UpdateCheckJob.EXTRA_SHOW_UPDATE, false) != true) return
@@ -883,7 +983,7 @@ open class MainActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
         } catch (e: android.content.ActivityNotFoundException) {
-            toast("No web browser found to open the form")
+            toast(lt("مفيش متصفح يفتح النموذج", "No web browser found to open the form"))
         }
     }
 
@@ -993,11 +1093,22 @@ open class MainActivity : AppCompatActivity() {
             ObdSession.Phase.WAITING -> Status.CONNECTING
             ObdSession.Phase.ERROR -> Status.ERROR
         }
-        setStatus(status, s.title, s.detail)
+        // Idle title/detail are snapshots in the session state; render them in the
+        // currently selected language so a language switch never leaves stale text.
+        if (s.phase == ObdSession.Phase.IDLE) {
+            setStatus(status, lt("غير متصل", "Not connected"),
+                lt("وصّل الأدابتر بالعربية وشغّل الكونتاكت، أو جرّب وضع العرض التجريبي.",
+                   "Plug your adapter into the car and turn the ignition on, or try demo mode."))
+        } else setStatus(status, s.title, s.detail)
+        if (pageDiagnostics.visibility == View.VISIBLE) { showZrvHealth(s); showZrvV2Cards() } // ZR-V Health cards
+        com.obdreader.app.session.GpsSpeed.observeObd(if (s.isConnected) s.readings[SPEED_KEY] else null)
+        com.obdreader.app.session.ZrvTelemetry.observeLive(this, s,
+            try { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" } catch (e: Exception) { "unknown" },
+            com.obdreader.app.session.AppPrefs.savedCar(prefs)?.label) // ZR-V telemetry live sessions (opt-in)
         updateButtons(connected = s.isConnected, busy = s.phase == ObdSession.Phase.CONNECTING || s.phase == ObdSession.Phase.WAITING)
         if (pageGraphs.visibility == View.VISIBLE) graphRate.setIfChanged(when {
-            s.isConnected && s.rate > 0 -> String.format(Locale.US, "%.0f readings a second from %s", s.rate, s.adapterName ?: "the car")
-            s.isConnected -> "Connected. Readings appear here as they arrive."
+            s.isConnected && s.rate > 0 -> String.format(Locale.US, lt("%.0f قراءة في الثانية من %s", "%.0f readings a second from %s"), s.rate, s.adapterName ?: lt("العربية", "the car"))
+            s.isConnected -> lt("متصل. القراءات هتظهر هنا أول ما توصل.", "Connected. Readings appear here as they arrive.")
             s.phase == ObdSession.Phase.WAITING -> s.title + ". " + s.detail
             else -> getString(R.string.graphs_hint)
         })
@@ -1081,7 +1192,7 @@ open class MainActivity : AppCompatActivity() {
         }
         // A stand-in reading is labelled for what it really is.
         if (s.standIns != lastStandIns) {
-            tiles.forEach { (k, t) -> if (k != VOLTAGE_KEY && k !in GForce.KEYS) t.labelOverride = s.standIns[k] }
+            tiles.forEach { (k, t) -> if (k != VOLTAGE_KEY && k !in GForce.KEYS) t.labelOverride = s.standIns[k]?.let { Pids.localizeLabel(it) } }
             decals.forEach { (k, d) -> if (k != VOLTAGE_KEY) d.labelOverride = s.standIns[k] }
             lastStandIns = s.standIns
         }
@@ -1096,8 +1207,27 @@ open class MainActivity : AppCompatActivity() {
             bigKeys.filter { it in s.unsupported }.forEach { showNoReading(it) }
             lastUnsupported = s.unsupported
         }
+        // Dashboard tiles must not say N/A when the data exists elsewhere: the ZR-V reports no
+        // fuel-level PID 2F, so its tile shows the estimated level; coolant falls back to the
+        // PID 67 sensor reading when PID 05 is silent. Runs after unsupported handling so the
+        // estimate is not overwritten back to N/A.
+        if (s.readings[FUEL_KEY] == null) {
+            val avg = try { com.obdreader.app.obd.FuelAverages.recentL100(tripHistory()) } catch (e: Exception) { null } ?: 8.0
+            com.obdreader.app.session.ZrvStore.fuelLevel(prefs, avg)?.let { est ->
+                if (FUEL_KEY in bigKeys) setBigReading(FUEL_KEY, est.percent)
+                tiles[FUEL_KEY]?.setValue(est.percent)
+                decals[FUEL_KEY]?.labelOverride = lt("مستوى البنزين (تقديري)", "Fuel level (estimated)")
+                tiles[FUEL_KEY]?.labelOverride = lt("مستوى البنزين (تقديري)", "Fuel level (estimated)")
+            }
+        }
+        if (s.readings[COOLANT_KEY] == null) {
+            s.readings["67"]?.let { coolant ->
+                if (COOLANT_KEY in bigKeys) setBigReading(COOLANT_KEY, Units.value(COOLANT_KEY, coolant))
+                tiles[COOLANT_KEY]?.setValue(Units.value(COOLANT_KEY, coolant))
+            }
+        }
         if (s.isConnected) {
-            protocolText.setIfChanged("Protocol: " + (ObdProtocols.byCode(s.protocolCode)?.name ?: s.summary.orEmpty()))
+            protocolText.setIfChanged(lt("البروتوكول: ", "Protocol: ") + (ObdProtocols.byCode(s.protocolCode)?.name ?: s.summary.orEmpty()))
         }
         if (s.isConnected != lastProtocolConnected || s.protocolCode != lastProtocolCode) {
             lastProtocolConnected = s.isConnected; lastProtocolCode = s.protocolCode
@@ -1111,7 +1241,7 @@ open class MainActivity : AppCompatActivity() {
         val codes = s.codes
         if (codes != null && codes != lastCodes) renderCodes(codes)
         lastCodes = codes
-        shareReportBtn.visibility = if (codes != null) View.VISIBLE else View.GONE
+        shareReportBtn.visibility = if (codes != null && advancedUi()) View.VISIBLE else View.GONE
     }
 
     /**
@@ -1218,7 +1348,13 @@ open class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startStyleWatch()
+        runCatching {
+            val diag = com.obdreader.app.car.CarDiag.read(this)
+            findViewById<android.widget.TextView>(R.id.carDiagLog)?.text =
+                if (diag.isBlank()) "Android Auto: —" else "Android Auto:\n" + diag.lines().takeLast(6).joinToString("\n")
+        }
         showRouteSetting() // location may have been turned off in the phone's settings meanwhile
+        if (com.obdreader.app.session.GpsSpeed.permitted(this)) com.obdreader.app.session.GpsSpeed.start(this)
         updateCarSwitch() // the adapter shown for the chosen car may have changed while connecting
         showBatteryNight() // the overnight readings may have moved on while the app was away
         Updater.showPrompt = { confirm -> showInstallPrompt(confirm) }
@@ -1293,7 +1429,7 @@ open class MainActivity : AppCompatActivity() {
     internal fun setStatus(status: Status, title: String, detail: String) {
         statusText.setIfChanged(title)
         statusText2.setIfChanged(title)
-        chooseCarButton.visibility = if (status == Status.ERROR) View.VISIBLE else View.GONE
+        chooseCarButton.visibility = if (status == Status.ERROR && advancedUi()) View.VISIBLE else View.GONE
         statusDetail.setIfChanged(detail)
         statusDetail.visibility = if (detail.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -1304,7 +1440,7 @@ open class MainActivity : AppCompatActivity() {
         connectBtn.kind = if (active) SkewButton.Kind.OUTLINE else SkewButton.Kind.PRIMARY
         demoBtn.isEnabled = !active
         // While connected (or connecting), Demo car is hidden and Disconnect takes the whole row.
-        demoBtn.visibility = if (active) View.GONE else View.VISIBLE
+        demoBtn.visibility = if (active || !advancedUi()) View.GONE else View.VISIBLE
         readDtcBtn.isEnabled = connected
         vinBtn.isEnabled = connected
     }
@@ -1313,6 +1449,7 @@ open class MainActivity : AppCompatActivity() {
         pageDashboard.visibility = if (itemId == R.id.nav_dashboard) View.VISIBLE else View.GONE
         pageGraphs.visibility = if (itemId == R.id.nav_graphs) View.VISIBLE else View.GONE
         pageDiagnostics.visibility = if (itemId == R.id.nav_diagnostics) View.VISIBLE else View.GONE
+        if (itemId == R.id.nav_diagnostics) { showZrvHealth(ObdSession.state.value); showZrvV2Cards() }
         if (itemId != R.id.nav_diagnostics && ::graphRate.isInitialized) {
             // Back on the Dashboard: its traces weren't drawn behind the other tab, so they catch up first.
             if (itemId == R.id.nav_dashboard) seedDashTraces()

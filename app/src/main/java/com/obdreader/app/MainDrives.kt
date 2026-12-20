@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.obdreader.app.obd.DriveTrack
 import com.obdreader.app.obd.TripSummary
+import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.LogRecorder
 import com.obdreader.app.session.ObdSession
@@ -45,7 +46,12 @@ internal fun MainActivity.renderRecording(r: LogRecorder.Recording?) {
     graphRecordBtn.iconTint = android.content.res.ColorStateList.valueOf(if (r == null) themeColor(R.attr.obdAccent) else graphColour)
     recordStatus.text = if (r == null) getString(R.string.record_hint) else {
         val secs = (System.currentTimeMillis() - r.startedMs) / 1000
-        String.format(Locale.US, "Recording %d:%02d, %,d rows%s. Saved as %s", secs / 60, secs % 60, r.rows, if (r.withLocation) ", with route" else "", r.file.name)
+        String.format(
+            Locale.US,
+            AppLanguage.t("جارٍ التسجيل \u2066%d:%02d\u2069، %,d صف%s. اتحفظ باسم %s", "Recording %d:%02d, %,d rows%s. Saved as %s"),
+            secs / 60, secs % 60, r.rows,
+            if (r.withLocation) AppLanguage.t("، مع المسار", ", with route") else "", r.file.name,
+        )
     }
 }
 /**
@@ -56,7 +62,7 @@ internal fun MainActivity.renderRecording(r: LogRecorder.Recording?) {
 internal fun MainActivity.showRecordGroup(connected: Boolean) {
     graphRecordBtn.alpha = if (graphRecordBtn.isEnabled) 1f else DISABLED_ALPHA
     val show = connected || LogRecorder.active.value != null
-    val want = if (show) View.VISIBLE else View.GONE
+    val want = if (show && advancedUi()) View.VISIBLE else View.GONE
     findViewById<View>(R.id.recordGroup).let { if (it.visibility != want) it.visibility = want }
     if (graphRecordBtn.visibility != View.VISIBLE) graphRecordBtn.visibility = View.VISIBLE
 }
@@ -66,19 +72,22 @@ internal fun MainActivity.showSavedDrives() {
     if (files.isEmpty()) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.saved_drives)
-            .setMessage("No drives recorded yet. Connect, then tap Record drive here or on the Dashboard.")
-            .setPositiveButton("OK", null)
+            .setMessage(AppLanguage.t(
+                "لسه مافيش مشاوير متسجلة. اتصل، وبعدين دوس تسجيل مشوار هنا أو من لوحة القيادة.",
+                "No drives recorded yet. Connect, then tap Record drive here or on the Dashboard.",
+            ))
+            .setPositiveButton(android.R.string.ok, null)
             .show()
         return
     }
     val names = files.map { f ->
         val kb = (f.length() + 1023) / 1024
-        "${driveLabel(f)}, $kb KB"
+        AppLanguage.t("${driveLabel(f)}، $kb كيلوبايت", "${driveLabel(f)}, $kb KB")
     }.toTypedArray()
     MaterialAlertDialogBuilder(this)
         .setTitle(R.string.saved_drives)
         .setItems(names) { _, i -> showDriveActions(files[i]) }
-        .setNegativeButton("Close", null)
+        .setNegativeButton(AppLanguage.t("إغلاق", "Close"), null)
         .show()
 }
 /** "19 Oct 2026, 10:37 pm" from a recording's file name (OBD2Reader_2026-10-19_223705.csv). */
@@ -91,11 +100,13 @@ internal fun MainActivity.driveLabel(f: java.io.File): String {
 }
 internal fun MainActivity.showDriveActions(file: java.io.File) {
     val actions = listOf(
-        "Make a video overlay" to { showOverlayOptions(file) },
-        "Share the data (CSV)" to { Exports.share(this, file, "text/csv", "OBD2 Reader drive ${file.nameWithoutExtension}") },
-        "Delete" to {
+        AppLanguage.t("عمل طبقة فيديو", "Make a video overlay") to { showOverlayOptions(file) },
+        AppLanguage.t("مشاركة البيانات (CSV)", "Share the data (CSV)") to {
+            Exports.share(this, file, "text/csv", AppLanguage.t("مشوار OBD2 Reader ${file.nameWithoutExtension}", "OBD2 Reader drive ${file.nameWithoutExtension}"))
+        },
+        getString(R.string.history_delete) to {
             if (LogRecorder.active.value?.file == file) {
-                toast("This drive is still recording. Stop recording first.")
+                toast(AppLanguage.t("المشوار ده لسه بيتسجل. وقّف التسجيل الأول.", "This drive is still recording. Stop recording first."))
             } else {
                 // Deleting always asks first (style guide): a recorded drive can't be got back.
                 MaterialAlertDialogBuilder(this)
@@ -114,13 +125,15 @@ internal fun MainActivity.showDriveActions(file: java.io.File) {
     MaterialAlertDialogBuilder(this)
         .setTitle(driveLabel(file))
         .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(android.R.string.cancel, null)
         .show()
 }
 /** Background and size for the overlay video, then makes it. */
 /** Reads the drive in the background (a long one can be several megabytes), then offers the video choices. */
 internal fun MainActivity.showOverlayOptions(file: java.io.File) {
-    if (LogRecorder.active.value?.file == file) { toast("This drive is still recording. Stop recording first."); return }
+    if (LogRecorder.active.value?.file == file) {
+        toast(AppLanguage.t("المشوار ده لسه بيتسجل. وقّف التسجيل الأول.", "This drive is still recording. Stop recording first.")); return
+    }
     if (readingDrive) return
     readingDrive = true
     lifecycleScope.launch {
@@ -130,25 +143,36 @@ internal fun MainActivity.showOverlayOptions(file: java.io.File) {
         } finally { readingDrive = false; done() }
         when (val e = read.exceptionOrNull()) {
             null -> {}
-            is OutOfMemoryError -> { toast("This drive is too long to make a video on this phone."); return@launch }
-            is java.io.IOException -> { toast("Couldn't read this drive. It may have been deleted."); return@launch }
+            is OutOfMemoryError -> { toast(AppLanguage.t("المشوار ده طويل أوي لعمل فيديو على التليفون ده.", "This drive is too long to make a video on this phone.")); return@launch }
+            is java.io.IOException -> { toast(AppLanguage.t("مش قادر أقرأ المشوار ده. يمكن اتمسح.", "Couldn't read this drive. It may have been deleted.")); return@launch }
             else -> throw e
         }
         val drive = read.getOrNull()
-        if (drive == null || drive.duration < 2.0) { toast("This drive is too short to make a video."); return@launch }
+        if (drive == null || drive.duration < 2.0) { toast(AppLanguage.t("المشوار ده قصير أوي لعمل فيديو.", "This drive is too short to make a video.")); return@launch }
         showOverlayChoices(file, drive)
     }
 }
 internal fun MainActivity.showOverlayChoices(file: java.io.File, drive: DriveTrack) {
     val backgrounds = listOf(
-        Triple("Green screen", "Remove it with your editor's chroma key (CapCut, Premiere, DaVinci Resolve…)", android.graphics.Color.rgb(0, 255, 0)),
-        Triple("Black", "Use the Screen blend mode to drop the black", android.graphics.Color.BLACK),
+        Triple(
+            AppLanguage.t("شاشة خضرا", "Green screen"),
+            AppLanguage.t("شيلها بمفتاح الكروما في برنامج المونتاج بتاعك (CapCut أو Premiere أو DaVinci Resolve…)", "Remove it with your editor's chroma key (CapCut, Premiere, DaVinci Resolve…)"),
+            android.graphics.Color.rgb(0, 255, 0),
+        ),
+        Triple(
+            AppLanguage.t("أسود", "Black"),
+            AppLanguage.t("استخدم وضع مزج Screen عشان تشيل الأسود", "Use the Screen blend mode to drop the black"),
+            android.graphics.Color.BLACK,
+        ),
     )
     var bg = 0
     var size = 0
     val view = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24f).toInt(), dp(8f).toInt(), dp(24f).toInt(), 0) }
     view.addView(TextView(this).apply {
-        text = "Your readings as a video to lay over dashcam or GoPro footage: rpm, speed, shift lights, throttle body and a 30-second trace, in your style's colours. ${TripSummary.duration(drive.duration.toInt())} long, 30 frames a second."
+        text = AppLanguage.t(
+            "قراءاتك كفيديو تحطه فوق تصوير كاميرا العربية أو GoPro: اللفات والسرعة وأضواء النقل وبوابة الهواء ورسم 30 ثانية، بألوان الستايل بتاعك. مدته ${TripSummary.duration(drive.duration.toInt())}، و30 إطار في الثانية.",
+            "Your readings as a video to lay over dashcam or GoPro footage: rpm, speed, shift lights, throttle body and a 30-second trace, in your style's colours. ${TripSummary.duration(drive.duration.toInt())} long, 30 frames a second.",
+        )
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(themeColor(R.attr.obdTextSecondary)); setLineSpacing(0f, 1.15f)
     })
     fun group(title: String, options: List<Pair<String, String?>>, onPick: (Int) -> Unit) {
@@ -167,28 +191,33 @@ internal fun MainActivity.showOverlayChoices(file: java.io.File, drive: DriveTra
         }
         view.addView(radios)
     }
-    group("Background", backgrounds.map { it.first to it.second }) { bg = it }
-    group("Size", OverlayExporter.Size.values().map { it.label to null }) { size = it }
+    group(AppLanguage.t("الخلفية", "Background"), backgrounds.map { it.first to it.second }) { bg = it }
+    group(
+        AppLanguage.t("المقاس", "Size"),
+        OverlayExporter.Size.values().map {
+            (if (it == OverlayExporter.Size.HD720) AppLanguage.t("720p (1280 × 720)، أسرع", it.label) else it.label) to null
+        },
+    ) { size = it }
     MaterialAlertDialogBuilder(this)
-        .setTitle("Video overlay")
+        .setTitle(AppLanguage.t("طبقة فيديو", "Video overlay"))
         .setView(androidx.core.widget.NestedScrollView(this).apply { addView(view) })
-        .setPositiveButton("Make video") { _, _ -> makeOverlay(file, drive, backgrounds[bg].third, OverlayExporter.Size.values()[size]) }
-        .setNegativeButton("Cancel", null)
+        .setPositiveButton(AppLanguage.t("عمل الفيديو", "Make video")) { _, _ -> makeOverlay(file, drive, backgrounds[bg].third, OverlayExporter.Size.values()[size]) }
+        .setNegativeButton(android.R.string.cancel, null)
         .show()
 }
 internal fun MainActivity.makeOverlay(file: java.io.File, drive: DriveTrack, background: Int, size: OverlayExporter.Size) {
     val out = Exports.exportFile(this, file.nameWithoutExtension + "_overlay.mp4")
     val progress = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { max = 1000; isIndeterminate = false }
-    val label = TextView(this).apply { text = "Starting…"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(themeColor(R.attr.obdTextSecondary)) }
+    val label = TextView(this).apply { text = AppLanguage.t("جارٍ البدء…", "Starting…"); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(themeColor(R.attr.obdTextSecondary)) }
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(24f).toInt(), dp(12f).toInt(), dp(24f).toInt(), 0)
         addView(progress); addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f).toInt() })
     }
     val dialog = MaterialAlertDialogBuilder(this)
-        .setTitle("Making your video")
+        .setTitle(AppLanguage.t("جارٍ عمل الفيديو بتاعك", "Making your video"))
         .setView(box)
         .setCancelable(false)
-        .setNegativeButton("Cancel") { _, _ -> overlayJob?.cancel() }
+        .setNegativeButton(android.R.string.cancel) { _, _ -> overlayJob?.cancel() }
         .show()
     val started = android.os.SystemClock.elapsedRealtime()
     overlayJob = lifecycleScope.launch {
@@ -197,14 +226,20 @@ internal fun MainActivity.makeOverlay(file: java.io.File, drive: DriveTrack, bac
                 progress.progress = (f * 1000).toInt()
                 val spent = (android.os.SystemClock.elapsedRealtime() - started) / 1000.0
                 val left = if (f > 0.02f) (spent / f * (1 - f)).toInt() else null
-                label.text = "${(f * 100).toInt()}%" + (left?.let { " · about ${TripSummary.duration(it.coerceAtLeast(1))} left" } ?: "")
+                label.text = "\u2066${(f * 100).toInt()}%\u2069" +
+                    (left?.let { AppLanguage.t(" · فاضل حوالي ${TripSummary.duration(it.coerceAtLeast(1))}", " · about ${TripSummary.duration(it.coerceAtLeast(1))} left") } ?: "")
             }
             dialog.dismiss()
             val saved = OverlayExporter.saveToMovies(this@makeOverlay, out)
             MaterialAlertDialogBuilder(this@makeOverlay)
-                .setTitle("Video ready")
-                .setMessage(if (saved != null) "Saved to Movies › OBD2 Reader, where your video editor can find it." else "Share it to your video editor, Drive or Files to keep it.")
-                .setPositiveButton(R.string.share) { _, _ -> Exports.share(this@makeOverlay, out, "video/mp4", "OBD2 Reader video overlay") }
+                .setTitle(AppLanguage.t("الفيديو جاهز", "Video ready"))
+                .setMessage(
+                    if (saved != null) AppLanguage.t("اتحفظ في Movies › OBD2 Reader، حيث برنامج المونتاج بتاعك يقدر يلاقيه.", "Saved to Movies › OBD2 Reader, where your video editor can find it.")
+                    else AppLanguage.t("شاركه مع برنامج المونتاج أو Drive أو Files عشان تحتفظ بيه.", "Share it to your video editor, Drive or Files to keep it."),
+                )
+                .setPositiveButton(R.string.share) { _, _ ->
+                    Exports.share(this@makeOverlay, out, "video/mp4", AppLanguage.t("طبقة فيديو OBD2 Reader", "OBD2 Reader video overlay"))
+                }
                 .setNegativeButton(R.string.done, null)
                 .show()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -213,8 +248,11 @@ internal fun MainActivity.makeOverlay(file: java.io.File, drive: DriveTrack, bac
         } catch (e: Exception) {
             dialog.dismiss(); out.delete()
             MaterialAlertDialogBuilder(this@makeOverlay)
-                .setTitle("Couldn't make the video")
-                .setMessage("This phone's video encoder refused the job (${e.message ?: e.javaClass.simpleName}). Try the 720p size.")
+                .setTitle(AppLanguage.t("مش قادر أعمل الفيديو", "Couldn't make the video"))
+                .setMessage(AppLanguage.t(
+                    "مشفّر الفيديو في التليفون ده رفض الشغلانة (${e.message ?: e.javaClass.simpleName}). جرّب مقاس 720p.",
+                    "This phone's video encoder refused the job (${e.message ?: e.javaClass.simpleName}). Try the 720p size.",
+                ))
                 .setPositiveButton(R.string.done, null)
                 .show()
         } finally {

@@ -1,5 +1,6 @@
 package com.obdreader.app.obd
 
+import com.obdreader.app.session.AppLanguage
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -25,6 +26,20 @@ data class TripSummary(
     val carId: String? = null,
     /** The car it was driven in, as it was named then ("2018 Subaru Forester"). Null for drives saved before 2.5.26. */
     val car: String? = null,
+    /** ZR-V Health v2: estimated fuel used this drive, litres, calibration applied. Null before 2.7.0. */
+    val fuelLitres: Double? = null,
+    /** Of [fuelLitres], the part burned while stopped with the engine running. */
+    val fuelIdleLitres: Double? = null,
+    /** The drive started with cold coolant (<40 °C): oil-life severity input. */
+    val coldStart: Boolean = false,
+    /** Seconds at high load (>=70%) or boost (>=130 kPa actual). */
+    val highLoadSeconds: Int = 0,
+    /** Seconds with coolant at/above 100 °C. */
+    val hotSeconds: Int = 0,
+    /** Seconds CVT fluid temperature was sampled, and seconds at/above 100 / 110 °C. */
+    val cvtSeconds: Int = 0,
+    val cvtHotSeconds: Int = 0,
+    val cvtVeryHotSeconds: Int = 0,
 ) {
     /**
      * The drive's hardest moments in g, and how many times it braked, pulled away or cornered harshly
@@ -38,10 +53,15 @@ data class TripSummary(
         val peak: Double get() = maxOf(peakBrake, peakAccel, peakSide)
         val harsh: Int get() = harshBrakes + harshAccels + harshCorners
 
-        /** "1 harsh brake, 2 harsh corners" or "No harsh moments". */
+        /** "1 harsh brake, 2 harsh corners" / "1 فرملة عنيفة، 2 منعطف عنيف", or the no-harsh-moments line. */
         fun harshText(): String {
-            fun n(count: Int, what: String) = if (count == 0) null else "$count harsh $what" + if (count == 1) "" else "s"
-            return listOfNotNull(n(harshBrakes, "brake"), n(harshAccels, "start"), n(harshCorners, "corner")).joinToString(", ").ifEmpty { "No harsh moments" }
+            fun n(count: Int, ar: String, en: String) =
+                if (count == 0) null else AppLanguage.t("$count $ar", "$count harsh $en" + if (count == 1) "" else "s")
+            return listOfNotNull(
+                n(harshBrakes, "فرملة عنيفة", "brake"),
+                n(harshAccels, "انطلاقة عنيفة", "start"),
+                n(harshCorners, "منعطف عنيف", "corner"),
+            ).joinToString(AppLanguage.t("، ", ", ")).ifEmpty { AppLanguage.t("مافيش لحظات عنيفة", "No harsh moments") }
         }
 
         companion object {
@@ -63,6 +83,14 @@ data class TripSummary(
             add(String.format(Locale.US, "gside=%.3f", m.peakSide))
             add("hbrake=${m.harshBrakes}"); add("haccel=${m.harshAccels}"); add("hcorner=${m.harshCorners}")
         }
+        fuelLitres?.let { add(String.format(Locale.US, "fl=%.3f", it)) }
+        fuelIdleLitres?.let { add(String.format(Locale.US, "fil=%.3f", it)) }
+        if (coldStart) add("cold=1")
+        if (highLoadSeconds > 0) add("hl=$highLoadSeconds")
+        if (hotSeconds > 0) add("hot=$hotSeconds")
+        if (cvtSeconds > 0) add("cvt=$cvtSeconds")
+        if (cvtHotSeconds > 0) add("cvthot=$cvtHotSeconds")
+        if (cvtVeryHotSeconds > 0) add("cvtvhot=$cvtVeryHotSeconds")
         carId?.let { add("carid=$it") }
         car?.let { add("car=" + java.net.URLEncoder.encode(it, "UTF-8")) }
     }.joinToString(";")
@@ -104,21 +132,31 @@ data class TripSummary(
                     motion(m),
                     cleanCarId(m["carid"]),
                     cleanCar(m["car"]?.let { c -> try { java.net.URLDecoder.decode(c, "UTF-8") } catch (e: IllegalArgumentException) { null } }),
+                    m["fl"]?.toDoubleOrNull()?.takeIf { it in 0.0..500.0 },
+                    m["fil"]?.toDoubleOrNull()?.takeIf { it in 0.0..500.0 },
+                    m["cold"] == "1",
+                    m["hl"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["hot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["cvt"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["cvthot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["cvtvhot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
                 )
             } catch (e: Exception) {
                 null
             }
         }
 
-        /** "45 s", "28 min" or "1 h 12 min". */
+        /** "45 s" / "45 ث", "28 min" / "28 د" or "1 h 12 min" / "1 س 12 د". */
         fun duration(seconds: Int): String = when {
-            seconds < 60 -> "$seconds s"
-            seconds < 3600 -> "${(seconds / 60.0).roundToInt()} min"
-            else -> "${seconds / 3600} h ${(seconds % 3600) / 60} min"
+            seconds < 60 -> AppLanguage.t("$seconds ث", "$seconds s")
+            seconds < 3600 -> AppLanguage.t("${(seconds / 60.0).roundToInt()} د", "${(seconds / 60.0).roundToInt()} min")
+            else -> AppLanguage.t("${seconds / 3600} س ${(seconds % 3600) / 60} د", "${seconds / 3600} h ${(seconds % 3600) / 60} min")
         }
 
-        /** "0.4 km", "12.4 km" or "128 km". */
-        fun distance(km: Double): String =
-            if (km >= 100) "${km.roundToInt()} km" else String.format(Locale.US, "%.1f km", km)
+        /** "0.4 km" / "0.4 كم", "12.4 km" or "128 km". */
+        fun distance(km: Double): String {
+            val unit = AppLanguage.t("كم", "km")
+            return if (km >= 100) "${km.roundToInt()} $unit" else String.format(Locale.US, "%.1f $unit", km)
+        }
     }
 }

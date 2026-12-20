@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OBD2 Reader</string>
+    <string name="app_name">ZR-V Health</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="live_data">Live data</string>
@@ -228,7 +228,7 @@
     <string name="ev_unofficial_note">Readings marked Unofficial come from owners testing them on their own cars, not from the maker, so check one against your car before relying on it.</string>
     <string name="ev_about">Read-only: the app only reads what the car reports. It never wakes, switches or commands the high-voltage system.</string>
     <string name="enhanced_module_info">Read module information</string>
-    <string name="widget_label">OBD2 Reader</string>
+    <string name="widget_label">ZR-V Health</string>
     <string name="widget_description">Live speed, coolant and battery while connected; otherwise your last battery reading, code check and drive. Connect or disconnect from the home screen.</string>
     <string name="widget_readings">Widget readings</string>
     <string name="car_readings">Android Auto readings</string>
@@ -427,4 +427,17 @@
     <string name="car_remove_title">Remove %1$s?</string>
     <string name="car_remove_body">Its settings on this phone (adapter, protocol, tiles, graphs and readings) are deleted. Its code history and your drives stay.</string>
     <string name="car_line">%1$s · %2$s</string>
+    <string name="zrv_health_title">Car health (ZR-V Health)</string>
+    <string name="zrv_health_empty">Not enough data — connect the adapter and start the car</string>
+    <string name="zrv_fuel_title">Fuel consumption (estimated)</string>
+    <string name="zrv_fuel_empty">Calculated from the MAF sensor — connect the adapter to begin</string>
+    <string name="zrv_fillup">Record fill-up</string>
+    <string name="zrv_fuel_price">Fuel price</string>
+    <string name="zrv_maint_title">Maintenance center</string>
+    <string name="zrv_maint_empty">Enter the current odometer and last services to start tracking</string>
+    <string name="zrv_maint_open">Open maintenance center</string>
+    <string name="zrv_odo_edit">Edit odometer</string>
+    <string name="zrv_probe_title">Honda PID probe (experimental)</string>
+    <string name="zrv_probe_empty">Read-only probe of Honda-specific readings: odometer, fuel litres, CVT temperature and more. Keep the car stationary while running it.</string>
+    <string name="zrv_probe_open">Open probe mode</string>
 </resources>

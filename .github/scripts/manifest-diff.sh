@@ -33,7 +33,7 @@ describe() {
 }
 
 TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || TAG=""
-if [ -z "$TAG" ] || ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern OBD2Reader.apk --dir "$WORK" 2>/dev/null; then
+if [ -z "$TAG" ] || ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern ZR-V-Health.apk --dir "$WORK" 2>/dev/null; then
   echo "No live release APK to compare with."; exit 0
 fi
 

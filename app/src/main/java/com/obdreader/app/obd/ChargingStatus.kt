@@ -11,13 +11,14 @@ package com.obdreader.app.obd
  */
 object ChargingStatus {
 
-    enum class State(val short: String) {
-        CHARGING("charging"),
-        WEAK("charging weakly"),
-        NOT_CHARGING("not charging"),
-        OVERCHARGING("overcharging"),
-        ENGINE_OFF("engine off"),
-        ENGINE_OFF_LOW("engine off, low"),
+    enum class State(val shortAr: String, val shortEn: String) {
+        CHARGING("بتشحن", "charging"),
+        WEAK("شحن ضعيف", "charging weakly"),
+        NOT_CHARGING("مش بتشحن", "not charging"),
+        OVERCHARGING("شحن زايد", "overcharging"),
+        ENGINE_OFF("الموتور مطفي", "engine off"),
+        ENGINE_OFF_LOW("الموتور مطفي، منخفضة", "engine off, low");
+        val short: String get() = if (com.obdreader.app.session.AppLanguage.isArabic()) shortAr else shortEn
     }
 
     /** Engine speed above which the engine counts as running (the same as the alerts). */
@@ -40,8 +41,12 @@ object ChargingStatus {
     }
 
     /** "Battery · charging (est.)", or without "(est.)" where there's little room. */
-    fun label(state: State?, roomy: Boolean = true): String =
-        if (state == null) "Battery" else "Battery · ${state.short}" + if (roomy) " (est.)" else ""
+    fun label(state: State?, roomy: Boolean = true): String {
+        val ar = com.obdreader.app.session.AppLanguage.isArabic()
+        val base = if (ar) "البطارية" else "Battery"
+        if (state == null) return base
+        return "$base · ${if (ar) state.shortAr else state.shortEn}" + if (roomy) (if (ar) " (تقديري)" else " (est.)") else ""
+    }
 
     /**
      * Holds the shown status steady: a new status only shows once it has lasted a few seconds,
