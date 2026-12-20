@@ -2,6 +2,7 @@
 
 package com.obdreader.app.car
 
+import android.annotation.SuppressLint
 import androidx.car.app.CarContext
 import androidx.car.app.annotations.ExperimentalCarApi
 import androidx.car.app.Screen
@@ -142,6 +143,7 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
 
     private var loggedOk = false
 
+    @SuppressLint("UnsafeOptInUsageError") // ExperimentalCarApi opted in at file/class level; lint does not see it
     override fun onGetTemplate(): Template = try {
         runCatching { AppLanguage.current(carContext) }
         val tiles = currentTiles()
