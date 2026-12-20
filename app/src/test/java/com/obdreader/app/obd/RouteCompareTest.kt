@@ -3,9 +3,15 @@ package com.obdreader.app.obd
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class RouteCompareTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
 
     private val header = "Time,Seconds,Engine RPM (rpm),Speed (km/h),Latitude,Longitude,Location accuracy (m)"
 

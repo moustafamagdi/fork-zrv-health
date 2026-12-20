@@ -4,9 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class TripSummaryTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
     private val trip = TripSummary(
         1000L, 2000L, 12.4, 1680, 1900, 220, 112.0, 46.5, 9.8,
         mapOf(DrivingScore.Style.EFFICIENCY to 72, DrivingScore.Style.EVERYDAY to 81, DrivingScore.Style.RACING to null),

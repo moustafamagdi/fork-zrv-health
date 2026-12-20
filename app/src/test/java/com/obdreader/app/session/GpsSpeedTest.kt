@@ -12,7 +12,7 @@ class GpsSpeedTest {
         assertEquals(0.95, GpsSpeed.medianRatio(listOf(0.94, 0.95, 0.95, 0.96, 0.97))!!, 0.001)
     }
     @Test fun outliersRejected() {
-        assertEquals(0.95, GpsSpeed.medianRatio(listOf(0.5, 0.94, 0.95, 0.95, 0.96, 2.0))!!, 0.001)
+        assertEquals(0.95, GpsSpeed.medianRatio(listOf(0.5, 0.94, 0.95, 0.95, 0.95, 0.96, 2.0))!!, 0.001)
     }
     @Test fun steadyDetection() {
         assertTrue(GpsSpeed.isSteady(listOf(80.0, 81.0, 80.5)))

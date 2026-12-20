@@ -15,7 +15,8 @@ class UpdateCheckTest {
         assertEquals("1.12.0" to 49, UpdateCheck.parseTag("v1.12.0-build49"))
         assertEquals("1.9.2" to 7, UpdateCheck.parseTag("1.9.2-build7"))
         assertNull(UpdateCheck.parseTag("nightly"))
-        assertNull(UpdateCheck.parseTag("v1.12.0"))
+        // Plain version tags derive the build from the version (2.11.0 updater behaviour).
+        assertEquals("1.12.0" to 11200, UpdateCheck.parseTag("v1.12.0"))
     }
 
     @Test
