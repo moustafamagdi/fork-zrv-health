@@ -1,0 +1,3 @@
+Dashboard 135 2194
+Graphs 405 2194
+Diagnostics 675 2194

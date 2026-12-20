@@ -1,0 +1,681 @@
+TASK null id=5 userId=0
+  ACTIVITY com.google.android.apps.nexuslauncher/.NexusLauncherActivity 19595ee pid=2601
+--encoded-view-dump-v0--
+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
+    Misc:
+    	mWorkspaceLoading=false mPendingRequestArgs=null mPendingActivityResult=null
+ mRotationHelper: [mStateHandlerRequest=0, mCurrentStateRequest=0, mLastActivityFlags=5, mIgnoreAutoRotateSettings=false, mAutoRotateEnabled=false]
+    DragLayer
+    	dragLayerAlpha : [1.0, 1.0, 1.0]
+    LauncherState
+    	mLastStableState:com.android.launcher3.LauncherState@175023a
+    	mCurrentStableState:com.android.launcher3.LauncherState@175023a
+    	mState:com.android.launcher3.LauncherState@175023a
+    	mRestState:null
+    	isInTransition:false
+ deviceProfile isTransposed=false
+ orientation=1
+ mSystemUiController: mStates=[10, 0, 0, 0, 0]
+ mActivityFlags: 0
+ mForceInvisible: 0
+    Data Model:
+     ---- workspace items 
+    	WorkspaceItemInfo(id=1 type=APP container=hotseat screen=1 cell(1,0) span(1,1) minSpan(1,1) rank=0 user=UserHandle{0} title=Messages)
+    	WorkspaceItemInfo(id=2 type=APP container=hotseat screen=3 cell(3,0) span(1,1) minSpan(1,1) rank=0 user=UserHandle{0} title=Chrome)
+     ---- appwidget items 
+     ---- folder items 
+     ---- items id map 
+    	WorkspaceItemInfo(id=1 type=APP container=hotseat screen=1 cell(1,0) span(1,1) minSpan(1,1) rank=0 user=UserHandle{0} title=Messages)
+    	WorkspaceItemInfo(id=2 type=APP container=hotseat screen=3 cell(3,0) span(1,1) minSpan(1,1) rank=0 user=UserHandle{0} title=Chrome)
+
+    SmartspaceController
+      weather title:25°F expires:1797774064186 published:133032 gsaVersion:300951966 gsaUpdateTime: 1740692087000
+      current null
+    LauncherClient
+      isConnected: true
+      act.isBound: false
+      app.isBound: true
+      serviceVersion: 9
+      clientVersion: 14
+      mActivityState: 0
+      mServiceStatus: 27
+      mCurrentServiceConnectionOptions: 15
+      Client event history:
+        11:41:30.171+0000  stateChanged : 0
+        11:41:26.145+0000  stateChanged : 3 & 1 similar events
+        11:41:26.145+0000  hideOverlay: true
+        11:41:26.143+0000  stateChanged : 1
+        11:39:33.478+0000  stateChanged : 3 & 2 similar events
+        11:39:33.478+0000  hideOverlay: true
+        11:39:33.478+0000  stateChanged : 1
+        11:39:13.883+0000  attachedToWindow
+        11:39:13.878+0000  stateChanged : 3
+        11:39:13.878+0000  stateChanged : 1
+        11:39:13.874+0000  setPrivateOptions : background_secondary_color_hint,is_background_dark,system_ui_visibility,background_color_hint
+      Service event history:
+        11:41:26.683+0000  onScroll 0, overlay closed
+        11:41:26.683+0000  stateChanged: 27
+        11:41:26.291+0000  Connected: true
+        11:41:08.739+0000  Connected: false
+        11:39:17.659+0000  onScroll 0, overlay closed
+        11:39:16.544+0000  onScroll 0, overlay closed & 2 similar events
+        11:39:15.986+0000  stateChanged: 27
+        11:39:14.707+0000  Connected: true
+
+TASK com.obdreader.app.home id=7 userId=0
+  ACTIVITY com.moustafamagdi.zrvhealth/com.obdreader.app.HomeActivity c8eed41 pid=5226
+    Local Activity 312ccd3 State:
+      mResumed=true mStopped=false mFinished=false
+      mChangingConfigurations=false
+      mCurrentConfig={1.0 310mcc260mnc [en_US] ldltr sw411dp w411dp h842dp 420dpi nrml long port finger qwerty/v/v -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2274) mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0} s.29}
+      mLoadersStarted=true
+      Active Fragments in 59ff5e7:
+        #0: ReportFragment{9b24594 #0 androidx.lifecycle.LifecycleDispatcher.report_fragment_tag}
+          mFragmentId=#0 mContainerId=#0 mTag=androidx.lifecycle.LifecycleDispatcher.report_fragment_tag
+          mState=5 mIndex=0 mWho=android:fragment:0 mBackStackNesting=0
+          mAdded=true mRemoving=false mFromLayout=false mInLayout=false
+          mHidden=false mDetached=false mMenuVisible=true mHasMenu=false
+          mRetainInstance=false mRetaining=false mUserVisibleHint=true
+          mFragmentManager=FragmentManager{59ff5e7 in HostCallbacks{692e83d}}
+          mHost=android.app.Activity$HostCallbacks@692e83d
+          Child FragmentManager{b7da832 in ReportFragment{9b24594}}:
+            FragmentManager misc state:
+              mHost=android.app.Activity$HostCallbacks@692e83d
+              mContainer=android.app.Fragment$1@66c0983
+              mParent=ReportFragment{9b24594 #0 androidx.lifecycle.LifecycleDispatcher.report_fragment_tag}
+              mCurState=5 mStateSaved=false mDestroyed=false
+      Added Fragments:
+        #0: ReportFragment{9b24594 #0 androidx.lifecycle.LifecycleDispatcher.report_fragment_tag}
+      FragmentManager misc state:
+        mHost=android.app.Activity$HostCallbacks@692e83d
+        mContainer=android.app.Activity$HostCallbacks@692e83d
+        mCurState=5 mStateSaved=false mDestroyed=false
+    ViewRoot:
+      mAdded=true mRemoved=false
+      mConsumeBatchedInputScheduled=true
+      mConsumeBatchedInputImmediatelyScheduled=false
+      mPendingInputEventCount=0
+      mProcessInputEventsScheduled=false
+      mTraversalScheduled=false      mIsAmbientMode=false
+      android.view.ViewRootImpl$NativePreImeInputStage: mQueueLength=0
+      android.view.ViewRootImpl$ImeInputStage: mQueueLength=0
+      android.view.ViewRootImpl$NativePostImeInputStage: mQueueLength=0
+    Choreographer:
+      mFrameScheduled=true
+      mLastFrameTime=984447 (21 ms ago)
+    
+InsetsController:
+      InsetsState
+        InsetsSource type=TYPE_BOTTOM_TAPPABLE_ELEMENT frame=[0,2274][1080,2400] visible=true
+        InsetsSource type=TYPE_TOP_TAPPABLE_ELEMENT frame=[0,0][1080,63] visible=true
+        InsetsSource type=TYPE_RIGHT_GESTURES frame=[1080,0][1080,2400] visible=true
+        InsetsSource type=TYPE_LEFT_GESTURES frame=[0,0][0,2400] visible=true
+        InsetsSource type=TYPE_BOTTOM_GESTURES frame=[0,2274][1080,2400] visible=true
+        InsetsSource type=TYPE_TOP_GESTURES frame=[0,0][1080,63] visible=true
+        InsetsSource type=TYPE_SIDE_BAR_1 frame=[0,2274][1080,2400] visible=true
+        InsetsSource type=TYPE_TOP_BAR frame=[0,0][1080,63] visible=true
+    View Hierarchy:
+      DecorView@508ce20[HomeActivity]
+        android.widget.LinearLayout{3485923 V.E...... ........ 0,0-1080,2400}
+          android.view.ViewStub{5382700 G.E...... ......I. 0,0-0,0 #1020194 android:id/action_mode_bar_stub}
+          android.widget.FrameLayout{620f252 V.E...... ........ 0,0-1080,2400}
+            androidx.appcompat.widget.FitWindowsLinearLayout{f2a86dd V.E...... ........ 0,0-1080,2400 #7f0a0038 app:id/action_bar_root}
+              androidx.appcompat.widget.ViewStubCompat{ecacb39 G.E...... ......I. 0,0-0,0 #7f0a0043 app:id/action_mode_bar_stub}
+              androidx.appcompat.widget.ContentFrameLayout{dc0bab4 V.E...... ........ 0,0-1080,2400 #1020002 android:id/content}
+                android.widget.LinearLayout{8f88b87 V.E...... ........ 0,0-1080,2400 #7f0a023d app:id/root}
+                  android.widget.FrameLayout{52a9fc6 V.E...... ........ 0,0-1080,2115}
+                    android.widget.FrameLayout{d5a157e G.E...... ......I. 0,0-0,0 #7f0a0205 app:id/pageTrips}
+                    androidx.core.widget.NestedScrollView{10971a1 VFED..... ........ 0,0-1080,2115 #7f0a0202 app:id/pageDashboard}
+                      android.widget.FrameLayout{bd94608 V.E...... ........ 0,0-1080,6944}
+                        com.obdreader.app.ui.LiveryStripesView{f5bbadf G.ED..... ......I. 0,0-0,0 #7f0a028e app:id/stripesDash}
+                        android.widget.LinearLayout{8419fab V.E...... ........ 0,0-1080,6944 #7f0a00b1 app:id/content}
+                          android.widget.LinearLayout{760308e V.E...... ........ 42,63-1038,211 #7f0a02cf app:id/topBar}
+                            com.google.android.material.textview.MaterialTextView{478b32c V.ED..... ........ 0,58-283,121 #7f0a02c8 app:id/titleDashboard}
+                            android.widget.TextClock{c9b2889 V.ED..... ........ 283,58-459,121 #7f0a00c3 app:id/dashClock}
+                            android.widget.FrameLayout{e03e1f5 V.E...... ........ 470,32-586,148}
+                              androidx.appcompat.widget.AppCompatImageButton{efe0b8a VFED..C.. ........ 0,0-116,116 #7f0a0090 app:id/carSwitchButton}
+                              com.google.android.material.textview.MaterialTextView{6b25fb G.ED..... ......I. 0,0-0,0 #7f0a0084 app:id/carCount}
+                            com.google.android.material.button.MaterialButton{e53d618 VFED..C.. ........ 586,37-875,142 #7f0a0158 app:id/languageToggleButton}
+                            androidx.appcompat.widget.AppCompatImageButton{37da871 VFED..C.. ........ 880,32-996,148 #7f0a02c5 app:id/themeButton}
+                          com.obdreader.app.ui.CompassStripView{1fc59ce VFED..C.. ........ 42,203-1038,319 #7f0a00aa app:id/compassStrip}
+                          android.widget.LinearLayout{e395656 V.E...... ........ 42,337-1038,489}
+                            com.obdreader.app.ui.SkewButton{33c26d7 VFED..C.. ........ 0,0-996,152 #7f0a00ae app:id/connectButton}
+                            com.obdreader.app.ui.SkewButton{5bc3bc4 GF.D..C.. ......I. 0,0-0,0 #7f0a00cd app:id/demoButton}
+                          android.widget.TextView{8f35aad VFED..C.. ........ 42,510-1038,636 #7f0a022a app:id/readyToDriveCard}
+                          android.widget.TextView{f2330ef VFED..C.. ........ 42,657-1038,854 #7f0a0267 app:id/simpleSummaryStrip}
+                          com.google.android.material.textview.MaterialTextView{f872cdc VFED..C.. ........ 42,870-1038,996 #7f0a0122 app:id/gpsSpeedStrip}
+                          com.google.android.material.textview.MaterialTextView{9f49492 VFED..C.. ........ 42,1007-1038,1133 #7f0a0118 app:id/fuelLevelStrip}
+                          com.google.android.material.textview.MaterialTextView{40c81e2 VFED..C.. ........ 42,1144-1038,1270 #7f0a02b3 app:id/telemetryToggleStrip}
+                          android.widget.TextView{fb25973 VFED..C.. ........ 42,1291-1038,1417 #7f0a004a app:id/advancedToggleDash}
+                          android.widget.Button{8235030 GFED..C.. ......I. 0,0-0,0}
+                          android.widget.CheckBox{e97f4a9 VFED..C.. ........ 42,1417-1038,1543}
+                          com.google.android.material.textview.MaterialTextView{6f4da2e G.ED..... ......I. 0,0-0,0 #7f0a0053 app:id/androidAutoNote}
+                          android.view.ViewStub{e4f19cf G.E...... ......I. 0,0-0,0 #7f0a0166 app:id/layoutLiveryStub}
+                          android.widget.LinearLayout{8809dfa V.E...... ........ 42,1543-1038,2481 #7f0a016b app:id/layoutTelemetry}
+                            com.obdreader.app.ui.ShiftLightsView{6a53f5c V.ED..... ........ 0,11-996,68 #7f0a0262 app:id/shiftLights}
+                            android.widget.LinearLayout{de47825 V.E...... ........ 0,105-996,392}
+                              android.view.View{ad23265 V.ED..... ........ 0,0-8,287 #7f0a02ad app:id/teleRpmBar}
+                              android.widget.LinearLayout{aa2041c V.E...... ........ 8,0-534,287}
+                                com.google.android.material.textview.MaterialTextView{5f86b3a V.ED..... ........ 32,0-228,48}
+                                com.obdreader.app.ui.FitTextView{864f98f V.ED..... ........ 32,48-526,236 #7f0a02ac app:id/teleRpm}
+                                com.google.android.material.textview.MaterialTextView{44d83eb V.ED..... ........ 32,236-91,287}
+                              android.view.View{5f4f548 V.ED..... ........ 566,0-574,287 #7f0a02af app:id/teleSpeedBar}
+                              android.widget.LinearLayout{697c10 V.E...... ........ 574,0-996,287}
+                                com.google.android.material.textview.MaterialTextView{9b88fe1 V.ED..... ........ 32,0-126,48}
+                                com.obdreader.app.ui.FitTextView{28848d3 V.ED..... ........ 32,48-422,236 #7f0a02ae app:id/teleSpeed}
+                                com.google.android.material.textview.MaterialTextView{8720106 V.ED..... ........ 32,236-225,287 #7f0a02b0 app:id/teleSpeedUnit}
+                            android.widget.LinearLayout{57e73c7 V.E...... ........ 0,429-996,797 #7f0a02ab app:id/telePanel}
+                              android.widget.LinearLayout{1081df4 V.E...... ........ 26,26-970,342}
+                                android.widget.LinearLayout{84d491d V.E...... ........ 0,0-666,316}
+                                  com.obdreader.app.ui.TraceView{e9d2792 V.ED..... ........ 0,0-666,252 #7f0a02b1 app:id/teleTrace}
+                                  com.google.android.material.textview.MaterialTextView{7e48563 V.ED..... ........ 0,268-666,316 #7f0a02aa app:id/teleLegend}
+                                com.obdreader.app.ui.GMeterView{a832560 V.ED..... ........ 692,0-944,316 #7f0a02a9 app:id/teleGMeter}
+                            android.widget.LinearLayout{77a5a19 V.E...... ........ 0,818-996,938}
+                              com.obdreader.app.ui.FitTextView{ee22ade V.ED..... ........ 0,0-487,120 #7f0a02a7 app:id/teleCoolant}
+                              com.obdreader.app.ui.FitTextView{51014bf V.ED..... ........ 509,0-996,120 #7f0a02a8 app:id/teleFuel}
+                          android.view.ViewStub{8e5378c G.E...... ......I. 0,0-0,0 #7f0a015e app:id/layoutCockpitStub}
+                          android.view.ViewStub{2cd7ed5 G.E...... ......I. 0,0-0,0 #7f0a0160 app:id/layoutCyberpunkStub}
+                          android.view.ViewStub{be216ea G.E...... ......I. 0,0-0,0 #7f0a016a app:id/layoutRetroStub}
+                          android.view.ViewStub{53b3ddb G.E...... ......I. 0,0-0,0 #7f0a0168 app:id/layoutRallyStub}
+                          android.view.ViewStub{9744078 G.E...... ......I. 0,0-0,0 #7f0a0164 app:id/layoutHairlineStub}
+                          android.view.ViewStub{6f43351 G.E...... ......I. 0,0-0,0 #7f0a015c app:id/layoutAtomicStub}
+                          android.view.ViewStub{f42b7b6 G.E...... ......I. 0,0-0,0 #7f0a0162 app:id/layoutFieldStub}
+                          com.google.android.material.textview.MaterialTextView{25dcb7 V.ED..... ........ 42,2513-494,2569 #7f0a0289 app:id/statusText}
+                          com.google.android.material.textview.MaterialTextView{5e8ec24 V.ED..... ........ 42,2574-1038,2625 #7f0a0287 app:id/statusDetail}
+                          com.google.android.material.textview.MaterialTextView{3f7b38d G.ED..... ......I. 0,0-0,0 #7f0a0088 app:id/carLine}
+                          android.widget.LinearLayout{53a9942 V.E...... ........ 42,2625-1038,2950 #7f0a022e app:id/recordGroup}
+                            com.obdreader.app.ui.SkewButton{fb18d53 VFED..C.. ........ 0,37-996,179 #7f0a022d app:id/recordButton}
+                            com.google.android.material.textview.MaterialTextView{8daa690 V.ED..... ........ 0,200-996,325 #7f0a022f app:id/recordStatus}
+                          com.google.android.material.button.MaterialButton{738fb89 GFED..C.. ......I. 0,0-0,0 #7f0a009d app:id/chooseCarButton}
+                          com.google.android.material.textview.MaterialTextView{4dd078e V.ED..... ........ 42,3024-305,3105}
+                          com.google.android.material.button.MaterialButtonToggleGroup{3dabaf V.E...... ........ 42,3131-1038,3278 #7f0a024b app:id/scoreStyle}
+                            com.google.android.material.button.MaterialButton{ceb9bbc VFED..C.. ........ 0,0-334,147 #7f0a0291 app:id/styleEfficiency}
+                            com.google.android.material.button.MaterialButton{92cc745 VFED..C.. ........ 331,0-665,147 #7f0a0292 app:id/styleEveryday}
+                            com.google.android.material.button.MaterialButton{1260e9a VFED..C.. ........ 662,0-996,147 #7f0a0293 app:id/styleRacing}
+                          android.widget.LinearLayout{2d886fe V.E...... ........ 42,3299-1038,4079 #7f0a024a app:id/scoreCard}
+                            android.widget.LinearLayout{ac353cb V.E...... ........ 42,42-954,179}
+                              android.widget.TextView{2b4b7a8 V.ED..... ........ 0,-4-119,133}
+                              android.widget.TextView{ad792c1 V.ED..... ........ 119,67-206,137}
+                            android.widget.TextView{ec67a66 V.ED..... ........ 42,179-954,292}
+                            android.widget.LinearLayout{4b161a7 V.E...... ........ 42,292-954,376}
+                              android.widget.TextView{971a654 V.ED..... ........ 0,22-891,77}
+                              android.widget.TextView{f0999fd V.ED..... ........ 891,21-912,77}
+                            com.google.android.material.progressindicator.LinearProgressIndicator{aafd6f2 V.ED..... ........ 42,376-954,386}
+                            android.widget.LinearLayout{1887143 V.E...... ........ 42,386-954,470}
+                              android.widget.TextView{66cd3c0 V.ED..... ........ 0,22-891,77}
+                              android.widget.TextView{b5ad8f9 V.ED..... ........ 891,21-912,77}
+                            com.google.android.material.progressindicator.LinearProgressIndicator{d60703e V.ED..... ........ 42,470-954,480}
+                            android.widget.LinearLayout{236de9f V.E...... ........ 42,480-954,564}
+                              android.widget.TextView{72b6bec V.ED..... ........ 0,22-849,77}
+                              android.widget.TextView{ce70bb5 V.ED..... ........ 849,21-912,77}
+                            com.google.android.material.progressindicator.LinearProgressIndicator{6ef524a V.ED..... ........ 42,564-954,574}
+                            android.widget.TextView{e34c5bb V.ED..... ........ 42,574-954,656}
+                            android.widget.TextView{a595ad8 V.ED..... ........ 42,656-954,738}
+                          android.widget.LinearLayout{cc9ae31 V.E...... ........ 42,4105-1038,4241}
+                            com.obdreader.app.ui.SkewButton{fd84916 VFED..C.. ........ 0,0-996,136 #7f0a0210 app:id/perfButton}
+                            com.obdreader.app.ui.SkewButton{2600297 GFED..C.. ......I. 0,0-0,0}
+                            com.obdreader.app.ui.SkewButton{b754c84 GFED..C.. ......I. 0,0-0,0 #7f0a013b app:id/historyButton}
+                          com.google.android.material.textview.MaterialTextView{59fc6d V.ED..... ........ 42,4315-224,4396}
+                          android.widget.LinearLayout{b7e19e V.E...... ........ 42,4422-1038,6870 #7f0a011d app:id/gaugeGrid}
+                            com.obdreader.app.ui.TowerRowView{5d8b7bd V.ED..... ........ 0,0-996,194}
+                            com.obdreader.app.ui.TowerRowView{19112c2 V.ED..... ........ 0,204-996,398}
+                            com.obdreader.app.ui.TowerRowView{a87e0a2 V.ED..... ........ 0,408-996,602}
+                            com.obdreader.app.ui.TowerRowView{e7001b2 V.ED..... ........ 0,612-996,806}
+                            com.obdreader.app.ui.TowerRowView{4db3d9 V.ED..... ........ 0,816-996,1010}
+                            com.obdreader.app.ui.TowerRowView{9e94174 V.ED..... ........ 0,1020-996,1214}
+                            com.obdreader.app.ui.TowerRowView{1983133 V.ED..... ........ 0,1224-996,1418}
+                            com.obdreader.app.ui.TowerRowView{d3cacf0 V.ED..... ........ 0,1428-996,1622}
+                            com.obdreader.app.ui.TowerRowView{7e12503 V.ED..... ........ 0,1632-996,1826}
+                            com.obdreader.app.ui.TowerRowView{5f64d4f V.ED..... ........ 0,1836-996,2030}
+                            com.obdreader.app.ui.TowerRowView{efcac4c V.ED..... ........ 0,2040-996,2234}
+                            com.obdreader.app.ui.TowerRowView{a6151e5 V.ED..... ........ 0,2244-996,2438}
+                    androidx.core.widget.NestedScrollView{126f269 GFED..... ......I. 0,0-0,0 #7f0a0204 app:id/pageGraphs}
+                      android.widget.FrameLayout{1a764ee V.E...... ......I. 0,0-0,0}
+                        com.obdreader.app.ui.LiveryStripesView{31aad8f G.ED..... ......I. 0,0-0,0 #7f0a0290 app:id/stripesGraphs}
+                        android.widget.LinearLayout{ed7a81c V.E...... ......I. 0,0-0,0 #7f0a00b3 app:id/contentGraphs}
+                          com.google.android.material.textview.MaterialTextView{8b34c25 V.ED..... ......I. 0,0-0,0 #7f0a02cb app:id/titleGraphs}
+                          com.google.android.material.textview.MaterialTextView{f28e1fa V.ED..... ......ID 0,0-0,0 #7f0a0128 app:id/graphRate}
+                          com.google.android.material.tabs.TabLayout{a9e93ab VFED..... ......ID 0,0-0,0}
+                            com.google.android.material.tabs.TabLayout$SlidingTabIndicator{7c52a08 V.ED..... ......I. 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{bf185a1 VFE...C.. ..S..AI. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{81323c6 G.ED..... ..S..AI. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{630bf87 V.ED..... ..S..AID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{686deb4 VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{27fdadd G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{90db652 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{dcfcd23 VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{e0d3220 G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{5a447d9 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{face59e VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{c8187f G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{de3504c V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{3088895 VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{c7dbdaa G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{ccfbd9b V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{11b2538 VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{f361911 G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{9d20a76 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.tabs.TabLayout$TabView{ae29877 VFE...C.. ......I. 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{ff95ce4 G.ED..... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{3d2354d V.ED..... ......ID 0,0-0,0}
+                          com.google.android.material.chip.ChipGroup{34c5802 V.E...... ......I. 0,0-0,0 #7f0a0124 app:id/graphChips}
+                            com.google.android.material.chip.Chip{dde4513 VFED..C.. ......ID 0,0-0,0 #bf}
+                            com.google.android.material.chip.Chip{616350 VFED..C.. ......ID 0,0-0,0 #c0}
+                            com.google.android.material.chip.Chip{599d949 VFED..C.. ......ID 0,0-0,0 #c1}
+                            com.google.android.material.chip.Chip{a2bf24e VFED..C.. ......ID 0,0-0,0 #c2}
+                          android.widget.TextView{ede1f6f V.ED..... ......ID 0,0-0,0}
+                          com.google.android.material.button.MaterialButton{101647c VFED..C.. ......I. 0,0-0,0 #7f0a0126 app:id/graphOrder}
+                          android.widget.LinearLayout{e1dc105 V.E...... ......I. 0,0-0,0}
+                            com.google.android.material.button.MaterialButtonToggleGroup{258e55a V.E...... ......I. 0,0-0,0 #7f0a012a app:id/graphWindow}
+                              com.google.android.material.button.MaterialButton{357438b VFED..C.. ......I. 0,0-0,0 #7f0a0315 app:id/window10}
+                              com.google.android.material.button.MaterialButton{b3e4c68 VFED..C.. ......I. 0,0-0,0 #7f0a0316 app:id/window30}
+                              com.google.android.material.button.MaterialButton{53e6881 VFED..C.. ......I. 0,0-0,0 #7f0a0317 app:id/window60}
+                            com.google.android.material.button.MaterialButton{42ffd26 VFED..C.. ......I. 0,0-0,0 #7f0a0127 app:id/graphPause}
+                          android.widget.LinearLayout{8f48d67 V.E...... ......I. 0,0-0,0 #7f0a0125 app:id/graphList}
+                            com.obdreader.app.ui.GraphStripView{7dfc714 V.ED...L. ......ID 0,0-0,0}
+                            com.obdreader.app.ui.GraphStripView{6680bbd V.ED...L. ......ID 0,0-0,0}
+                            com.obdreader.app.ui.GraphStripView{f0ec5b2 V.ED...L. ......ID 0,0-0,0}
+                          com.google.android.material.textview.MaterialTextView{3329903 V.ED..... ......ID 0,0-0,0}
+                          com.google.android.material.button.MaterialButton{27c4080 VFED..C.. ......I. 0,0-0,0 #7f0a0246 app:id/savedLogsButton}
+                          com.google.android.material.button.MaterialButton{d8ea6b9 VFED..C.. ......I. 0,0-0,0 #7f0a0129 app:id/graphRecordButton}
+                    androidx.core.widget.NestedScrollView{89f8afe GFED..... ......I. 0,0-0,0 #7f0a0203 app:id/pageDiagnostics}
+                      android.widget.FrameLayout{6bbc25f V.E...... ......I. 0,0-0,0}
+                        com.obdreader.app.ui.LiveryStripesView{7a4e4ac G.ED..... ......I. 0,0-0,0 #7f0a028f app:id/stripesDiag}
+                        android.widget.LinearLayout{7e9f575 V.E...... ......I. 0,0-0,0 #7f0a00b2 app:id/contentDiag}
+                          com.google.android.material.textview.MaterialTextView{4e5590a V.ED..... ......I. 0,0-0,0 #7f0a02c9 app:id/titleDiagnostics}
+                          android.widget.TextView{e84257b VFED..C.. ......ID 0,0-0,0 #7f0a004b app:id/advancedToggleDiag}
+                          com.google.android.material.textview.MaterialTextView{9d19f98 V.ED..... ......ID 0,0-0,0 #7f0a028a app:id/statusText2}
+                          android.widget.LinearLayout{47173f1 V.E...... ......I. 0,0-0,0 #7f0a0134 app:id/healthCard}
+                            com.google.android.material.textview.MaterialTextView{307fbd6 V.ED..... ......ID 0,0-0,0 #7f0a0136 app:id/healthTitle}
+                            com.google.android.material.textview.MaterialTextView{6a59e57 V.ED..... ......ID 0,0-0,0 #7f0a0135 app:id/healthSummary}
+                            android.widget.TextView{90d1d44 GFED..C.. ......ID 0,0-0,0}
+                          android.widget.LinearLayout{185e2d V.E...... ......I. 0,0-0,0 #7f0a0116 app:id/fuelCard}
+                            com.google.android.material.textview.MaterialTextView{adfff62 V.ED..... ......ID 0,0-0,0}
+                            com.google.android.material.textview.MaterialTextView{8fbc8f3 V.ED..... ......ID 0,0-0,0 #7f0a011b app:id/fuelSummary}
+                            android.widget.TextView{960c9b0 GFED..C.. ......ID 0,0-0,0}
+                            android.widget.LinearLayout{9c9b029 V.E...... ......I. 0,0-0,0}
+                              com.google.android.material.button.MaterialButton{742afae VFED..C.. ......I. 0,0-0,0 #7f0a0117 app:id/fuelFillButton}
+                              com.google.android.material.button.MaterialButton{780014f VFED..C.. ......I. 0,0-0,0 #7f0a0119 app:id/fuelPriceButton}
+                              com.google.android.material.button.MaterialButton{400d0dc VFED..C.. ......I. 0,0-0,0 #7f0a011a app:id/fuelReserveButton}
+                          android.widget.LinearLayout{a2425e5 V.E...... ......I. 0,0-0,0 #7f0a017b app:id/maintCard}
+                            com.google.android.material.textview.MaterialTextView{90e18ba V.ED..... ......ID 0,0-0,0}
+                            com.google.android.material.textview.MaterialTextView{65636b V.ED..... ......ID 0,0-0,0 #7f0a017d app:id/maintSummary}
+                            android.widget.TextView{f381ec8 GFED..C.. ......ID 0,0-0,0}
+                            android.widget.LinearLayout{af63b61 V.E...... ......I. 0,0-0,0}
+                              com.google.android.material.button.MaterialButton{ef50686 VFED..C.. ......I. 0,0-0,0 #7f0a017c app:id/maintOpenButton}
+                              com.google.android.material.button.MaterialButton{7f4cb47 VFED..C.. ......I. 0,0-0,0 #7f0a01e0 app:id/odoButton}
+                          android.widget.LinearLayout{9145f74 V.E...... ......I. 0,0-0,0 #7f0a0219 app:id/probeCard}
+                            com.google.android.material.textview.MaterialTextView{a7a2c9d V.ED..... ......ID 0,0-0,0}
+                            com.google.android.material.textview.MaterialTextView{e0b0512 V.ED..... ......ID 0,0-0,0 #7f0a021b app:id/probeSummary}
+                            android.widget.TextView{428d4e3 GFED..C.. ......ID 0,0-0,0}
+                            com.google.android.material.button.MaterialButton{d1fee0 VFED..C.. ......I. 0,0-0,0 #7f0a021a app:id/probeOpenButton}
+                          com.obdreader.app.ui.MilBannerView{651f599 V.ED..... ......I. 0,0-0,0 #7f0a019f app:id/milBanner}
+                            androidx.appcompat.widget.AppCompatImageView{710605e V.ED..... ......ID 0,0-0,0 #7f0a01a0 app:id/milLamp}
+                            android.widget.LinearLayout{609dc3f V.E...... ......I. 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{b08290c V.ED..... ......ID 0,0-0,0 #7f0a00e7 app:id/dtcStatus}
+                              com.google.android.material.textview.MaterialTextView{a435255 V.ED..... ......ID 0,0-0,0 #7f0a00e8 app:id/dtcSub}
+                          android.widget.LinearLayout{47e246a V.E...... ......I. 0,0-0,0}
+                            com.obdreader.app.ui.SkewButton{cc9fd5b VFED..C.. ......I. 0,0-0,0 #7f0a0228 app:id/readDtcButton}
+                          com.google.android.material.button.MaterialButton{c94c9f8 VFED..C.. ......I. 0,0-0,0 #7f0a025f app:id/shareReportButton}
+                          android.widget.LinearLayout{eb3bed1 V.E...... ......I. 0,0-0,0 #7f0a00e6 app:id/dtcContainer}
+                            android.widget.LinearLayout{d521d36 VFE...C.. ......I. 0,0-0,0}
+                              android.widget.LinearLayout{ea11437 V.E...... ......I. 0,0-0,0}
+                                com.obdreader.app.ui.PlateView{8488da4 V.ED..... ......I. 0,0-0,0}
+                                android.widget.LinearLayout{2e4770d V.E...... ......I. 0,0-0,0}
+                                  android.widget.TextView{89ad6c2 V.ED..... ......ID 0,0-0,0}
+                                  android.widget.TextView{368bcd3 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{b52e010 V.ED..... ......ID 0,0-0,0}
+                              android.widget.LinearLayout{eee7709 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{dc39d0e V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{cf8532f V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{46ded3c V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{97e7ac5 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{da07c1a V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{940f34b V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{1caa128 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{d50fe41 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{3a3fe6 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{a297927 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{1bca7d4 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{a6e3d7d VFE...C.. ......I. 0,0-0,0}
+                              android.widget.LinearLayout{35a7472 V.E...... ......I. 0,0-0,0}
+                                com.obdreader.app.ui.PlateView{f2a80c3 V.ED..... ......I. 0,0-0,0}
+                                android.widget.LinearLayout{2266d40 V.E...... ......I. 0,0-0,0}
+                                  android.widget.TextView{f263479 V.ED..... ......ID 0,0-0,0}
+                                  android.widget.TextView{5d765be V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{caa661f V.ED..... ......ID 0,0-0,0}
+                              android.widget.LinearLayout{aa51d6c G.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{4cc9f35 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{ba01fca V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{d19453b V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{d7ca458 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{c34f9b1 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{6886e96 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{7ccfa17 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{b43ae04 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{5ee7fed V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{fd4de22 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{99d20b3 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{54fa670 VFE...C.. ......I. 0,0-0,0}
+                              android.widget.LinearLayout{2402de9 V.E...... ......I. 0,0-0,0}
+                                com.obdreader.app.ui.PlateView{e86ba6e V.ED..... ......I. 0,0-0,0}
+                                android.widget.LinearLayout{b3f150f V.E...... ......I. 0,0-0,0}
+                                  android.widget.TextView{ae0b99c V.ED..... ......ID 0,0-0,0}
+                                  android.widget.TextView{4e4bfa5 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{6680f7a V.ED..... ......ID 0,0-0,0}
+                              android.widget.LinearLayout{161f32b G.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{d0dd388 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{886b121 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{bd7a946 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{28a9707 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{570a034 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{dfc3e5d V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{85513d2 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{eaf9ca3 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{b918ba0 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{3436359 V.ED..... ......ID 0,0-0,0}
+                                android.widget.TextView{bcc9b1e V.ED..... ......ID 0,0-0,0}
+                          com.google.android.material.textview.MaterialTextView{4955fff V.ED..... ......ID 0,0-0,0}
+                          com.obdreader.app.ui.VinDecalView{513c1cc VFED..C.. ......I. 0,0-0,0 #7f0a02f3 app:id/vinDecal}
+                            com.google.android.material.textview.MaterialTextView{e3ddc15 V.ED..... ......ID 0,0-0,0 #7f0a02f6 app:id/vinLabel}
+                            com.google.android.material.textview.MaterialTextView{6a34b2a V.ED..... ......I. 0,0-0,0 #7f0a02fb app:id/vinText}
+                          android.widget.LinearLayout{e9fd1b V.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{ca12eb8 V.E...... ......I. 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{72d2491 V.ED..... ......ID 0,0-0,0 #7f0a02e8 app:id/vehicleText}
+                              com.google.android.material.textview.MaterialTextView{882eff6 V.ED..... ......ID 0,0-0,0 #7f0a0221 app:id/protocolText}
+                            com.google.android.material.button.MaterialButton{3214ff7 VFED..C.. ......I. 0,0-0,0 #7f0a02f2 app:id/vinButton}
+                          com.google.android.material.button.MaterialButton{b967e64 GFED..C.. ......I. 0,0-0,0 #7f0a02f4 app:id/vinDetailsButton}
+                          com.google.android.material.textview.MaterialTextView{eee78cd G.ED..... ......I. 0,0-0,0 #7f0a02f7 app:id/vinMismatch}
+                          com.google.android.material.button.MaterialButton{fe61582 GFED..C.. ......I. 0,0-0,0 #7f0a02f8 app:id/vinMismatchFix}
+                          com.google.android.material.textview.MaterialTextView{410f493 GFED..CL. ......I. 0,0-0,0 #7f0a02f9 app:id/vinNote}
+                          com.google.android.material.button.MaterialButton{26f1cd0 VFED..C.. ......I. 0,0-0,0 #7f0a02f5 app:id/vinEnter}
+                          com.google.android.material.textview.MaterialTextView{cf6d4c9 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{66407ce V.E...... ......I. 0,0-0,0 #7f0a006d app:id/batteryCard}
+                            com.google.android.material.textview.MaterialTextView{a4c46ef V.ED..... ......ID 0,0-0,0 #7f0a0070 app:id/batteryRating}
+                            com.google.android.material.textview.MaterialTextView{bf135fc V.ED..... ......ID 0,0-0,0 #7f0a0071 app:id/batteryText}
+                            android.widget.TextView{10ef485 GFED..C.. ......ID 0,0-0,0}
+                            com.google.android.material.textview.MaterialTextView{5bcd2da G.ED..... ......I. 0,0-0,0 #7f0a006e app:id/batteryHistory}
+                            android.widget.LinearLayout{840630b V.E...... ......I. 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{719b5e8 V.ED..... ......ID 0,0-0,0 #ba}
+                              com.google.android.material.materialswitch.MaterialSwitch{4cf5401 VFED..C.. ......I. 0,0-0,0 #7f0a0072 app:id/batteryWatchSwitch}
+                            com.google.android.material.textview.MaterialTextView{1a542a6 V.ED..... ......ID 0,0-0,0}
+                            com.google.android.material.textview.MaterialTextView{1024e7 G.ED..... ......I. 0,0-0,0 #7f0a006f app:id/batteryNight}
+                          com.google.android.material.textview.MaterialTextView{3c84894 G.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{8dc2f3d VFE...C.. ......I. 0,0-0,0}
+                            android.widget.LinearLayout{252e332 V.E...... ......I. 0,0-0,0}
+                              android.widget.TextView{9302883 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{e2b5a00 V.ED..... ......ID 0,0-0,0}
+                            android.widget.ImageView{9e18239 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{bc8007e G.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{3c2c9df VFE...C.. ......I. 0,0-0,0 #7f0a008c app:id/carRow}
+                              android.widget.LinearLayout{4ec162c V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{94f08f5 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{ddfa68a V.ED..... ......ID 0,0-0,0 #7f0a008e app:id/carSetting}
+                                androidx.appcompat.widget.AppCompatImageView{5b424fb V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{61a6918 V.ED..... ......ID 0,0-0,0 #7f0a0087 app:id/carHelp}
+                              com.google.android.material.textview.MaterialTextView{5d43f71 VFED..C.. ......I. 0,0-0,0 #7f0a0086 app:id/carExpect}
+                            android.widget.LinearLayout{919a156 VFE...C.. ......I. 0,0-0,0 #7f0a0176 app:id/logCard}
+                              android.widget.LinearLayout{d9615d7 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{ed8fec4 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{f9c61ad VFED..C.. ......I. 0,0-0,0 #7f0a0177 app:id/logShare}
+                                com.google.android.material.textview.MaterialTextView{4267ce2 V.ED..... ......ID 0,0-0,0 #7f0a0179 app:id/logToggle}
+                              com.google.android.material.textview.MaterialTextView{73c3873 GFED..CL. ......I. 0,0-0,0 #7f0a0178 app:id/logText}
+                            android.widget.LinearLayout{9c94330 VFE...C.. ......I. 0,0-0,0 #7f0a0102 app:id/fasterRow}
+                              android.widget.LinearLayout{44a6ba9 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{e33852e V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{e17e8cf V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{837625c VFED..C.. ......I. 0,0-0,0 #7f0a0103 app:id/fasterSwitch}
+                            android.widget.LinearLayout{eb51965 VFE...C.. ......I. 0,0-0,0 #7f0a02fa app:id/vinPrivacyRow}
+                              android.widget.LinearLayout{9f6c63a V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{95442eb V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{2064848 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{662e6e1 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{d7b0c06 VFE...C.. ......I. 0,0-0,0 #7f0a021f app:id/protocolRow}
+                              android.widget.LinearLayout{db222c7 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{85ba0f4 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{ac6101d V.ED..... ......ID 0,0-0,0 #7f0a0220 app:id/protocolSetting}
+                                androidx.appcompat.widget.AppCompatImageView{2abe292 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{1242463 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{70bd860 VFE...C.. ......I. 0,0-0,0 #7f0a022b app:id/reconnectRow}
+                              android.widget.LinearLayout{6389119 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{4a195de V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{c2aa3bf V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{c61a8c VFED..C.. ......I. 0,0-0,0 #7f0a022c app:id/reconnectSwitch}
+                            android.widget.LinearLayout{4b825d5 VFE...C.. ......I. 0,0-0,0 #7f0a0231 app:id/repliesRow}
+                              android.widget.LinearLayout{5ad31ea V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{4efbcdb V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{2005378 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{a624a51 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{a2482b6 VFE...C.. ......I. 0,0-0,0 #7f0a023f app:id/routeRow}
+                              android.widget.LinearLayout{234bb7 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{6a32f24 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{5b03a8d V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{3ee1442 VFED..C.. ......I. 0,0-0,0 #7f0a0240 app:id/routeSwitch}
+                            android.widget.LinearLayout{396ec53 VFE...C.. ......I. 0,0-0,0 #7f0a017f app:id/marketRow}
+                              com.google.android.material.textview.MaterialTextView{e761990 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{972f289 V.ED..... ......ID 0,0-0,0 #7f0a0180 app:id/marketSetting}
+                              androidx.appcompat.widget.AppCompatImageView{acd328e V.ED..... ......ID 0,0-0,0}
+                          android.view.View{699faaf V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{c4b3ebc VFE...C.. ......I. 0,0-0,0}
+                            android.widget.LinearLayout{a8f2e45 V.E...... ......I. 0,0-0,0}
+                              android.widget.TextView{d6de99a V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{c1592cb V.ED..... ......ID 0,0-0,0}
+                            android.widget.ImageView{beb8aa8 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{d7969c1 G.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{7310566 VFE...C.. ......I. 0,0-0,0 #7f0a004d app:id/alertsRow}
+                              android.widget.LinearLayout{26890a7 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{ac2a954 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{f71e0fd V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{6b811f2 VFED..C.. ......I. 0,0-0,0 #7f0a004e app:id/alertsSwitch}
+                            android.widget.LinearLayout{5039043 VFE...C.. ......I. 0,0-0,0 #7f0a013c app:id/historyRow}
+                              android.widget.LinearLayout{f4b06c0 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{7808ff9 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{1315b3e V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{bc4ed9f V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{b39ceec VFE...C.. ......I. 0,0-0,0 #7f0a01a4 app:id/modulesRow}
+                              android.widget.LinearLayout{b3132b5 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{e63ed4a V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{414c4bb V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{46aedd8 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{30f4531 VFE...C.. ......I. 0,0-0,0 #7f0a00a1 app:id/clearedRow}
+                              android.widget.LinearLayout{97b9416 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{fc0f197 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{8d0f84 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{ae2036d V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{294dba2 VFE...C.. ......I. 0,0-0,0 #7f0a00be app:id/customRow}
+                              android.widget.LinearLayout{5991033 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{f8d9ff0 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{9a86969 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{d090fee V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{fca7c8f VFE...C.. ......I. 0,0-0,0 #7f0a00f7 app:id/enhancedRow}
+                              android.widget.LinearLayout{c4cb1c V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{d553325 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{67a3cfa V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{3fc52ab V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{ee17d08 VFE...C.. ......I. 0,0-0,0 #7f0a00fc app:id/evRow}
+                              android.widget.LinearLayout{64adca1 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{29f2ec6 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{12b6e87 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{e9561b4 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{e97a1dd VFE...C.. ......I. 0,0-0,0 #7f0a0229 app:id/readinessRow}
+                              android.widget.LinearLayout{7cf7152 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{f466c23 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{c00e520 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{8f17ed9 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{84f509e VFE...C.. ......I. 0,0-0,0 #7f0a0249 app:id/scanRow}
+                              android.widget.LinearLayout{c89a77f V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{2df334c V.ED..... ......ID 0,0-0,0}
+                                androidx.appcompat.widget.AppCompatImageView{3722f95 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{45bd8aa V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{49b3c9b VFE...C.. ......I. 0,0-0,0 #7f0a02b4 app:id/testsRow}
+                              android.widget.LinearLayout{d723838 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{a133011 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{f6d576 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{d670777 V.ED..... ......ID 0,0-0,0}
+                          android.view.View{62e9fe4 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{4e9bc4d VFE...C.. ......I. 0,0-0,0}
+                            android.widget.LinearLayout{f72d302 V.E...... ......I. 0,0-0,0}
+                              android.widget.TextView{5baa413 V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{827d650 V.ED..... ......ID 0,0-0,0}
+                            android.widget.ImageView{e22d049 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{1bf1d4e G.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{1a16e6f VFE...C.. ......I. 0,0-0,0 #7f0a0066 app:id/autoRow}
+                              com.google.android.material.textview.MaterialTextView{a3c077c V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{bbf2805 V.ED..... ......ID 0,0-0,0 #7f0a0067 app:id/autoSetting}
+                              androidx.appcompat.widget.AppCompatImageView{773c05a V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{80828b VFE...C.. ......I. 0,0-0,0 #7f0a0058 app:id/appIconRow}
+                              com.google.android.material.textview.MaterialTextView{1001f68 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{90f3f81 V.ED..... ......ID 0,0-0,0 #7f0a0059 app:id/appIconSetting}
+                              androidx.appcompat.widget.AppCompatImageView{f9d8826 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{8f2bc67 VFE...C.. ......I. 0,0-0,0 #7f0a00a9 app:id/compassRow}
+                              android.widget.LinearLayout{36bca14 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{bef52bd V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{b4a00b2 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{664b803 VFED..C.. ......I. 0,0-0,0 #7f0a00ab app:id/compassSwitch}
+                            android.widget.LinearLayout{e457380 VFE...C.. ......I. 0,0-0,0 #7f0a026c app:id/slotsRow}
+                              android.widget.LinearLayout{1c35db9 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{cd375fe V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{470d15f V.ED..... ......ID 0,0-0,0 #7f0a026d app:id/slotsSetting}
+                                androidx.appcompat.widget.AppCompatImageView{24e47ac V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{331c75 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{fecf40a VFE...C.. ......I. 0,0-0,0 #7f0a0212 app:id/pipRow}
+                              android.widget.LinearLayout{3fb247b V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{92e3298 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{5a60af1 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.materialswitch.MaterialSwitch{66e46d6 VFED..C.. ......I. 0,0-0,0 #7f0a0213 app:id/pipSwitch}
+                            android.widget.LinearLayout{60d8d57 VFE...C.. ......I. 0,0-0,0 #7f0a02e0 app:id/unitsRow}
+                              com.google.android.material.textview.MaterialTextView{d1fe044 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{57f652d V.ED..... ......ID 0,0-0,0 #7f0a02e1 app:id/unitsSetting}
+                              androidx.appcompat.widget.AppCompatImageView{5dffa62 V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{873a7f3 VFE...C.. ......I. 0,0-0,0 #7f0a030b app:id/widgetRow}
+                              com.google.android.material.textview.MaterialTextView{f5cbcb0 V.ED..... ......ID 0,0-0,0}
+                              com.google.android.material.textview.MaterialTextView{c1a2729 V.ED..... ......ID 0,0-0,0 #7f0a030c app:id/widgetSetting}
+                              androidx.appcompat.widget.AppCompatImageView{1c75aae V.ED..... ......ID 0,0-0,0}
+                          android.view.View{16d04f V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{948f3dc VFE...C.. ......I. 0,0-0,0}
+                            android.widget.LinearLayout{6850ce5 V.E...... ......I. 0,0-0,0}
+                              android.widget.TextView{eb273ba V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{d1a226b V.ED..... ......ID 0,0-0,0}
+                            android.widget.ImageView{45f71c8 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{9fe9261 G.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{a041186 VFE...C.. ......I. 0,0-0,0 #7f0a006a app:id/backupRow}
+                              android.widget.LinearLayout{4b67a47 V.E...... ......I. 0,0-0,0}
+                                android.widget.TextView{4dde274 V.ED..... ......ID 0,0-0,0}
+                                android.widget.ImageView{730f39d V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{27fc012 V.ED..... ......ID 0,0-0,0}
+                          android.view.View{cd673e3 V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{330b1e0 VFE...C.. ......I. 0,0-0,0}
+                            android.widget.LinearLayout{52e2c99 V.E...... ......I. 0,0-0,0}
+                              android.widget.TextView{d95cb5e V.ED..... ......ID 0,0-0,0}
+                              android.widget.TextView{5726b3f V.ED..... ......ID 0,0-0,0}
+                            android.widget.ImageView{1f0c0c V.ED..... ......ID 0,0-0,0}
+                          android.widget.LinearLayout{2bf955 G.E...... ......I. 0,0-0,0}
+                            android.widget.LinearLayout{56f3f6a VFE...C.. ......I. 0,0-0,0 #7f0a02e5 app:id/updatesRow}
+                              android.widget.LinearLayout{bac7c5b V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{fb6dcf8 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{7ffd5d1 V.ED..... ......ID 0,0-0,0 #7f0a02e6 app:id/updatesSub}
+                                com.google.android.material.button.MaterialButton{bb9e836 VFED..C.. ......I. 0,0-0,0 #7f0a02e4 app:id/updatesCheck}
+                                com.google.android.material.button.MaterialButton{2ac8337 VFED..C.. ......I. 0,0-0,0 #7f0a0156 app:id/kingInstallerFix}
+                                com.google.android.material.textview.MaterialTextView{6f8d0a4 V.ED..... ......ID 0,0-0,0 #7f0a0085 app:id/carDiagLog}
+                              androidx.appcompat.widget.AppCompatImageView{a5afe0d V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{d3451c2 VFE...C.. ......I. 0,0-0,0 #7f0a0137 app:id/helpRow}
+                              android.widget.LinearLayout{e3c1bd3 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{8445310 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{4c66e09 V.ED..... ......ID 0,0-0,0}
+                              androidx.appcompat.widget.AppCompatImageView{1f9c80e V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{b22a22f VFE...C.. ......I. 0,0-0,0 #7f0a0232 app:id/reportRow}
+                              android.widget.LinearLayout{a83903c V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{a5ee1c5 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{68e571a V.ED..... ......ID 0,0-0,0}
+                              androidx.appcompat.widget.AppCompatImageView{141324b V.ED..... ......ID 0,0-0,0}
+                            android.widget.LinearLayout{7177428 VFE...C.. ......I. 0,0-0,0 #7f0a0146 app:id/ideaRow}
+                              android.widget.LinearLayout{950d541 V.E...... ......I. 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{9aacae6 V.ED..... ......ID 0,0-0,0}
+                                com.google.android.material.textview.MaterialTextView{b6ea827 V.ED..... ......ID 0,0-0,0}
+                              androidx.appcompat.widget.AppCompatImageView{a83aad4 V.ED..... ......ID 0,0-0,0}
+                          android.view.View{c14847d V.ED..... ......ID 0,0-0,0}
+                    com.obdreader.app.ui.StatusBarScrim{ac8af72 V.ED..... ........ 0,0-1080,63 #7f0a0288 app:id/statusScrim}
+                  com.google.android.material.bottomnavigation.BottomNavigationView{1139fc3 V.E...... ........ 0,2115-1080,2400 #7f0a0079 app:id/bottomNav}
+                    com.google.android.material.bottomnavigation.BottomNavigationMenuView{3daa040 V.E...... ........ 0,0-1080,159}
+                      com.google.android.material.bottomnavigation.BottomNavigationItemView{269eb79 VFE...C.. ..S..... 0,0-270,159 #7f0a01c7 app:id/nav_dashboard}
+                        android.widget.LinearLayout{56e50be V.E...... ..S..... 51,16-219,159 #7f0a01cc app:id/navigation_bar_item_content_container}
+                          android.widget.FrameLayout{d86751f V.E...... ..S..... 0,0-168,74 #7f0a01cd app:id/navigation_bar_item_icon_container}
+                            android.view.View{ee9806c V.ED..... ..S..... 0,0-168,74 #7f0a01cb app:id/navigation_bar_item_active_indicator_view}
+                            android.widget.LinearLayout{e14c635 V.E...... ..S..... 52,5-115,68 #7f0a01cf app:id/navigation_bar_item_inner_content_container}
+                              androidx.appcompat.widget.AppCompatImageView{53abaca V.ED..... ..S..... 0,0-63,63 #7f0a01ce app:id/navigation_bar_item_icon_view}
+                          com.google.android.material.internal.BaselineLayout{127443b V.E...... ..S..... 1,85-166,143 #7f0a01d0 app:id/navigation_bar_item_labels_group}
+                            com.google.android.material.textview.MaterialTextView{5243758 I.ED..... ..S...ID 0,0-165,42 #7f0a01d2 app:id/navigation_bar_item_small_label_view}
+                            com.google.android.material.textview.MaterialTextView{f5890b1 V.ED..... ..S..... 0,0-165,42 #7f0a01d1 app:id/navigation_bar_item_large_label_view}
+                      com.google.android.material.bottomnavigation.BottomNavigationItemView{eb1b996 VFE...C.. ........ 270,0-540,159 #7f0a01c9 app:id/nav_graphs}
+                        android.widget.LinearLayout{83be917 V.E...... ........ 51,16-219,159 #7f0a01cc app:id/navigation_bar_item_content_container}
+                          android.widget.FrameLayout{1517104 V.E...... ........ 0,0-168,74 #7f0a01cd app:id/navigation_bar_item_icon_container}
+                            android.view.View{d3486ed V.ED..... ........ 0,0-168,74 #7f0a01cb app:id/navigation_bar_item_active_indicator_view}
+                            android.widget.LinearLayout{8c7d922 V.E...... ........ 52,5-115,68 #7f0a01cf app:id/navigation_bar_item_inner_content_container}
+                              androidx.appcompat.widget.AppCompatImageView{38bffb3 V.ED..... ........ 0,0-63,63 #7f0a01ce app:id/navigation_bar_item_icon_view}
+                          com.google.android.material.internal.BaselineLayout{1f69970 V.E...... ........ 28,85-139,143 #7f0a01d0 app:id/navigation_bar_item_labels_group}
+                            com.google.android.material.textview.MaterialTextView{55fa4e9 V.ED..... ........ 0,0-111,42 #7f0a01d2 app:id/navigation_bar_item_small_label_view}
+                            com.google.android.material.textview.MaterialTextView{32e656e I.ED..... ......I. 0,0-111,42 #7f0a01d1 app:id/navigation_bar_item_large_label_view}
+                      com.google.android.material.bottomnavigation.BottomNavigationItemView{ebce40f VFE...C.. ........ 540,0-810,159 #7f0a01c8 app:id/nav_diagnostics}
+                        android.widget.LinearLayout{683dc9c V.E...... ........ 46,16-224,159 #7f0a01cc app:id/navigation_bar_item_content_container}
+                          android.widget.FrameLayout{4a6a5 V.E...... ........ 5,0-173,74 #7f0a01cd app:id/navigation_bar_item_icon_container}
+                            android.view.View{55f6a7a V.ED..... ........ 0,0-168,74 #7f0a01cb app:id/navigation_bar_item_active_indicator_view}
+                            android.widget.LinearLayout{6db22b V.E...... ........ 52,5-115,68 #7f0a01cf app:id/navigation_bar_item_inner_content_container}
+                              androidx.appcompat.widget.AppCompatImageView{3402688 V.ED..... ........ 0,0-63,63 #7f0a01ce app:id/navigation_bar_item_icon_view}
+                          com.google.android.material.internal.BaselineLayout{33e0821 V.E...... ........ 0,85-178,143 #7f0a01d0 app:id/navigation_bar_item_labels_group}
+                            com.google.android.material.textview.MaterialTextView{269b446 V.ED..... ........ 0,0-178,42 #7f0a01d2 app:id/navigation_bar_item_small_label_view}
+                            com.google.android.material.textview.MaterialTextView{134607 I.ED..... ......I. 0,0-178,42 #7f0a01d1 app:id/navigation_bar_item_large_label_view}
+                      com.google.android.material.bottomnavigation.BottomNavigationItemView{7f52334 VFE...C.. ........ 810,0-1080,159 #7f0a01ca app:id/nav_trips}
+                        android.widget.LinearLayout{252055d V.E...... ........ 51,16-219,159 #7f0a01cc app:id/navigation_bar_item_content_container}
+                          android.widget.FrameLayout{d7cced2 V.E...... ........ 0,0-168,74 #7f0a01cd app:id/navigation_bar_item_icon_container}
+                            android.view.View{d943ba3 V.ED..... ........ 0,0-168,74 #7f0a01cb app:id/navigation_bar_item_active_indicator_view}
+                            android.widget.LinearLayout{55b3ea0 V.E...... ........ 52,5-115,68 #7f0a01cf app:id/navigation_bar_item_inner_content_container}
+                              androidx.appcompat.widget.AppCompatImageView{4ae9a59 V.ED..... ........ 0,0-63,63 #7f0a01ce app:id/navigation_bar_item_icon_view}
+                          com.google.android.material.internal.BaselineLayout{b35061e V.E...... ........ 24,85-144,143 #7f0a01d0 app:id/navigation_bar_item_labels_group}
+                            com.google.android.material.textview.MaterialTextView{6a4eeff V.ED..... ........ 0,0-120,42 #7f0a01d2 app:id/navigation_bar_item_small_label_view}
+                            com.google.android.material.textview.MaterialTextView{d45a4cc I.ED..... ......I. 0,0-120,42 #7f0a01d1 app:id/navigation_bar_item_large_label_view}
+        android.view.View{a58315 V.ED..... ........ 0,2274-1080,2400 #1020030 android:id/navigationBarBackground}
+    Looper (main, tid 2) {99ef92f}
+      Message 0: { when=+1ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 1: { when=+129ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 2: { when=+178ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 3: { when=+212ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 4: { when=+301ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 5: { when=+507ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 6: { when=+696ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 7: { when=+850ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 8: { when=+4s65ms callback=kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1 target=android.os.Handler }
+      Message 9: { when=+7s880ms callback=kotlinx.coroutines.TimeoutCoroutine target=android.os.Handler }
+      (Total messages: 10, polling=false, quitting=false)
+    AutofillManager:
+      sessionId: 2147483647
+      state: UNKNOWN
+      context: android.app.ContextImpl@1e3ee26
+      client: com.obdreader.app.HomeActivity@312ccd3 (android.os.BinderProxy@420d0de)
+      enabled: false
+      enabledAugmentedOnly: false
+      hasService: true
+      hasCallback: false
+      onInvisibleCalled false
+      last autofilled data: null
+      id of last fill UI shown: null
+      tracked views: null
+      fillable ids: null
+      entered ids: null
+      save trigger id: null
+      save on finish(): false
+      options: logLvl=2, compatMode=false, augmented=false
+      compat mode enabled: false
+      debug: true verbose: false
+    Autofill Compat Mode: false
+    No ContentCaptureManager
+    ResourcesManager:
+      cached apks: 0 [cache disabled]
+      total apks: 1
+      resources: 5
+      resource impls: 5
+    Local FragmentActivity 312ccd3 State:
+      mCreated=true mResumed=true mStopped=false    Back Stack Index: 0
+    FragmentManager misc state:
+      mHost=androidx.fragment.app.FragmentActivity$HostCallbacks@ba7662a
+      mContainer=androidx.fragment.app.FragmentActivity$HostCallbacks@ba7662a
+      mCurState=7 mStateSaved=false mStopped=false mDestroyed=false

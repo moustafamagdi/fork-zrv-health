@@ -1,0 +1,3 @@
+TASK com.obdreader.app.home id=7 userId=0
+  ACTIVITY com.moustafamagdi.zrvhealth/com.obdreader.app.HomeActivity c8eed41 pid=5226
+    Failure while dumping the activity: java.io.IOException: Timeout

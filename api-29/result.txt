@@ -1,0 +1,116 @@
+install: OK
+  versionCode=21614 minSdk=26 targetSdk=34
+  versionName=2.16.14
+open: Arabic and English dashboard OK
+open: OK
+record drive: hidden until connected
+record drive: on Graphs before connecting (greyed out)
+button 'Connect': visible
+button 'Demo car': visible
+demo: started
+button 'Disconnect': visible (996px)
+connected: Demo car hidden, Disconnect full width (996px of 1080px)
+landscape: OK (Disconnect 1069px, dial 1069px)
+back to portrait: OK
+picture-in-picture: off to start with
+compass strip: shown on Endurance
+style list: shown on Endurance
+style Endurance: upright and sideways OK
+compass strip: shown on Kerb
+style Kerb: upright and sideways OK
+compass strip: shown on Pit lane
+style list: shown on Pit lane
+style Pit lane: upright and sideways OK
+compass strip: view list not readable on Drift (screenshot only)
+style Drift: upright and sideways OK
+compass strip: shown on Apex
+style Apex: upright and sideways OK
+compass strip: shown on British racing
+style British racing: upright and sideways OK
+compass strip: shown on Race telemetry
+compass sheet: opened on Race telemetry
+g-force: g-meter on Race telemetry
+trace through style change: back on Race telemetry (view list), shots taken
+diagnostics sections: opened 0
+diagnostics sections: FAILED (Your car not first, or Car and connection not in order)
+diagnostics sections: FAILED (Deeper checks not in order, or Alerts not in it)
+route setting: FAILED (row not found)
+style Race telemetry: upright and sideways OK
+compass stopped: shots taken after Race telemetry
+compass strip: shown on Race telemetry day
+style Race telemetry day: upright and sideways OK
+compass strip: shown on Digital cockpit
+style Digital cockpit: upright and sideways OK
+cockpit Connect after disconnect: bright (247)
+compass strip: shown on Digital cockpit day
+style Digital cockpit day: upright and sideways OK
+compass stopped: shots taken after Digital cockpit day
+compass strip: shown on Cyberpunk
+style Cyberpunk: upright and sideways OK
+compass strip: shown on Cyberpunk day
+style Cyberpunk day: upright and sideways OK
+compass strip: shown on Retro digital
+style Retro digital: upright and sideways OK
+compass strip: shown on Retro digital day
+style Retro digital day: upright and sideways OK
+compass strip: shown on Rally stage
+style Rally stage: upright and sideways OK
+compass strip: shown on Rally stage night
+style Rally stage night: upright and sideways OK
+compass strip: shown on Hairline
+style Hairline: upright and sideways OK
+compass strip: shown on Hairline day
+compass sheet: opened on Hairline day
+style list: not read on Hairline day (screenshot only)
+style Hairline day: upright and sideways OK
+compass strip: shown on Atomic gauges
+style Atomic gauges: upright and sideways OK
+compass strip: shown on Field unit
+style Field unit: upright and sideways OK
+compass strip: shown on Field unit Mk II
+style Field unit Mk II: upright and sideways OK
+style Race telemetry: upright and sideways OK
+style Digital cockpit: upright and sideways OK
+style Cyberpunk: upright and sideways OK
+style Retro digital: upright and sideways OK
+style Rally stage: upright and sideways OK
+style Hairline: upright and sideways OK
+style Atomic gauges: upright and sideways OK
+style Field unit: upright and sideways OK
+style Field unit Mk II: upright and sideways OK
+style Asphalt: upright and sideways OK
+trip summary: FAILED (not shown)
+g-force: FAILED (no peaks in trip summary)
+drive card: FAILED (button missing)
+performance timers: shown
+  (drive history: not read on the first try, trying again)
+drive history: FAILED (not shown)
+diagnostics: FAILED
+freeze frame: FAILED (not shown)
+battery check: FAILED (not measured)
+code report: FAILED (not saved)
+VIN from the plate: FAILED (no button)
+VIN details (asphalt): FAILED (no enter button)
+diagnostics sections: opened 5
+diagnostics sections: Your car first
+diagnostics sections: in alphabetical order, Alerts under Deeper checks
+record and replay: its section had closed, opened it again
+record and replay (asphalt): sheet shown
+graph lists (asphalt): shown
+record and replay (pit-lane): sheet shown
+graph lists (pit-lane): shown
+ev battery (pit-lane): not shown (screenshot only, not a failure)
+record and replay: replay not checked (release build)
+updates: FAILED (row missing)
+graphs: OK
+graph order: changed (order: 0D,0C,11)
+graph order: dragged (order: 0D,0C,11)
+record drive: on Graphs under Saved drives while connected
+route setting: FAILED (row not found)
+record drive: on the Dashboard while connected
+  (record tap didn't take, tapping again)
+  (record tap didn't take, tapping again)
+route: saved with the recording
+drive card: FAILED (no trip summary after the recorded drive)
+  (record tap didn't take, tapping again)
+  (record tap didn't take, tapping again)
