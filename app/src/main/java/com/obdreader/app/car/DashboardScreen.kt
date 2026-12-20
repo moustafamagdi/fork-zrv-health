@@ -1,3 +1,5 @@
+@file:OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
+
 package com.obdreader.app.car
 
 import androidx.car.app.CarContext
