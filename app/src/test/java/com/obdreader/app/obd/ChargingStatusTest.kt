@@ -3,9 +3,15 @@ package com.obdreader.app.obd
 import com.obdreader.app.obd.ChargingStatus.State
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class ChargingStatusTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
 
     @Test
     fun runningEngineByVoltage() {

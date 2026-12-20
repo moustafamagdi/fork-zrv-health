@@ -4,9 +4,15 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class FreezeFrameTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
     @Test
     fun theDemoCarsFreezeFrameIsReadAndDecoded() = runBlocking {
         val t = DemoTransport().apply { open() }

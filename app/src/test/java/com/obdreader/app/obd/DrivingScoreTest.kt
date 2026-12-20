@@ -4,9 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class DrivingScoreTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
 
     /** Feeds [seconds] of driving at 10 readings a second, with speed and other readings from [at]. */
     private fun DrivingScore.drive(startMs: Long, seconds: Int, at: (Double) -> List<Double?>): Long {

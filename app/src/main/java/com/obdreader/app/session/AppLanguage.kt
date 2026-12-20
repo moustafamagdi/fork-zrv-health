@@ -14,6 +14,8 @@ object AppLanguage {
             .also { lang = it }
     fun isArabic(ctx: Context): Boolean = current(ctx) == "ar"
     fun isArabic(): Boolean = lang == "ar"
+    /** Unit tests assert English labels; they pin the language without a Context. */
+    fun setForTest(language: String) { lang = language }
     fun set(ctx: Context, language: String) {
         lang = language
         ctx.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE).edit().putString(KEY, language).apply()

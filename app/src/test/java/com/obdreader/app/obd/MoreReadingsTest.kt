@@ -7,10 +7,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.Before
 import org.junit.Test
 
 /** The extra standard readings (service 01): decoding, names, notes and the demo car's answers. */
 class MoreReadingsTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
 
     @After fun metric() { Units.mph = false; Units.fahrenheit = false; Units.pressure = Units.Pressure.KPA }
 

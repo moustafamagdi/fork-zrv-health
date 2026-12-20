@@ -4,11 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.obdreader.app.session.AppLanguage
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
 class GForceTest {
+
+    @Before fun english() { AppLanguage.setForTest("en") }
+    @After fun arabicDefault() { AppLanguage.setForTest("ar") }
 
     /**
      * A phone in a mount at an odd angle: the car's forward, left and up (x, y, z) turned into the
