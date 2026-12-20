@@ -372,12 +372,14 @@ object DriveScorer {
     /** The drive that just ended (when the connection closes), for the trip summary. */
     val lastTrip: StateFlow<com.obdreader.app.obd.TripSummary?> = _lastTrip.asStateFlow()
     private var tripStart = 0L
-    private var tripEnded = false
+    private var tripEnded = true
     /** When the ignition went off during this drive with the adapter still connected, while it's off. */
     private var offSince: Long? = null
     private var appContext: Context? = null
 
-    private fun newTrip() {
+    private fun newTrip(demo: Boolean) {
+        demoTrip = demo
+        appContext?.let { ZrvStore.beginDrive(AppPrefs.of(it), demo) }
         score.reset(); fuelTracker.reset(); latest.clear(); _topSpeed.value = null; _liveFuel.value = null; publish(force = true)
         PhoneMotion.newDrive()
         tripStart = System.currentTimeMillis(); tripEnded = false; offSince = null
@@ -391,6 +393,8 @@ object DriveScorer {
     private fun endTrip(endedAt: Long) {
         if (tripEnded) return
         tripEnded = true
+        _liveFuel.value = null
+        if (demoTrip) return
         val all = com.obdreader.app.obd.DrivingScore.Style.values().associateWith { score.result(it) }
         // The car it was driven in (switching cars needs the app disconnected, so it's the same car all drive).
         val prefs = appContext?.let { AppPrefs.of(it) }
@@ -407,7 +411,7 @@ object DriveScorer {
             coldStart = fuel.coldStart, highLoadSeconds = fuel.highLoadSeconds, hotSeconds = fuel.hotSeconds,
             cvtSeconds = fuel.cvtSeconds, cvtHotSeconds = fuel.cvtHotSeconds, cvtVeryHotSeconds = fuel.cvtVeryHotSeconds,
         )
-        if (!demoTrip) prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw) }
+        prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw) }
         if (!trip.isDrive) return
         prefs?.let { p ->
             p.edit().putString(PREF_LAST_TRIP, trip.encode())
@@ -437,13 +441,12 @@ object DriveScorer {
             var last: ObdSession.Phase? = null
             ObdSession.state.collect { s ->
                 if (s.phase != last) appContext?.let { LogRecorder.connection(it, s) }
-                demoTrip = s.isDemo
                 if (s.phase == ObdSession.Phase.CONNECTING && (last == null || last == ObdSession.Phase.IDLE || last == ObdSession.Phase.ERROR)) {
-                    newTrip()
+                    newTrip(s.isDemo)
                 }
                 // Back from ignition off: the same drive after a short stop, a new one after a long one.
                 if (s.phase == ObdSession.Phase.CONNECTED) {
-                    if (tripEnded) newTrip()
+                    if (tripEnded) newTrip(s.isDemo)
                     offSince = null
                 }
                 if (s.phase == ObdSession.Phase.WAITING && offSince == null && last == ObdSession.Phase.CONNECTED) {
@@ -470,6 +473,7 @@ object DriveScorer {
         }
         scope.launch {
             ObdSession.samples.collect { s ->
+                if (tripEnded || ObdSession.state.value.isDemo != demoTrip) return@collect
                 latest[s.key] = s.value
                 // Speed drives the clock: every speed reading is one moment of the drive.
                 if (s.key == "0D") {
@@ -479,6 +483,7 @@ object DriveScorer {
                     fuelTracker.update(s.timeMs, latest["10"], latest["24"], s.value, latest["0C"],
                         latest["04"], latest["70"], latest["05"], latest[com.obdreader.app.obd.MakerLive.TRANS_TEMP])
                     val snap = fuelTracker.snapshot()
+                    if (!demoTrip) appContext?.let { ZrvStore.sample(AppPrefs.of(it), snap.litresRaw, s.timeMs) }
                     val correction = appContext?.let { ZrvStore.correction(AppPrefs.of(it)) } ?: 1.0
                     _liveFuel.value = LiveFuel(
                         com.obdreader.app.obd.FuelMath.flowLph(latest["10"], latest["24"], correction),

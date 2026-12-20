@@ -62,7 +62,7 @@ object Alerts {
                 if (now - lastCheck < 1000) return@collect
                 lastCheck = now
                 rules.readings(now, s.readings["0C"], s.readings["05"] ?: s.readings["67"], s.readings["5C"], ObdSession.trustedVoltage(s.readings)).forEach { notify(app, it) }
-                checkFuelReserve(app)
+                if (!s.isDemo) checkFuelReserve(app)
             }
         }
     }
@@ -70,8 +70,7 @@ object Alerts {
     /** Once per state change: warn before the fuel reserve is touched, and again inside it. */
     private fun checkFuelReserve(app: android.content.Context) {
         val prefs = AppPrefs.of(app)
-        val level = ZrvStore.fuelLevel(prefs, 8.0) ?: return
-        val ranges = com.obdreader.app.obd.FuelReserve.ranges(level.litres, 8.0, ZrvStore.reserveBars(prefs)) ?: return
+        val ranges = ZrvStore.snapshot(prefs)?.ranges ?: return
         val last = prefs.getString("zrv_fuel_reserve_state", null)
         if (ranges.state.name == last) return
         prefs.edit().putString("zrv_fuel_reserve_state", ranges.state.name).apply()

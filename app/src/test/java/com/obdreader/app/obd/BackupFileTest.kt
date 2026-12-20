@@ -47,6 +47,30 @@ class BackupFileTest {
         return out.toByteArray()
     }
 
+    @Test fun ownershipRoundTripAndVehicleIsolation() {
+        val values = mapOf("zrv_fillups" to FillUp.encodeAll(listOf(
+            FillUp(1, 14.0, 120.0, true, 2.5, 0.0), FillUp(2, 16.0, 300.0, true, 2.5, 15.0))),
+            "zrv_fuel_level_base" to "50.0", "zrv_fuel_level_anchor_est" to "15.0",
+            "zrv_fuel_est_total" to "17.0", "zrv_fuel_reserve_bars" to 1,
+            "zrv_odometer" to OdometerEstimate(300.0, 1000L).encode(),
+            "zrv_oil_calibration" to OilCalibration(8000.0, 300.0, 1L).encode(),
+            "zrv_maint_history" to Maintenance.encodeHistory(listOf(
+                Maintenance.HistoryEntry(Maintenance.ItemId.OIL, 1L, 300.0, 85.0, "oil"))))
+        val out = ByteArrayOutputStream()
+        BackupFile.write(out, values + ("sharing_grant_v2" to "private"), emptyList(), "2.16.11", 1L, false, false)
+        val copy = BackupFile.read(ByteArrayInputStream(out.toByteArray()), tmp())
+        values.forEach { (k, v) -> assertEquals(k, v, copy.value(k)) }
+        assertFalse(copy.has("sharing_grant_v2"))
+        assertEquals(null, BackupFile.check("zrv_fuel_level_base", "NaN"))
+        val a = CarProfiles.Profile("a", null, values)
+        val b = CarProfiles.Profile("b", null, mapOf("zrv_fuel_level_base" to "20.0"))
+        val garage = CarProfiles.Garage(CarProfiles.decode(CarProfiles.encode(listOf(a,b))), "a")
+        val (next, changed) = CarProfiles.switchTo(garage,"b")
+        assertEquals("20.0", changed["zrv_fuel_level_base"])
+        assertEquals(null, changed["zrv_odometer"])
+        assertEquals("50.0", CarProfiles.switchTo(next,"a").second["zrv_fuel_level_base"])
+    }
+
     @Test fun roundTrip() {
         val dir = tmp()
         val c = BackupFile.read(ByteArrayInputStream(make(includeRoutes = true, includeVin = true)), dir)

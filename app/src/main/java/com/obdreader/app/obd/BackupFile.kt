@@ -110,6 +110,36 @@ object BackupFile {
 
     /** Every setting a backup carries. Anything else in a backup is skipped. */
     private val RULES: Map<String, Rule> = mapOf(
+        "ownership_unassigned_v1" to text(512 * 1024) { raw ->
+            val record = CarProfiles.decode(raw).singleOrNull()
+            record != null && record.id == "legacy" && record.values.isNotEmpty() &&
+                record.values.all { (k, v) -> k in CarProfiles.OWNERSHIP && check(k, v) != null } &&
+                CarProfiles.encode(listOf(record)) == raw
+        },
+        "zrv_ownership_version" to int(1..1),
+        "zrv_fuel_price" to text(32) { v -> v.toDoubleOrNull()?.let { it > 0 && it.isFinite() } == true },
+        "zrv_fuel_est_total" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
+        "zrv_fuel_level_base" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..FuelLevel.TANK_LITRES } == true },
+        "zrv_fuel_level_anchor_est" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
+        "zrv_fuel_reserve_bars" to int(0..FuelReserve.MAX_BARS),
+        "zrv_odometer" to text(160) { OdometerEstimate.decode(it)?.encode() == it },
+        "zrv_oil_calibration" to text(160) { OilCalibration.decode(it)?.encode() == it },
+        "zrv_maint_profile" to text(40) { v -> Maintenance.Profile.values().any { it.name == v } },
+        "zrv_fillups" to history(64 * 1024) { raw ->
+            val fills = FillUp.parse(raw)
+            if (fills.all { it.estTotalRaw.isFinite() && it.estTotalRaw >= 0 &&
+                listOfNotNull(it.odometerKm, it.pricePerLitre).all { n -> n.isFinite() && n >= 0 } } &&
+                FillUp.encodeAll(fills) == raw) raw else ""
+        },
+        "zrv_maint_items" to history(32 * 1024) { raw ->
+            val items = Maintenance.parseItems(raw)
+            if (items.all { it.lastDoneOdoKm?.isFinite() != false } && Maintenance.encodeItems(items) == raw) raw else ""
+        },
+        "zrv_maint_history" to history(256 * 1024) { raw ->
+            val list = Maintenance.parseHistory(raw)
+            if (list.all { it.odometerKm?.isFinite() != false && it.costSar?.isFinite() != false } &&
+                Maintenance.encodeHistory(list) == raw) raw else ""
+        },
         // Styles and the home-screen icon.
         "theme" to id(), "style_auto" to text(10) { DayNight.mode(it).key == it },
         "style_day" to id(), "style_night" to id(), "app_icon" to id(),
@@ -278,7 +308,9 @@ object BackupFile {
         includeRoutes: Boolean,
         includeVin: Boolean,
     ) {
-        val kept = settings.entries
+        val export = if (settings.keys.any { it in CarProfiles.OWNERSHIP })
+            settings + ("zrv_ownership_version" to 1) else settings
+        val kept = export.entries
             // The list of cars carries each car's VIN only when the user chose to include it.
             .map { (k, v) -> java.util.AbstractMap.SimpleEntry(k, if (k == CarProfiles.PREF && v is String) CarProfiles.forBackup(v, includeVin) else v) }
             .filter { (k, v) -> v != null && isBackedUp(k) && (includeVin || k !in VIN_KEYS) }
@@ -399,6 +431,8 @@ object BackupFile {
                             for (line in lines) {
                                 val s = decodeSetting(line)
                                 val value = s?.let { check(it.key, it.value) }
+                                if (s != null && (s.key in CarProfiles.OWNERSHIP || s.key == "zrv_ownership_version") &&
+                                    (value == null || s.key in settings)) throw BadBackup("Invalid ZR-V ownership data")
                                 if (s != null && isRetired(s.key)) continue
                                 if (s == null || value == null || s.key in settings) skipped++ else settings[s.key] = Setting(s.key, value)
                             }
@@ -432,6 +466,16 @@ object BackupFile {
         }
         val i = info ?: throw BadBackup("This isn't an OBD2 Reader backup.")
         if (!sawSettings) { drives.forEach { it.delete() }; throw BadBackup("This backup is missing its settings, so it may be damaged.") }
+        if (settings.keys.any { it in CarProfiles.OWNERSHIP }) {
+            val base = settings["zrv_fuel_level_base"]
+            val anchor = settings["zrv_fuel_level_anchor_est"]?.value as? String
+            val total = settings["zrv_fuel_est_total"]?.value as? String
+            if (settings["zrv_ownership_version"]?.value != 1 || (base == null) != (anchor == null) ||
+                (anchor != null && anchor.toDouble() > (total?.toDouble() ?: 0.0))) {
+                drives.forEach { it.delete() }
+                throw BadBackup("Incomplete ZR-V fuel or service data")
+            }
+        }
         return Contents(i, settings.values.toList(), skipped, drives)
     }
 

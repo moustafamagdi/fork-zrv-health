@@ -227,6 +227,9 @@ object FuelLevel {
         return Estimate(litres, litres / TANK_LITRES * 100.0, range)
     }
     fun litresForBars(bars: Int): Double = bars.coerceIn(0, BARS).toDouble() / BARS * TANK_LITRES
+    fun anchorAfterFill(current: Double?, pumped: Double, full: Boolean): Double? =
+        if (current == null && !full) null else afterFillUp(current, pumped, full)
+
     fun afterFillUp(currentLitres: Double?, pumped: Double, fullTank: Boolean): Double =
         if (fullTank) TANK_LITRES else ((currentLitres ?: 0.0) + pumped).coerceIn(0.0, TANK_LITRES)
 }

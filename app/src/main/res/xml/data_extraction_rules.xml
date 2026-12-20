@@ -3,11 +3,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="logs/" />
+        <exclude domain="file" path="zrv_telemetry_queue.jsonl" />
         <exclude domain="file" path="crash/" />
         <exclude domain="sharedpref" path="obd_reader_route.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="logs/" />
+        <exclude domain="file" path="zrv_telemetry_queue.jsonl" />
         <exclude domain="file" path="crash/" />
         <exclude domain="sharedpref" path="obd_reader_route.xml" />
     </device-transfer>

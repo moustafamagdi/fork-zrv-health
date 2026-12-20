@@ -72,7 +72,22 @@ object Backups {
         // The chosen car's settings go into its entry in the list of cars first, so joining the
         // backup's list with the phone's keeps them.
         CarGarage.load(prefs)
+        val previous = prefs.all
         val edit = prefs.edit()
+        val ownership = com.obdreader.app.obd.CarProfiles.OWNERSHIP
+        val incoming = contents.value(com.obdreader.app.obd.CarProfiles.ACTIVE) as? String
+        val changingCar = incoming != null && incoming != previous[com.obdreader.app.obd.CarProfiles.ACTIVE]
+        if (changingCar || contents.has("zrv_ownership_version") ||
+            (incoming == null && contents.has(AppPrefs.CAR_MAKE))) {
+            ownership.forEach { edit.remove(it) }
+            if (changingCar && !contents.has("zrv_ownership_version")) {
+                val saved = com.obdreader.app.obd.CarProfiles.decode(previous[com.obdreader.app.obd.CarProfiles.PREF] as? String)
+                saved.firstOrNull { it.id == incoming }?.values?.filterKeys { it in ownership }?.forEach { (key, v) ->
+                    if (v is String) edit.putString(key, v) else if (v is Int) edit.putInt(key, v)
+                }
+            }
+            edit.remove("zrv_fuel_reserve_state")
+        }
         for (s in contents.settings) {
             val v = s.value
             if (s.key in BackupFile.MERGED && v is String) { edit.putString(s.key, BackupFile.merge(s.key, prefs.getString(s.key, null), v)); continue }
@@ -90,7 +105,21 @@ object Backups {
         // for the same car) rather than taking the place of the car chosen on the phone.
         val backupHadCars = contents.has(com.obdreader.app.obd.CarProfiles.PREF)
         if (contents.has(AppPrefs.CAR_MAKE) && !backupHadCars) edit.remove(com.obdreader.app.obd.CarProfiles.ACTIVE)
-        edit.commit()
+        if (!edit.commit()) {
+            val rollback = prefs.edit()
+            for (key in ownership + contents.settings.map { it.key }) {
+                when (val old = previous[key]) {
+                    is String -> rollback.putString(key, old)
+                    is Int -> rollback.putInt(key, old)
+                    is Boolean -> rollback.putBoolean(key, old)
+                    is Float -> rollback.putFloat(key, old)
+                    is Long -> rollback.putLong(key, old)
+                    else -> rollback.remove(key)
+                }
+            }
+            rollback.commit()
+            throw java.io.IOException("Could not save restored settings")
+        }
         CarGarage.afterRestore(prefs, backupHadCars)
         AppPrefs.applyUnits(prefs)
 

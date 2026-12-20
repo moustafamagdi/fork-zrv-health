@@ -29,6 +29,9 @@ internal fun MainActivity.showBackup() {
         backupVin = com.obdreader.app.session.Backups.vinByDefault(this@showBackup)
         choiceSheet(getString(R.string.backup_title)) { body, sheet ->
             sheetNote(body, getString(R.string.backup_intro))
+            sheetNote(body, com.obdreader.app.session.AppLanguage.t(
+                "النسخة تشمل الوقود والعداد والصيانة والتكاليف وملاحظات الخدمة. احفظها في مكان خاص.",
+                "Includes fuel, mileage, service costs and notes. Keep this backup private."))
             sheetNote(body, resources.getQuantityString(R.plurals.backup_drives, summary.drives, summary.drives,
                 android.text.format.Formatter.formatShortFileSize(this@showBackup, summary.driveBytes)))
             if (summary.anyRoute || summary.hasVin) sheetHeading(body, getString(R.string.backup_include))
@@ -95,6 +98,12 @@ internal fun MainActivity.showRestorePreview(c: com.obdreader.app.obd.BackupFile
             // Where Connect looks for a Wi-Fi adapter: shown, since it changes where the app connects.
             (c.value(AppPrefs.HOST) as? String)?.let { h -> getString(R.string.restore_wifi, h + ((c.value(AppPrefs.PORT) as? Int)?.let { ":$it" } ?: "")) },
             getString(R.string.restore_settings, c.settings.size),
+            if (c.has("zrv_ownership_version")) {
+                val fills = com.obdreader.app.obd.FillUp.parse(c.value("zrv_fillups") as? String).size
+                val services = com.obdreader.app.obd.Maintenance.parseHistory(c.value("zrv_maint_history") as? String).size
+                com.obdreader.app.session.AppLanguage.t("استبدال سجلات السيارة · الوقود $fills · الصيانة $services",
+                    "Replace vehicle records · $fills fill-ups · $services services")
+            } else null,
             c.skipped.takeIf { it > 0 }?.let { getString(R.string.restore_skipped, it) },
         )
         lines.forEach { sheetNote(body, "• $it") }

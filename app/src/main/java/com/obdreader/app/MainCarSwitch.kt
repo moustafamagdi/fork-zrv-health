@@ -68,6 +68,20 @@ internal fun MainActivity.showCarSwitcher() {
     if (garage.cars.isEmpty()) { showCarPicker(); return }
     choiceSheet(getString(R.string.your_cars)) { body, sheet ->
         sheetNote(body, getString(R.string.your_cars_note))
+        if (prefs.contains(CarGarage.UNASSIGNED)) {
+            val current = garage.current
+            sheetNote(body, com.obdreader.app.session.AppLanguage.t(
+                "سجلات وقود وصيانة سابقة غير مرتبطة بسيارة. اختر سيارة بلا سجلات لربطها.",
+                "Earlier fuel and service records are unassigned. Select a car without records to attach them."))
+            if (current != null && CarProfiles.OWNERSHIP.none { prefs.contains(it) }) {
+                val name = current.title ?: getString(R.string.car_unnamed)
+                sheetButtons(body, com.obdreader.app.session.AppLanguage.t("ربط السجلات بـ $name", "Assign records to $name") to {
+                    CarGarage.assignLegacy(prefs, current.id)
+                    sheet.dismiss()
+                    recreate()
+                })
+            }
+        }
         garage.cars.forEach { car ->
             carRow(body, car, chosen = car.id == garage.active) {
                 sheet.dismiss()

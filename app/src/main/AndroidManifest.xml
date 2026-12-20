@@ -59,6 +59,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ObdReader">
 
+        <service android:name=".session.TelemetryJob"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+
         <!-- Android Auto -->
         <meta-data
             android:name="com.google.android.gms.car.application"

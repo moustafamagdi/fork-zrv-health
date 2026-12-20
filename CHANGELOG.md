@@ -2,6 +2,12 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.16.11 (unreleased)
+
+- Remaining fuel includes current driving. Phone, alerts and car display use the same recent consumption and reserve.
+- Store fuel and service information per vehicle, include validated records in manual backups and isolate simulated drives.
+- Queued readings now carry stable event IDs and fit within the server byte limit.
+
 ## 2.16.10 (unreleased)
 
 - The dashboard describes warm-up and prioritizes active vehicle warnings. Unavailable inputs no longer imply readiness.

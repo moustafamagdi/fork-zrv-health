@@ -5,6 +5,7 @@ import java.util.UUID
 
 /** An old worker may finish its request, but can never claim a new grant or recreate deleted data. */
 internal class ConsentQueue(private val directory: File, initial: String?) {
+    class Rejected : Exception()
     private val drainLock = Any()
     private var grant = initial
     private var cancel: (() -> Unit)? = null
@@ -15,12 +16,15 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
         grant = next
         runCatching { cancel?.invoke() }
         cancel = null
-        directory.listFiles()?.filter { it.extension == "json" || it.extension == "tmp" }?.forEach { it.delete() }
+        directory.listFiles()?.filter { it.extension in setOf("json", "tmp", "rejected") }?.forEach { it.delete() }
     }
 
     @Synchronized fun append(token: String, data: String) {
         if (token != grant) return
         directory.mkdirs()
+        // Preserve accepted events on overflow and refuse new entries until space is available.
+        val used = directory.listFiles().orEmpty().sumOf { it.length() }
+        if (used + data.toByteArray().size > 16L * 1024 * 1024) throw java.io.IOException("Queue full")
         val tmp = File.createTempFile("event", ".tmp", directory)
         try {
             tmp.writeText(data)
@@ -31,6 +35,7 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
     @Synchronized private fun pending(token: String) =
         directory.listFiles()?.filter { it.name.startsWith(token + "-") && it.extension == "json" }.orEmpty()
 
+    @Synchronized fun rejected() = directory.listFiles()?.count { it.extension == "rejected" } ?: 0
     @Synchronized fun count() = grant?.let { pending(it).size } ?: 0
 
     fun <T> request(token: String, abort: () -> Unit, send: () -> T?): T? {
@@ -50,6 +55,8 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
             if (current() != token) break
             try {
                 if (send(token, file.readText()) && file.delete()) sent++
+            } catch (_: Rejected) {
+                file.renameTo(File(directory, file.nameWithoutExtension + ".rejected"))
             } catch (_: Exception) {
                 // Preserve an unacknowledged event for retry. Revocation may already have removed it.
             }

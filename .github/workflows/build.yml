@@ -41,8 +41,11 @@ jobs:
           # closed-source component under separate Gradle terms of use.
           cache-provider: basic
 
-      - name: Check release identity fixtures
-        run: node --test .github/scripts/release-identity.test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify release identity and telemetry migrations
+        run: node --test .github/scripts/release-identity.test.mjs telemetry/worker.test.mjs
 
       - name: Run unit tests
         run: |

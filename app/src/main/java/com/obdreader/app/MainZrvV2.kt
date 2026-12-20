@@ -72,7 +72,7 @@ internal fun MainActivity.showZrvV2Cards() {
     } else {
         lines += zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
     }
-    FuelAverages.recentL100(tripHistory())?.let {
+    FuelAverages.recentL100(ZrvStore.trips(prefs))?.let {
         lines += zt("متوسط آخر رحلات مسجلة: ${fmt(it)} لتر/100كم (تقديري)","Average of recent recorded trips: ${fmt(it)} L/100 km (estimated)")
     }
     lines += if (calibration != null)
@@ -80,14 +80,14 @@ internal fun MainActivity.showZrvV2Cards() {
     else
         zt("المعايرة: لسه — سجّل تفويلتين كاملين","Calibration: pending — record two full fill-ups")
     // Prediction validation: litres a full fill should take now vs what the pump delivers.
-    val level = ZrvStore.fuelLevel(prefs, FuelAverages.recentL100(tripHistory()))
+    val level = ZrvStore.fuelLevel(prefs, FuelAverages.recentL100(ZrvStore.trips(prefs)))
     if (level != null) {
         val toFull = com.obdreader.app.obd.FuelPrediction.litresToFull(level.litres)
         lines += zt("البنزين: ${fmt(level.litres)} لتر · التفويلة الجاية ≈ ${fmt(toFull)} لتر","Fuel: ${fmt(level.litres)} L · next fill ≈ ${fmt(toFull)} L")
-        val avgL100 = FuelAverages.recentL100(tripHistory()) ?: 8.0
+        val avgL100 = FuelAverages.recentL100(ZrvStore.trips(prefs)) ?: 8.0
         com.obdreader.app.obd.FuelReserve.ranges(level.litres, avgL100, ZrvStore.reserveBars(prefs))?.let { r ->
             lines += zt("المدى الكامل على التنك: حوالي ${fmt(r.fullRangeKm, 0)} كم · المدى قبل الاحتياطي: حوالي ${fmt(r.usableRangeKm, 0)} كم (الاحتياطي ${r.reserveBars} شرطة = ${fmt(r.reserveLitres)} لتر ≈ ${fmt(r.reserveRangeKm, 0)} كم، ومدى العربية عادة بيستبعده)",
-                "Full-tank range: about ${fmt(r.fullRangeKm, 0)} km · usable before reserve: about ${fmt(r.usableRangeKm, 0)} km (reserve ${r.reserveBars} bars = ${fmt(r.reserveLitres)} L ≈ ${fmt(r.reserveRangeKm, 0)} km, which the car's range display usually excludes)")
+                "Estimated range to empty: about ${fmt(r.fullRangeKm, 0)} km · usable before reserve: about ${fmt(r.usableRangeKm, 0)} km (reserve ${r.reserveBars} bars = ${fmt(r.reserveLitres)} L ≈ ${fmt(r.reserveRangeKm, 0)} km, which the car's range display usually excludes)")
             when (r.state) {
                 com.obdreader.app.obd.FuelReserve.State.IN_RESERVE ->
                     lines += zt("⚠ دخلت الاحتياطي — فول دلوقتي عشان تحافظ عليه","⚠ You are into the reserve — refuel now to protect it")
@@ -121,7 +121,7 @@ internal fun MainActivity.showZrvV2Cards() {
     } else {
         mLines += zt("العداد التقديري: ${fmtKm(odo.currentKm)} كم","Estimated odometer: ${fmtKm(odo.currentKm)} km")
         val oil = items.first { it.id == Maintenance.ItemId.OIL }
-        val tripsSince = tripHistory().filter { oil.lastDoneMs == null || it.startedAt >= oil.lastDoneMs }
+        val tripsSince = ZrvStore.trips(prefs).filter { oil.lastDoneMs == null || it.startedAt >= oil.lastDoneMs }
         val oilLife = OilLife.estimate(oil, now, odo.currentKm, tripsSince, ZrvStore.oilCalibration(prefs))
         if (oilLife == null) mLines += zt("عمر الزيت: بيانات غير كافية — دخّل آخر تغيير زيت من مركز الصيانات","Oil life: not enough data — enter the last oil change in the maintenance center")
         else {
@@ -130,7 +130,7 @@ internal fun MainActivity.showZrvV2Cards() {
             oilLife.reasonsAr.forEach { mLines += "· $it" }
         }
         val cvt = items.first { it.id == Maintenance.ItemId.CVT_FLUID }
-        val cvtTrips = tripHistory().filter { cvt.lastDoneMs == null || it.startedAt >= cvt.lastDoneMs }
+        val cvtTrips = ZrvStore.trips(prefs).filter { cvt.lastDoneMs == null || it.startedAt >= cvt.lastDoneMs }
         com.obdreader.app.obd.CvtLife.estimate(cvt, now, odo.currentKm, cvtTrips)?.let { c ->
             mLines += zt("عمر زيت الفتيس التقديري المتبقي: ${c.remainingPct}%","Estimated CVT fluid life remaining: ${c.remainingPct}%") +
                 (c.estimatedKmLeft?.let { zt(" · حوالي ${fmtKm(it.toDouble())} كم"," · about ${fmtKm(it.toDouble())} km") } ?: "")

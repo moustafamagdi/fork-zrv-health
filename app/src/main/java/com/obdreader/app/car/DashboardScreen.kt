@@ -119,14 +119,11 @@ class DashboardScreen(carContext: CarContext) : Screen(carContext) {
                 i == 1 && !s.isConnected -> statusLine(s)
                 // 2.16.8: the car reports no fuel-level PID (2F unsupported),
                 // so show the app's estimated level instead of "unsupported".
-                tile.key == "2F" -> runCatching {
-                    val est = com.obdreader.app.session.ZrvStore
-                        .fuelLevel(AppPrefs.of(carContext), 8.0)
-                    // Short two lines so nothing truncates on the head unit:
-                    // big percent first, litres + range on the second line.
-                    if (est == null) "—" else String.format(
-                        Locale.US, "%.0f%%\n%.0f L · ~%.0f km",
-                        est.percent, est.litres, est.rangeKm ?: 0.0,
+                tile.key == "2F" && raw == null -> runCatching {
+                    val fuel = com.obdreader.app.session.ZrvStore.snapshot(AppPrefs.of(carContext))
+                    if (fuel == null || !s.isConnected) "—" else String.format(
+                        Locale.US, "%.0f%% · ~%.0f km\n%s", fuel.level.percent, fuel.ranges.usableRangeKm,
+                        t("قبل الاحتياطي", "Before reserve") + if (fuel.fallback) " *" else "",
                     )
                 }.getOrDefault("—")
                 tile.key in s.unsupported -> t("غير مدعومة", "Not supported")

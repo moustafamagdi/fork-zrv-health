@@ -8,9 +8,32 @@ import com.obdreader.app.obd.CarProfiles
  * chosen car's settings in and out. Only the phone's own settings change; nothing is sent anywhere.
  */
 object CarGarage {
+    private const val MIGRATED = "ownership_migrated_v1"
+    const val UNASSIGNED = "ownership_unassigned_v1"
+
+    @Synchronized fun prepareOwnership(prefs: SharedPreferences) {
+        if (prefs.getBoolean(MIGRATED, false)) return
+        val legacy = CarProfiles.ambiguousOwnership(prefs.all)
+        val edit = prefs.edit()
+        if (legacy.isNotEmpty()) {
+            edit.putString(UNASSIGNED, CarProfiles.encode(listOf(CarProfiles.Profile("legacy", values = legacy))))
+            legacy.keys.forEach { edit.remove(it) }
+            edit.remove("zrv_fuel_reserve_state")
+        }
+        edit.putBoolean(MIGRATED, true).commit()
+    }
+
+    @Synchronized fun assignLegacy(prefs: SharedPreferences, id: String) {
+        if (prefs.getString(CarProfiles.ACTIVE, null) != id || CarProfiles.OWNERSHIP.any { prefs.contains(it) }) return
+        val data = CarProfiles.decode(prefs.getString(UNASSIGNED, null)).singleOrNull() ?: return
+        val garage = load(prefs)
+        if (garage.current?.id == id) save(prefs, garage, data.values + (UNASSIGNED to null))
+    }
+
 
     /** The cars, brought up to date with the settings as they are now (and saved that way). */
     fun load(prefs: SharedPreferences): CarProfiles.Garage {
+        prepareOwnership(prefs)
         val garage = CarProfiles.load(prefs.all)
         save(prefs, garage)
         return garage

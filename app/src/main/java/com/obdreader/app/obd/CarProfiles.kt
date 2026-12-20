@@ -30,7 +30,17 @@ object CarProfiles {
     const val MAX_NICKNAME = 20
 
     /** The settings each car keeps for itself (the names AppPrefs and MainActivity save them under). */
-    val KEYS: Set<String> = setOf(
+    val OWNERSHIP = setOf(
+        "zrv_fillups", "zrv_fuel_price", "zrv_fuel_est_total", "zrv_fuel_level_base",
+        "zrv_fuel_level_anchor_est", "zrv_fuel_reserve_bars", "zrv_odometer",
+        "zrv_maint_items", "zrv_maint_history", "zrv_maint_profile", "zrv_oil_calibration",
+    )
+
+    fun ambiguousOwnership(all: Map<String, *>): Map<String, Any> =
+        if (decode(all[PREF] as? String).size > 1) snapshot(all).filterKeys { it in OWNERSHIP }
+        else emptyMap()
+
+    val KEYS: Set<String> = OWNERSHIP + "zrv_fuel_reserve_state" + setOf(
         // The car.
         "car_make", "car_year", "car_model", "car_engine", "car_market",
         "protocol", "last_protocol", "user_vin", "user_vin_car",
@@ -193,7 +203,8 @@ object CarProfiles {
         val onlyMine = mine.filter { m -> theirs.none { it.id == m.id } }
         val joined = theirs.map { b ->
             val same = mine.firstOrNull { it.id == b.id && it.car?.label == b.car?.label }
-            if (same == null) b else b.copy(values = same.values.filterKeys { !BackupFile.isBackedUp(it) } + b.values)
+            if (same == null) b else b.copy(values = same.values.filterKeys { !BackupFile.isBackedUp(it) ||
+                (it in OWNERSHIP && b.values.keys.none { key -> key in OWNERSHIP }) } + b.values)
         }.take((MAX - onlyMine.size).coerceAtLeast(0)) + onlyMine
         return encode(joined.take(MAX))
     }

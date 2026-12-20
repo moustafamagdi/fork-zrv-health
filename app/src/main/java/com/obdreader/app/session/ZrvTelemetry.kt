@@ -56,10 +56,13 @@ object ZrvTelemetry {
         val q = queue(ctx)
         live = null
         q.change(null)
+        TelemetryJob.cancel(ctx)
         if (AppPrefs.route(ctx).edit().putString(GRANT, next).putBoolean(RECORDS, on && includeRecords).commit())
             q.change(next)
     }
 
+    fun rejectedCount(ctx: Context) = queue(ctx).rejected()
+    fun lastSent(ctx: Context) = AppPrefs.route(ctx).getLong("sharing_last_sent", 0L)
     fun pendingCount(ctx: Context) = queue(ctx).count()
 
     private fun iso(ms: Long): String =
@@ -70,6 +73,7 @@ object ZrvTelemetry {
         tsMs: Long, elapsedS: Double, pid: String, kind: String, label: String?,
         value: Double?, unit: String?, raw: String?, decoded: String?,
     ): JSONObject = JSONObject().apply {
+        put("event_id", UUID.randomUUID().toString())
         put("ts", iso(tsMs)); put("elapsed_s", elapsedS); put("pid", pid.take(32))
         put("kind", kind)
         if (label != null) put("label", label.take(120))
@@ -148,6 +152,7 @@ object ZrvTelemetry {
         if (!ZrvTelemetryLogic.permitted(kind, true, records(ctx))) return
         val session = UUID.randomUUID().toString()
         val sessionJson = JSONObject().apply {
+            put("schema_version", 2)
             put("install_id", install); put("session_id", session)
             put("started_at", iso(startedMs)); put("ended_at", iso(endedMs))
             put("kind", kind); put("duration_s", (endedMs - startedMs) / 1000.0)
@@ -385,34 +390,29 @@ object ZrvTelemetry {
         recordEvent(ctx, "trip", rows, ObdSession.state.value)
     }
 
-    private val uploading = java.util.concurrent.atomic.AtomicBoolean()
-    private val requested = java.util.concurrent.atomic.AtomicBoolean()
-
     private fun uploadAsync(ctx: Context) {
-        val app = ctx.applicationContext
-        requested.set(true)
-        if (!uploading.compareAndSet(false, true)) return
-        Thread {
-            try {
-                while (requested.getAndSet(false)) uploadQueued(app)
-            } finally {
-                uploading.set(false)
-                if (requested.get()) uploadAsync(app)
-            }
-        }.start()
+        if (enabled(ctx)) TelemetryJob.schedule(ctx.applicationContext)
     }
 
     fun uploadQueued(ctx: Context): Pair<Int, Int> {
         val q = queue(ctx)
-        return q.drain { token, line ->
-            val obj = JSONObject(line)
+        val result = q.drain { token, line ->
+            val obj = try { JSONObject(line) } catch (_: org.json.JSONException) { throw ConsentQueue.Rejected() }
             val readings = obj.getJSONObject("readings")
             val all = readings.getJSONArray("readings")
             if (post(q, token, "/v1/sessions", obj.getJSONObject("session")) == null) return@drain false
             var i = 0
             while (i < all.length()) {
                 val batch = JSONArray()
-                while (batch.length() < BATCH && i < all.length()) batch.put(all.get(i++))
+                var bytes = 0
+                while (batch.length() < BATCH && i < all.length()) {
+                    val row = all.get(i)
+                    val size = row.toString().toByteArray(Charsets.UTF_8).size + 1
+                    if (batch.length() > 0 && bytes + size > 250_000) break
+                    bytes += size
+                    batch.put(row)
+                    i++
+                }
                 val body = JSONObject().apply {
                     put("install_id", token)
                     put("session_id", readings.getString("session_id"))
@@ -424,6 +424,9 @@ object ZrvTelemetry {
             }
             true
         }
+        if (result.first > 0 && enabled(ctx))
+            AppPrefs.route(ctx).edit().putLong("sharing_last_sent", System.currentTimeMillis()).apply()
+        return result
     }
 
     /** POSTs and returns the parsed JSON reply on 2xx, else null. */
@@ -437,9 +440,11 @@ object ZrvTelemetry {
                 conn.setRequestProperty("Content-Type", "application/json")
                 if (q.current() != token) return@request null
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode in setOf(400, 413, 422)) throw ConsentQueue.Rejected()
                 if (conn.responseCode in 200..299)
                     JSONObject(conn.inputStream.bufferedReader().readText()) else null
-            } catch (_: Exception) { null } finally { conn.disconnect() }
+            } catch (e: ConsentQueue.Rejected) { throw e }
+            catch (_: Exception) { null } finally { conn.disconnect() }
         }
     }
 }

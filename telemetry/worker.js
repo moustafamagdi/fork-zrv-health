@@ -3,16 +3,42 @@ const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const FORBIDDEN = ["vin","location","latitude","longitude","lat","lng","name","email","phone","plate"];
 
 function json(obj, status=200){return new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json"}});}
-function clean(obj){
-  if(!obj||typeof obj!=="object"||Array.isArray(obj)) return false;
-  for(const k of Object.keys(obj)){
-    if(FORBIDDEN.includes(k.toLowerCase())) return false;
-  }
-  return true;
+function fields(o, keys){
+  if(o == null) return true;
+  const allowed = keys.split(" ");
+  return clean(o) && Object.keys(o).every(k=>allowed.includes(k));
+}
+function clean(obj, depth=0){
+  if(!obj || typeof obj !== "object" || Array.isArray(obj) || depth>4) return false;
+  return Object.entries(obj).every(([key,value]) => {
+    if(FORBIDDEN.includes(key.toLowerCase())) return false;
+    if(Array.isArray(value)) return value.every(v=>v == null || typeof v !== "object" || clean(v,depth+1));
+    return value == null || typeof value !== "object" || clean(value,depth+1);
+  });
+}
+function typed(obj, numbers="", strings="", flags=""){
+  return numbers.split(" ").every(k=>obj?.[k]==null || Number.isFinite(obj[k]))
+    && strings.split(" ").every(k=>obj?.[k]==null || (typeof obj[k]==="string" && obj[k].length<=256))
+    && flags.split(" ").every(k=>obj?.[k]==null || typeof obj[k]==="boolean");
+}
+function validContext(c,i){
+  const instant = "coolant_c ambient_c rpm speed_kmh voltage_v";
+  return fields(c,"kind duration_s start end protocol demo supported_pids settings adapter adapter_summary")
+    && typed(c,"duration_s","kind protocol","demo")
+    && typed(c?.start,instant) && typed(c?.end,instant)
+    && typed(c?.settings,"","language pressure","mph fahrenheit faster_live_data auto_reconnect")
+    && typed(i,"coolant_c ambient_c","","cold_start")
+    && (c?.supported_pids==null || (Array.isArray(c.supported_pids) &&
+        c.supported_pids.every(p=>typeof p==="string" && p.length<=16)))
+    && fields(c?.start,instant) && fields(c?.end,instant)
+    && fields(c?.settings,"language mph fahrenheit pressure faster_live_data auto_reconnect")
+    && fields(i,"cold_start coolant_c ambient_c cvt_scores")
+    && (i?.cvt_scores==null || (Array.isArray(i.cvt_scores) && i.cvt_scores.every(row=>row && typed(row,"value_c score","candidate reason") && fields(row,"candidate value_c score reason"))))
+    && c?.demo !== true;
 }
 async function body(req){
   const text = await req.text();
-  if(text.length>MAX_BODY) throw new Error("too_large");
+  if(new TextEncoder().encode(text).length>MAX_BODY) throw new Error("too_large");
   return JSON.parse(text||"{}");
 }
 
@@ -179,6 +205,13 @@ export default {
     if(url.pathname==="/v1/sessions"){
       const {install_id,session_id,started_at,ended_at,kind,duration_s,cold_start,ambient_c,coolant_start_c,app_version,car_profile,adapter,inference,context} = data;
       if(!ID_RE.test(install_id||"")||!ID_RE.test(session_id||"")) return json({error:"invalid_id"},400);
+      if(!fields(data,"install_id session_id started_at ended_at kind duration_s cold_start ambient_c coolant_start_c app_version car_profile adapter inference context schema_version")
+          || !typed(data,"duration_s ambient_c coolant_start_c","install_id session_id started_at ended_at kind app_version car_profile adapter","cold_start")
+          || !validContext(context,inference) || (data.schema_version != null && data.schema_version !== 2))
+        return json({error:"invalid_context"},400);
+      if(context){ delete context.adapter; delete context.adapter_summary; }
+      if([context,inference].some(obj=>obj && JSON.stringify(obj).length>8192))
+        return json({error:"context_too_large"},400);
       await env.DB.prepare("INSERT OR IGNORE INTO installs(install_id,created_at,app_version,car_profile) VALUES(?,?,?,?)")
         .bind(install_id,now,app_version||null,car_profile||null).run();
       await env.DB.prepare(`INSERT INTO sessions(session_id,install_id,started_at,ended_at,kind,duration_s,cold_start,ambient_c,coolant_start_c,app_version,car_profile,adapter,inference_json,context_json)
@@ -186,30 +219,34 @@ export default {
         ON CONFLICT(session_id) DO UPDATE SET ended_at=excluded.ended_at,kind=excluded.kind,duration_s=excluded.duration_s,
           cold_start=excluded.cold_start,ambient_c=excluded.ambient_c,coolant_start_c=excluded.coolant_start_c,
           app_version=excluded.app_version,car_profile=excluded.car_profile,adapter=excluded.adapter,
-          inference_json=excluded.inference_json,context_json=excluded.context_json`)
+          inference_json=excluded.inference_json,context_json=excluded.context_json WHERE sessions.install_id=excluded.install_id`)
         .bind(session_id,install_id,started_at||now,ended_at||null,
           typeof kind==="string"?kind.slice(0,32):null, typeof duration_s==="number"?duration_s:null,
           cold_start==null?null:(cold_start?1:0),
           typeof ambient_c==="number"?ambient_c:null, typeof coolant_start_c==="number"?coolant_start_c:null,
-          app_version||null,car_profile||null,adapter||null,
+          app_version||null,car_profile||null,adapter ? 'OBD' : null,
           inference?JSON.stringify(inference).slice(0,8192):null,
           context?JSON.stringify(context).slice(0,8192):null).run();
       return json({ok:true,session_id},201);
     }
     if(url.pathname==="/v1/readings"){
-      const {install_id,session_id,readings,replace} = data;
+      if(!fields(data,"install_id session_id readings replace")) return json({error:"invalid_fields"},400);
+      const {install_id,session_id,readings} = data;
       if(!ID_RE.test(install_id||"")||!ID_RE.test(session_id||"")) return json({error:"invalid_id"},400);
       if(!Array.isArray(readings)||readings.length===0||readings.length>500) return json({error:"invalid_readings"},400);
       const sess = await env.DB.prepare("SELECT session_id FROM sessions WHERE session_id=? AND install_id=?").bind(session_id,install_id).first();
       if(!sess) return json({error:"unknown_session"},404);
-      // Normalize + validate first. The app re-uploads the whole (growing) session
-      // on every snapshot with replace=true on batch 0; we NEVER delete/reinsert.
-      // Instead we drop rows already stored (exact natural-key match) and write
-      // only new readings, so a re-upload costs reads, not writes.
+      // A stable client event id distinguishes equal-valued samples. Legacy clients
+      // use a single atomic conditional insert for the original natural key.
       const rows = [];
       for(const r of readings){
         if(!clean(r)||typeof r.pid!=="string"||r.pid.length>32) return json({error:"invalid_reading"},400);
-        rows.push([r.ts||now,
+        if(!fields(r,"event_id ts elapsed_s pid kind label value unit raw_hex decoded") ||
+            (r.event_id != null && (typeof r.event_id !== "string" || !ID_RE.test(r.event_id))) ||
+            !typed(r,"value elapsed_s") || typeof r.ts !== "string" || r.ts.length>40 ||
+            ["kind","label","unit","raw_hex","decoded"].some(k=>r[k]!=null && typeof r[k]!=="string"))
+          return json({error:"invalid_reading"},400);
+        rows.push([r.event_id ?? null,r.ts,
           typeof r.elapsed_s==="number"?r.elapsed_s:null,r.pid,
           typeof r.kind==="string"?r.kind.slice(0,32):null,
           typeof r.label==="string"?r.label.slice(0,120):null,
@@ -218,32 +255,15 @@ export default {
           typeof r.raw_hex==="string"?r.raw_hex.slice(0,2000):null,
           typeof r.decoded==="string"?r.decoded.slice(0,2000):null]);
       }
-      const key = (a)=>JSON.stringify(a);
-      const seen = new Set();
-      const tsList = rows.map(r=>r[0]).sort();
-      const existing = (await env.DB.prepare(
-        "SELECT ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded FROM readings WHERE session_id=? AND ts>=? AND ts<=?")
-        .bind(session_id,tsList[0],tsList[tsList.length-1]).all()).results;
-      for(const e of existing)
-        seen.add(key([e.ts,e.elapsed_s,e.pid,e.kind,e.label,e.value,e.unit,e.raw_hex,e.decoded]));
-      const fresh = rows.filter(r=>{ const k=key(r); if(seen.has(k)) return false; seen.add(k); return true; });
-      if(fresh.length){
-        const stmt = env.DB.prepare("INSERT INTO readings(session_id,install_id,ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
-        const batch = fresh.map(r=>stmt.bind(session_id,install_id,...r));
-        // Maintain dashboard counters in the same batch (one upsert per combo).
-        const combos = new Map();
-        for(const r of fresh){
-          const ck = JSON.stringify([r[3]||"legacy",r[2],r[4]||""]);
-          combos.set(ck,(combos.get(ck)||0)+1);
-        }
-        const cstmt = env.DB.prepare(
-          "INSERT INTO reading_counts(kind,pid,label,n) VALUES(?,?,?,?) ON CONFLICT(kind,pid,label) DO UPDATE SET n=n+excluded.n");
-        for(const [ck,n] of combos){ const [kind,pid,label]=JSON.parse(ck); batch.push(cstmt.bind(kind,pid,label,n)); }
-        await env.DB.batch(batch);
-      }
-      // `inserted` reports the batch size the client sent (its queue logic checks
-      // inserted == sent); `stored` is how many were actually new.
-      return json({ok:true,inserted:readings.length,stored:fresh.length},201);
+      const columns = "session_id,install_id,event_id,ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded";
+      const modern = env.DB.prepare("INSERT INTO readings("+columns+") VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id");
+      const legacy = env.DB.prepare("INSERT INTO readings("+columns+") SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS ("+
+        "SELECT 1 FROM readings WHERE session_id=? AND event_id IS NULL AND ts=? AND elapsed_s IS ? AND pid=? AND kind IS ? AND label IS ? AND value IS ? AND unit IS ? AND raw_hex IS ? AND decoded IS ?) RETURNING id");
+      const result = await env.DB.batch(rows.map(row=>row[0] == null
+        ? legacy.bind(session_id,install_id,...row,session_id,...row.slice(1))
+        : modern.bind(session_id,install_id,...row)));
+      const stored = result.reduce((n,r)=>n+r.results.length,0);
+      return json({ok:true,inserted:readings.length,stored},201);
     }
     return json({error:"not_found"},404);
   }

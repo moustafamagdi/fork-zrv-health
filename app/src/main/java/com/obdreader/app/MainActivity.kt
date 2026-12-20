@@ -432,6 +432,7 @@ open class MainActivity : AppCompatActivity() {
             if (old.isNotEmpty()) prefs.edit().apply { old.forEach { remove(it) } }.apply()
         }.start()
         super.onCreate(savedInstanceState)
+        com.obdreader.app.session.CarGarage.prepareOwnership(prefs)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -520,10 +521,9 @@ open class MainActivity : AppCompatActivity() {
         // Estimated fuel level (car reports no 2F): litres + % + range, tap to correct by bars.
         val fuelStrip = findViewById<TextView>(R.id.fuelLevelStrip)
         fun renderFuel() {
-            val avg = try { com.obdreader.app.obd.FuelAverages.recentL100(tripHistory()) } catch (e: Exception) { null } ?: 8.0
-            val est = com.obdreader.app.session.ZrvStore.fuelLevel(prefs, avg)
-            val ranges = est?.let { com.obdreader.app.obd.FuelReserve.ranges(it.litres, avg,
-                com.obdreader.app.session.ZrvStore.reserveBars(prefs)) }
+            val snapshot = com.obdreader.app.session.ZrvStore.snapshot(prefs)
+            val est = snapshot?.level
+            val ranges = snapshot?.ranges
             fuelStrip.text = if (est == null || ranges == null) lt("البنزين: — (دوس لتحديد الشرطات)", "Fuel: — (tap to set bars)")
             else {
                 val warn = when (ranges.state) {
@@ -531,11 +531,15 @@ open class MainActivity : AppCompatActivity() {
                     com.obdreader.app.obd.FuelReserve.State.APPROACHING -> lt("⚠ فول قبل الاحتياطي · ", "⚠ Refuel before the reserve · ")
                     com.obdreader.app.obd.FuelReserve.State.OK -> ""
                 }
-                warn + lt("بنزين ${String.format(Locale.US, "%.1f", est.litres)} لتر · ${String.format(Locale.US, "%.0f", est.percent)}% · مدى كامل ${String.format(Locale.US, "%.0f", ranges.fullRangeKm)} كم · قبل الاحتياطي ${String.format(Locale.US, "%.0f", ranges.usableRangeKm)} كم",
+                warn + (if (snapshot.fallback) lt("تقدير افتراضي · ", "Default estimate · ") else lt("تقديري · ", "Estimated · ")) + lt("بنزين ${String.format(Locale.US, "%.1f", est.litres)} لتر · ${String.format(Locale.US, "%.0f", est.percent)}% · مدى كامل ${String.format(Locale.US, "%.0f", ranges.fullRangeKm)} كم · قبل الاحتياطي ${String.format(Locale.US, "%.0f", ranges.usableRangeKm)} كم",
                     "Fuel ${String.format(Locale.US, "%.1f", est.litres)} L · ${String.format(Locale.US, "%.0f", est.percent)}% · full range ${String.format(Locale.US, "%.0f", ranges.fullRangeKm)} km · before reserve ${String.format(Locale.US, "%.0f", ranges.usableRangeKm)} km")
             }
         }
-        renderFuel()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) { renderFuel(); delay(2000) }
+            }
+        }
         fuelStrip.setOnClickListener {
             val labels = (0..8).map { b -> lt("$b شرطة (${String.format(Locale.US, "%.1f", com.obdreader.app.obd.FuelLevel.litresForBars(b))} لتر)",
                 "$b bars (${String.format(Locale.US, "%.1f", com.obdreader.app.obd.FuelLevel.litresForBars(b))} L)") }.toTypedArray()
@@ -1189,8 +1193,7 @@ open class MainActivity : AppCompatActivity() {
         // PID 67 sensor reading when PID 05 is silent. Runs after unsupported handling so the
         // estimate is not overwritten back to N/A.
         if (s.readings[FUEL_KEY] == null) {
-            val avg = try { com.obdreader.app.obd.FuelAverages.recentL100(tripHistory()) } catch (e: Exception) { null } ?: 8.0
-            com.obdreader.app.session.ZrvStore.fuelLevel(prefs, avg)?.let { est ->
+            com.obdreader.app.session.ZrvStore.snapshot(prefs)?.level?.let { est ->
                 if (FUEL_KEY in bigKeys) setBigReading(FUEL_KEY, est.percent)
                 tiles[FUEL_KEY]?.setValue(est.percent)
                 decals[FUEL_KEY]?.labelOverride = lt("مستوى البنزين (تقديري)", "Fuel level (estimated)")

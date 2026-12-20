@@ -10,11 +10,18 @@ internal fun MainActivity.bindSharing(button: TextView) {
     fun t(ar: String, en: String) = AppLanguage.t(ar, en)
     fun refresh() {
         val label = if (ZrvTelemetry.enabled(this))
-            t("المشاركة مفعّلة · إيقاف وحذف المعلّق", "Sharing on · Stop and discard pending")
+            t("المشاركة مفعّلة · إيقاف وحذف المعلّق", "Sharing on · Stop and discard pending") +
+                "\n" + t("معلّق", "Pending") + " " + ZrvTelemetry.pendingCount(this) +
+                " · " + t("مرفوض", "Rejected") + " " + ZrvTelemetry.rejectedCount(this) +
+                ZrvTelemetry.lastSent(this).takeIf { it > 0 }?.let {
+                    "\n" + t("آخر رفع", "Last sent") + " " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+                }.orEmpty()
         else t("المشاركة متوقفة · مراجعة الخيارات", "Sharing off · Review options")
         button.text = label
         findViewById<TextView>(R.id.telemetryToggleStrip)?.text = label
     }
+    if (ZrvTelemetry.enabled(this) && ZrvTelemetry.pendingCount(this) > 0)
+        com.obdreader.app.session.TelemetryJob.schedule(this)
     refresh()
     button.minimumHeight = dp(48f).toInt()
     button.isFocusable = true

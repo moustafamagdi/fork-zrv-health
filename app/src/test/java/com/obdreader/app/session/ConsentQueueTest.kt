@@ -39,4 +39,13 @@ class ConsentQueueTest {
         restarted.change(null)
         assertEquals(0 to 0, restarted.drain { _, _ -> error("opted out") })
     }
+    @Test fun quarantineRejectedEventsUntilDiscard() {
+        val q = ConsentQueue(temp.root, "first")
+        q.append("first", "bad")
+        q.append("first", "good")
+        assertEquals(1 to 0, q.drain { _, event -> if (event == "bad") throw ConsentQueue.Rejected() else true })
+        assertEquals(1, q.rejected())
+        q.change(null)
+        assertEquals(0, q.rejected())
+    }
 }

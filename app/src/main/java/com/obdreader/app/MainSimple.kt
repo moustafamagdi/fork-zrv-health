@@ -199,7 +199,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val odo = ZrvStore.odometer(prefs)
             val oilPct = if (odo == null) null else {
                 val oil = ZrvStore.maintItems(prefs).first { it.id == Maintenance.ItemId.OIL }
-                val trips = tripHistory().filter { oil.lastDoneMs == null || it.startedAt >= oil.lastDoneMs }
+                val trips = ZrvStore.trips(prefs).filter { oil.lastDoneMs == null || it.startedAt >= oil.lastDoneMs }
                 OilLife.estimate(oil, System.currentTimeMillis(), odo.currentKm, trips, ZrvStore.oilCalibration(prefs))?.remainingPct
             }
             val parts = listOfNotNull(

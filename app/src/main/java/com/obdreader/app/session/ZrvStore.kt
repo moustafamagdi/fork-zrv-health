@@ -8,6 +8,47 @@ import com.obdreader.app.obd.OdometerEstimate
 
 /** ZR-V Health v2 state on the phone: fuel calibration, estimated odometer, maintenance center. */
 object ZrvStore {
+    private var cachedHistory: String? = null
+    private var cachedOwner: String? = null
+    private var cachedTrips = emptyList<com.obdreader.app.obd.TripSummary>()
+    private var average: Double? = null
+    private var populated = false
+
+    @Synchronized fun trips(prefs: SharedPreferences): List<com.obdreader.app.obd.TripSummary> {
+        val text = prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null)
+        val owner = prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)
+        if (!populated || cachedHistory != text || cachedOwner != owner) {
+            cachedHistory = text
+            cachedOwner = owner
+            cachedTrips = com.obdreader.app.obd.TripHistory.parse(text).filter { it.carId == owner }
+            average = com.obdreader.app.obd.FuelAverages.recentL100(cachedTrips)
+            populated = true
+        }
+        return cachedTrips
+    }
+
+    @Synchronized fun snapshot(prefs: SharedPreferences): com.obdreader.app.obd.FuelSnapshot? {
+        trips(prefs)
+        return com.obdreader.app.obd.FuelSnapshot.of(fuelLevel(prefs, average ?: 8.0), average, reserveBars(prefs))
+    }
+
+    @Volatile private var drive: com.obdreader.app.obd.DriveFuel? = null
+    private var checkpointMs = 0L
+    fun beginDrive(prefs: SharedPreferences, demo: Boolean) {
+        val id = if (demo) null else CarGarage.load(prefs).active
+        drive = com.obdreader.app.obd.DriveFuel(id, demo, storedRaw(prefs))
+        checkpointMs = android.os.SystemClock.elapsedRealtime()
+    }
+    fun sample(prefs: SharedPreferences, raw: Double, now: Long) {
+        val counter = drive ?: return
+        if (counter.demo || counter.vehicle != prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)) return
+        counter.update(raw)
+        if (now - checkpointMs >= 10000) {
+            prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL, counter.total.toString()).apply()
+            checkpointMs = now
+        }
+    }
+
     fun fuelPrice(prefs: SharedPreferences): Double? =
         prefs.getString(AppPrefs.ZRV_FUEL_PRICE, null)?.toDoubleOrNull()?.takeIf { it > 0 }
     fun setFuelPrice(prefs: SharedPreferences, price: Double?) {
@@ -17,10 +58,13 @@ object ZrvStore {
     fun fillUps(prefs: SharedPreferences): List<FillUp> = FillUp.parse(prefs.getString(AppPrefs.ZRV_FILLUPS, null))
     fun addFillUp(prefs: SharedPreferences, fillUp: FillUp) {
         val current = fuelLevel(prefs, null)?.litres
-        val base = com.obdreader.app.obd.FuelLevel.afterFillUp(current, fillUp.litres, fillUp.fullTank)
-        prefs.edit().putString(AppPrefs.ZRV_FILLUPS, FillUp.encodeAll(fillUps(prefs) + fillUp))
-            .putString("zrv_fuel_level_base", base.toString())
-            .putString("zrv_fuel_level_anchor_est", estTotalRaw(prefs).toString()).apply()
+        val base = com.obdreader.app.obd.FuelLevel.anchorAfterFill(current, fillUp.litres, fillUp.fullTank)
+        val total = estTotalRaw(prefs)
+        val edit = prefs.edit().putString(AppPrefs.ZRV_FILLUPS, FillUp.encodeAll(fillUps(prefs) + fillUp))
+            .putString(AppPrefs.ZRV_FUEL_EST_TOTAL, total.toString())
+        if (base != null) edit.putString("zrv_fuel_level_base", base.toString())
+            .putString("zrv_fuel_level_anchor_est", total.toString())
+        edit.apply()
     }
 
     /** Estimated level from last fill-up/manual correction minus integrated consumption. */
@@ -47,12 +91,17 @@ object ZrvStore {
 
     /** Manual correction from dashboard gauge bars (0-8). */
     fun setFuelBars(prefs: SharedPreferences, bars: Int) {
-        prefs.edit().putString("zrv_fuel_level_base", com.obdreader.app.obd.FuelLevel.litresForBars(bars).toString())
+        prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL, estTotalRaw(prefs).toString())
+            .putString("zrv_fuel_level_base", com.obdreader.app.obd.FuelLevel.litresForBars(bars).toString())
             .putString("zrv_fuel_level_anchor_est", estTotalRaw(prefs).toString()).apply()
     }
 
     /** Cumulative raw (uncalibrated) estimated litres across all recorded trips. */
-    fun estTotalRaw(prefs: SharedPreferences): Double =
+    fun estTotalRaw(prefs: SharedPreferences): Double = drive?.takeIf {
+        !it.demo && it.vehicle == prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)
+    }?.total ?: storedRaw(prefs)
+
+    private fun storedRaw(prefs: SharedPreferences): Double =
         prefs.getString(AppPrefs.ZRV_FUEL_EST_TOTAL, null)?.toDoubleOrNull()?.takeIf { it >= 0 } ?: 0.0
 
     fun calibration(prefs: SharedPreferences): FuelCalibration.Result? = FuelCalibration.factor(fillUps(prefs))
@@ -96,9 +145,13 @@ object ZrvStore {
      * estimated litres to the calibration total. Demo/replay trips never reach here.
      */
     fun recordTrip(prefs: SharedPreferences, distanceKm: Double, litresRaw: Double) {
+        val counter = drive ?: return
+        drive = null
+        if (counter.vehicle != prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)) return
+        val total = counter.finish(litresRaw) ?: return
         val e = prefs.edit()
         odometer(prefs)?.let { e.putString(AppPrefs.ZRV_ODOMETER, it.advanced(distanceKm).encode()) }
-        if (litresRaw > 0) e.putString(AppPrefs.ZRV_FUEL_EST_TOTAL, (estTotalRaw(prefs) + litresRaw).toString())
+        e.putString(AppPrefs.ZRV_FUEL_EST_TOTAL, total.toString())
         e.apply()
     }
 }
