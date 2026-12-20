@@ -55,13 +55,17 @@ function tokenAuthed(req, env){
   let diff = 0; for(let i=0;i<t.length;i++) diff |= given.charCodeAt(i) ^ t.charCodeAt(i);
   return diff === 0;
 }
+let statsCache = null; // {at, body} — dashboard stats cached 60s to avoid repeat scans
 async function dashboard(req, env, url){
   if(!(await accessAuthed(req)) && !tokenAuthed(req, env)) return json({error:"unauthorized"},401);
   if(url.pathname === "/api/stats"){
+    if(statsCache && Date.now()-statsCache.at < 60000)
+      return new Response(statsCache.body,{headers:{"content-type":"application/json"}});
     const q = async (sql) => (await env.DB.prepare(sql).first()) || {};
     const installs = await q("SELECT COUNT(*) n FROM installs");
     const sessions = await q("SELECT COUNT(*) n, SUM(CASE WHEN cold_start=1 THEN 1 ELSE 0 END) cold, SUM(CASE WHEN cold_start=0 THEN 1 ELSE 0 END) warm FROM sessions");
-    const readings = await q("SELECT COUNT(*) n FROM readings");
+    // Maintained counters (reading_counts) instead of scanning readings.
+    const readings = await q("SELECT COALESCE(SUM(n),0) n FROM reading_counts");
     const perInstall = (await env.DB.prepare(
       "SELECT i.install_id, i.created_at, i.app_version, i.car_profile, COUNT(DISTINCT s.session_id) sessions, MAX(s.started_at) last_seen FROM installs i LEFT JOIN sessions s ON s.install_id=i.install_id GROUP BY i.install_id ORDER BY last_seen DESC LIMIT 200").all()).results;
     const recent = (await env.DB.prepare(
@@ -74,12 +78,14 @@ async function dashboard(req, env, url){
       const best = (inf.cvt_scores||[])[0]; if(best && conf[best.candidate]) conf[best.candidate].wins++;
     }catch(e){} }
     const kinds = (await env.DB.prepare(
-      "SELECT COALESCE(kind,'legacy') kind, COUNT(*) n, COUNT(DISTINCT pid) pids FROM readings GROUP BY kind ORDER BY n DESC").all()).results;
+      "SELECT kind, SUM(n) n, COUNT(DISTINCT pid) pids FROM reading_counts GROUP BY kind ORDER BY n DESC").all()).results;
     const pidCounts = (await env.DB.prepare(
-      "SELECT pid, COALESCE(label,'') label, COUNT(*) n FROM readings GROUP BY pid, label ORDER BY n DESC LIMIT 200").all()).results;
-    return json({installs:installs.n||0, sessions:sessions.n||0, cold:sessions.cold||0, warm:sessions.warm||0,
+      "SELECT pid, label, SUM(n) n FROM reading_counts GROUP BY pid, label ORDER BY n DESC LIMIT 200").all()).results;
+    const out = {installs:installs.n||0, sessions:sessions.n||0, cold:sessions.cold||0, warm:sessions.warm||0,
       readings:readings.n||0, per_install:perInstall, recent_sessions:recent, candidate_confidence:conf,
-      reading_kinds:kinds, pid_counts:pidCounts});
+      reading_kinds:kinds, pid_counts:pidCounts};
+    statsCache = {at:Date.now(), body:JSON.stringify(out)};
+    return json(out);
   }
   if(url.pathname === "/api/session" || url.pathname === "/api/readings"){
     const pid = url.searchParams.get("pid")||"";
@@ -175,8 +181,12 @@ export default {
       if(!ID_RE.test(install_id||"")||!ID_RE.test(session_id||"")) return json({error:"invalid_id"},400);
       await env.DB.prepare("INSERT OR IGNORE INTO installs(install_id,created_at,app_version,car_profile) VALUES(?,?,?,?)")
         .bind(install_id,now,app_version||null,car_profile||null).run();
-      await env.DB.prepare(`INSERT OR REPLACE INTO sessions(session_id,install_id,started_at,ended_at,kind,duration_s,cold_start,ambient_c,coolant_start_c,app_version,car_profile,adapter,inference_json,context_json)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      await env.DB.prepare(`INSERT INTO sessions(session_id,install_id,started_at,ended_at,kind,duration_s,cold_start,ambient_c,coolant_start_c,app_version,car_profile,adapter,inference_json,context_json)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(session_id) DO UPDATE SET ended_at=excluded.ended_at,kind=excluded.kind,duration_s=excluded.duration_s,
+          cold_start=excluded.cold_start,ambient_c=excluded.ambient_c,coolant_start_c=excluded.coolant_start_c,
+          app_version=excluded.app_version,car_profile=excluded.car_profile,adapter=excluded.adapter,
+          inference_json=excluded.inference_json,context_json=excluded.context_json`)
         .bind(session_id,install_id,started_at||now,ended_at||null,
           typeof kind==="string"?kind.slice(0,32):null, typeof duration_s==="number"?duration_s:null,
           cold_start==null?null:(cold_start?1:0),
@@ -192,24 +202,48 @@ export default {
       if(!Array.isArray(readings)||readings.length===0||readings.length>500) return json({error:"invalid_readings"},400);
       const sess = await env.DB.prepare("SELECT session_id FROM sessions WHERE session_id=? AND install_id=?").bind(session_id,install_id).first();
       if(!sess) return json({error:"unknown_session"},404);
-      const stmt = env.DB.prepare("INSERT INTO readings(session_id,install_id,ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
-      // Batched upload: only the first batch (replace=true, default for old clients)
-      // clears the session's readings; later batches append.
-      const batch = replace===false ? [] :
-        [env.DB.prepare("DELETE FROM readings WHERE session_id=? AND install_id=?").bind(session_id,install_id)];
+      // Normalize + validate first. The app re-uploads the whole (growing) session
+      // on every snapshot with replace=true on batch 0; we NEVER delete/reinsert.
+      // Instead we drop rows already stored (exact natural-key match) and write
+      // only new readings, so a re-upload costs reads, not writes.
+      const rows = [];
       for(const r of readings){
         if(!clean(r)||typeof r.pid!=="string"||r.pid.length>32) return json({error:"invalid_reading"},400);
-        batch.push(stmt.bind(session_id,install_id,r.ts||now,
+        rows.push([r.ts||now,
           typeof r.elapsed_s==="number"?r.elapsed_s:null,r.pid,
           typeof r.kind==="string"?r.kind.slice(0,32):null,
           typeof r.label==="string"?r.label.slice(0,120):null,
           typeof r.value==="number"?r.value:null,
           typeof r.unit==="string"?r.unit.slice(0,16):null,
           typeof r.raw_hex==="string"?r.raw_hex.slice(0,2000):null,
-          typeof r.decoded==="string"?r.decoded.slice(0,2000):null));
+          typeof r.decoded==="string"?r.decoded.slice(0,2000):null]);
       }
-      await env.DB.batch(batch);
-      return json({ok:true,inserted:readings.length},201);
+      const key = (a)=>JSON.stringify(a);
+      const seen = new Set();
+      const tsList = rows.map(r=>r[0]).sort();
+      const existing = (await env.DB.prepare(
+        "SELECT ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded FROM readings WHERE session_id=? AND ts>=? AND ts<=?")
+        .bind(session_id,tsList[0],tsList[tsList.length-1]).all()).results;
+      for(const e of existing)
+        seen.add(key([e.ts,e.elapsed_s,e.pid,e.kind,e.label,e.value,e.unit,e.raw_hex,e.decoded]));
+      const fresh = rows.filter(r=>{ const k=key(r); if(seen.has(k)) return false; seen.add(k); return true; });
+      if(fresh.length){
+        const stmt = env.DB.prepare("INSERT INTO readings(session_id,install_id,ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+        const batch = fresh.map(r=>stmt.bind(session_id,install_id,...r));
+        // Maintain dashboard counters in the same batch (one upsert per combo).
+        const combos = new Map();
+        for(const r of fresh){
+          const ck = JSON.stringify([r[3]||"legacy",r[2],r[4]||""]);
+          combos.set(ck,(combos.get(ck)||0)+1);
+        }
+        const cstmt = env.DB.prepare(
+          "INSERT INTO reading_counts(kind,pid,label,n) VALUES(?,?,?,?) ON CONFLICT(kind,pid,label) DO UPDATE SET n=n+excluded.n");
+        for(const [ck,n] of combos){ const [kind,pid,label]=JSON.parse(ck); batch.push(cstmt.bind(kind,pid,label,n)); }
+        await env.DB.batch(batch);
+      }
+      // `inserted` reports the batch size the client sent (its queue logic checks
+      // inserted == sent); `stored` is how many were actually new.
+      return json({ok:true,inserted:readings.length,stored:fresh.length},201);
     }
     return json({error:"not_found"},404);
   }
