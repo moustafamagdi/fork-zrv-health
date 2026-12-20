@@ -69,13 +69,20 @@ internal fun MainActivity.setupSimpleUi() {
     // Ready-to-drive card: when to move off, from coolant/CVT/RPM/voltage/mixture.
     val readyCard = TextView(this).apply {
         id = R.id.readyToDriveCard
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         background = panelBackground()
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setTextColor(themeColor(R.attr.obdTextPrimary))
         typeface = uiTypeface(600)
         setPadding(dp(14f).toInt(), dp(12f).toInt(), dp(14f).toInt(), dp(12f).toInt())
     }
-    val after = content.indexOfChild(findViewById<View>(R.id.telemetryToggleStrip))
+    val privacy = findViewById<View>(R.id.telemetryToggleStrip)
+    val connection = findViewById<View>(R.id.connectButton).parent as View
+    if (connection.parent === content) {
+        content.removeView(connection)
+        content.addView(connection, content.indexOfChild(findViewById<View>(R.id.gpsSpeedStrip)))
+    }
+    val after = content.indexOfChild(connection).takeIf { it >= 0 } ?: (content.indexOfChild(privacy) - 1)
     content.addView(readyCard, after + 1, LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
     ).apply { topMargin = dp(8f).toInt() })
@@ -90,6 +97,7 @@ internal fun MainActivity.setupSimpleUi() {
         setTextColor(themeColor(R.attr.obdAccentText))
         typeface = uiTypeface(600)
         setPadding(dp(14f).toInt(), dp(12f).toInt(), dp(14f).toInt(), dp(12f).toInt())
+        minimumHeight = dp(48f).toInt()
         isClickable = true; isFocusable = true
         setOnClickListener {
             prefs.edit().putBoolean(PREF_ADVANCED_UI, !advancedUi()).apply()
@@ -97,7 +105,7 @@ internal fun MainActivity.setupSimpleUi() {
         }
     }
     val dashToggle = toggleStrip().apply { id = R.id.advancedToggleDash }
-    content.addView(dashToggle, content.indexOfChild(summary) + 1, LinearLayout.LayoutParams(
+    content.addView(dashToggle, content.indexOfChild(privacy) + 1, LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
     ).apply { topMargin = dp(8f).toInt() })
     val diagContent = findViewById<ViewGroup>(R.id.contentDiag)
@@ -107,7 +115,7 @@ internal fun MainActivity.setupSimpleUi() {
             .apply { topMargin = dp(8f).toInt() })
 
     val controls = android.widget.Button(this).apply { minimumHeight = dp(48f).toInt() }
-    content.addView(controls, content.indexOfChild(summary) + 1)
+    content.addView(controls, content.indexOfChild(dashToggle) + 1)
     val auto = android.widget.CheckBox(this).apply {
         text = st("تسجيل الرحلات تلقائيًا", "Record drives automatically")
         minimumHeight = dp(48f).toInt()
@@ -157,7 +165,7 @@ internal fun MainActivity.applySimpleUi() {
     // Graphs is an advanced tab.
     bottomNav.menu.findItem(R.id.nav_graphs)?.isVisible = adv
     if (!adv && pageGraphs.visibility == View.VISIBLE) bottomNav.selectedItemId = R.id.nav_dashboard
-    val label = if (adv) st("متقدم: ظاهر ✓", "Advanced: shown ✓") else st("متقدم ▸", "Advanced ▸")
+    val label = getString(if (adv) R.string.vehicle_collapse else R.string.vehicle_expand)
     findViewById<TextView>(R.id.advancedToggleDash)?.text = label
     findViewById<TextView>(R.id.advancedToggleDiag)?.text = label
     // Let the renderers re-apply their own visibility rules under the new mode.
@@ -167,27 +175,14 @@ internal fun MainActivity.applySimpleUi() {
 
 /** CVT temperature · consumption · oil life, refreshed while the app is open. */
 private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextView) {
-    var cvtC: Double? = null
     var lastRpm: Double? = null
-    // Poll independently so a slow adapter never delays a warning or disconnect.
-    lifecycleScope.launch {
-        ObdSession.state.map { it.isConnected }.distinctUntilChanged().collectLatest { connected ->
-            cvtC = null
-            lastRpm = null
-            if (!connected) return@collectLatest
-            val reading = EnhancedReadings.ALL.firstOrNull { it.id == "honda.trans_temp" } ?: return@collectLatest
-            while (true) {
-                cvtC = try {
-                    kotlinx.coroutines.withTimeoutOrNull(8000) { ObdSession.readEnhanced(listOf(reading))[reading] }
-                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                delay(10000)
-            }
-        }
-    }
+    lifecycleScope.launch { ObdSession.dashboardCvt.collect { } }
     lifecycleScope.launch {
         while (true) {
-            val live = DriveScorer.liveFuel.value
-            val speed = ObdSession.state.value.readings["0D"]
+            val cvtC = ObdSession.freshCvt()
+            val live = DriveScorer.liveFuel.value.takeIf { ObdSession.state.value.isConnected }
+            val state = ObdSession.state.value
+            val speed = state.readings["0D"]?.takeIf { state.sampledAt["0D"]?.let { android.os.SystemClock.elapsedRealtime() - it in 0L..15000L } == true }
             val consumption = when {
                 live?.flowLph == null -> null
                 else -> FuelMath.instantL100(live.flowLph, speed)?.let {
@@ -202,15 +197,17 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 val trips = ZrvStore.trips(prefs).filter { oil.lastDoneMs == null || it.startedAt >= oil.lastDoneMs }
                 OilLife.estimate(oil, System.currentTimeMillis(), odo.currentKm, trips, ZrvStore.oilCalibration(prefs))?.remainingPct
             }
+            val fuel = ZrvStore.snapshot(prefs)
             val parts = listOfNotNull(
-                cvtC?.let { st("حرارة الفتيس ${String.format(Locale.US, "%.0f", it)}°", "CVT ${String.format(Locale.US, "%.0f", it)}°C") },
-                consumption,
-                oilPct?.let { st("عمر الزيت $it%", "Oil life $it%") },
+                "CVT " + (cvtC?.let { String.format(Locale.US, "%.0f°C", it) } ?: "—"),
+                consumption ?: st("الاستهلاك —", "Consumption —"),
+                oilPct?.let { st("عمر الزيت $it%", "Oil life $it%") } ?: st("عمر الزيت —", "Oil life —"),
             )
-            summary.text = if (parts.isEmpty()) st("حرارة الفتيس — · الاستهلاك — · عمر الزيت —",
-                    "CVT — · Consumption — · Oil life —")
-            else parts.joinToString(" · ")
-            delay(5000)
+            val distance = fuel?.ranges?.usableRangeKm?.toInt()?.toString() ?: "—"
+            val line = parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
+                (if (fuel?.fallback == true) " · " + getString(R.string.vehicle_fallback) else "")
+            if (summary.text != line) summary.text = line
+            delay(2000)
         }
     }
     lifecycleScope.launch {
@@ -226,7 +223,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val ready = ReadyToDrive.evaluate(
                 rpm = rpm,
                 coolantC = r["05"] ?: r["67"],
-                cvtC = cvtC,
+                cvtC = ObdSession.freshCvt(),
                 voltage = ObdSession.trustedVoltage(r),
                 shortTrimPct = r["06"],
                 longTrimPct = r["07"],
@@ -239,7 +236,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 ReadyToDrive.State.WARNING, ReadyToDrive.State.CAUTION -> "⚠ "
                 else -> ""
             }
-            val status = icon + st(ready.reasonAr, ready.reasonEn)
+            val status = if (!current.isConnected) getString(R.string.vehicle_waiting) else icon + st(ready.reasonAr, ready.reasonEn)
             if (readyCard.text != status) readyCard.text = status
             delay(500)
         }

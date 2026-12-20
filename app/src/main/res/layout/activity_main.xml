@@ -157,6 +157,8 @@
                     <!-- OBD vs GPS speed comparison (speed only; no location stored) -->
                     <TextView
                         android:id="@+id/gpsSpeedStrip"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
@@ -166,6 +168,8 @@
 
                     <TextView
                         android:id="@+id/fuelLevelStrip"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"

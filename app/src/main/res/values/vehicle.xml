@@ -1,0 +1,15 @@
+<resources>
+    <string name="vehicle_invalid">Enter a valid value without thousands separators</string>
+    <string name="vehicle_review">Check the amount or mileage</string>
+    <string name="vehicle_review_detail">This entry exceeds the tank capacity or reduces the odometer. Save it anyway?</string>
+    <string name="vehicle_save">Save</string>
+    <string name="vehicle_cancel">Cancel</string>
+    <string name="vehicle_privacy">Privacy</string>
+    <string name="vehicle_expand">Advanced · Show controls</string>
+    <string name="vehicle_collapse">Advanced · Hide controls</string>
+    <string name="vehicle_waiting">Waiting for adapter</string>
+    <string name="vehicle_reserve">Estimated km before reserve</string>
+    <string name="vehicle_fallback">Using default consumption</string>
+    <string name="vehicle_undo">Undo</string>
+    <string name="vehicle_saved">Record saved</string>
+</resources>

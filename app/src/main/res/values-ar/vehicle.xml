@@ -1,0 +1,15 @@
+<resources>
+    <string name="vehicle_invalid">أدخل قيمة صحيحة بدون فواصل الآلاف</string>
+    <string name="vehicle_review">راجع الكمية أو المسافة</string>
+    <string name="vehicle_review_detail">الكمية أكبر من سعة الخزان أو القراءة أقل من العداد السابق. هل تريد الحفظ؟</string>
+    <string name="vehicle_save">حفظ</string>
+    <string name="vehicle_cancel">إلغاء</string>
+    <string name="vehicle_privacy">الخصوصية</string>
+    <string name="vehicle_expand">إظهار عناصر التحكم المتقدمة</string>
+    <string name="vehicle_collapse">إخفاء عناصر التحكم المتقدمة</string>
+    <string name="vehicle_waiting">في انتظار المحول</string>
+    <string name="vehicle_reserve">المسافة المقدرة قبل الاحتياطي (كم)</string>
+    <string name="vehicle_fallback">باستخدام الاستهلاك الافتراضي</string>
+    <string name="vehicle_undo">تراجع</string>
+    <string name="vehicle_saved">تم الحفظ</string>
+</resources>

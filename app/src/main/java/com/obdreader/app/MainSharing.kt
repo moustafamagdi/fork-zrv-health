@@ -9,7 +9,7 @@ import com.obdreader.app.session.ZrvTelemetry
 internal fun MainActivity.bindSharing(button: TextView) {
     fun t(ar: String, en: String) = AppLanguage.t(ar, en)
     fun refresh() {
-        val label = if (ZrvTelemetry.enabled(this))
+        val label = getString(R.string.vehicle_privacy) + " · " + if (ZrvTelemetry.enabled(this))
             t("المشاركة مفعّلة · إيقاف وحذف المعلّق", "Sharing on · Stop and discard pending") +
                 "\n" + t("معلّق", "Pending") + " " + ZrvTelemetry.pendingCount(this) +
                 " · " + t("مرفوض", "Rejected") + " " + ZrvTelemetry.rejectedCount(this) +

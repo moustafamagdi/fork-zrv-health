@@ -1,5 +1,7 @@
 package com.obdreader.app.session
 
+import kotlinx.coroutines.flow.stateIn
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
@@ -186,6 +188,25 @@ object ObdSession {
 
     /** Counts connections, so a cancelled one finishing late can't overwrite the state of the next. */
     private var generation = 0
+
+    data class CvtSample(val connection: Int, val time: Long, val degrees: Double)
+    val dashboardCvt by lazy {
+        kotlinx.coroutines.flow.flow<CvtSample?> {
+            val reading = com.obdreader.app.obd.EnhancedReadings.ALL.firstOrNull { it.id == "honda.trans_temp" } ?: return@flow
+            while (true) {
+                val id = generation
+                val value = if (!state.value.isConnected) null else try {
+                    kotlinx.coroutines.withTimeoutOrNull(8000) { readEnhanced(listOf(reading))[reading] }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                emit(value?.let { CvtSample(id, SystemClock.elapsedRealtime(), it) })
+                kotlinx.coroutines.delay(if (value == null && !state.value.isConnected) 1000L else 10000L)
+            }
+        }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(0, 0), null)
+    }
+    fun freshCvt(): Double? = dashboardCvt.value?.takeIf {
+        state.value.isConnected && it.connection == generation && SystemClock.elapsedRealtime() - it.time in 0L..15000L
+    }?.degrees
+
 
     /**
      * PIDs (by hex) the Graphs tab is showing. They're read every cycle, and everything else

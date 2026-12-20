@@ -159,8 +159,10 @@ private fun zrvDueText(d: Maintenance.Due): String {
 private fun MainActivity.zrvField(hint: String, value: String = "", decimal: Boolean = true): EditText =
     EditText(this).apply {
         this.hint = hint
+        keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹.,٫٬- ")
+        setRawInputType(InputType.TYPE_CLASS_NUMBER or if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
+        minimumHeight = dp(48f).toInt()
         setText(value)
-        inputType = InputType.TYPE_CLASS_NUMBER or if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0
         setTextColor(themeColor(R.attr.obdTextPrimary))
         setHintTextColor(themeColor(R.attr.obdTextSecondary))
     }
@@ -172,22 +174,62 @@ private fun MainActivity.zrvForm(vararg views: View): ScrollView {
     return ScrollView(this).apply { addView(body) }
 }
 
-private fun EditText.num(): Double? = text.toString().trim().replace(',', '.').toDoubleOrNull()
+private fun EditText.num() = com.obdreader.app.obd.VehicleInput.parse(text.toString())
+
+private fun EditText.validNumber(max: Double, required: Boolean = false, positive: Boolean = false, whole: Boolean = false): Boolean {
+    if (!required && text.isBlank()) return true
+    val n = num()
+    if (n != null && n <= max && (!positive || n > 0) && (!whole || n % 1.0 == 0.0)) return true
+    error = context.getString(R.string.vehicle_invalid)
+    requestFocus()
+    return false
+}
+
+private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: () -> Boolean,
+    review: () -> Boolean = { false }, save: () -> Unit) {
+    val form = builder.setPositiveButton(R.string.vehicle_save, null)
+        .setNegativeButton(R.string.vehicle_cancel, null).show()
+    form.getButton(-1).setOnClickListener {
+        if (!valid()) return@setOnClickListener
+        fun commit() {
+            if (!form.isShowing) return
+            form.dismiss()
+            val keys = listOf("zrv_fillups", "zrv_fuel_price", "zrv_fuel_level_base", "zrv_fuel_level_anchor_est", "zrv_odometer", "active_car")
+            fun capture() = keys.associateWith { prefs.getString(it, null) }
+            val before = capture()
+            save()
+            val after = capture()
+            com.google.android.material.snackbar.Snackbar.make(findViewById<View>(R.id.root),
+                R.string.vehicle_saved, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setAction(R.string.vehicle_undo) {
+                    if (capture() == after) {
+                        val undo = prefs.edit()
+                        before.filterKeys { it != "active_car" }.forEach { (key, value) -> undo.putString(key, value) }
+                        undo.apply()
+                        showZrvV2Cards()
+                    }
+                }.show()
+        }
+        if (!review()) commit() else MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.vehicle_review).setMessage(R.string.vehicle_review_detail)
+            .setNegativeButton(R.string.vehicle_cancel, null)
+            .setPositiveButton(R.string.vehicle_save) { _, _ -> commit() }.show()
+    }
+}
 
 internal fun MainActivity.zrvFillUpDialog() {
     val predicted = ZrvStore.fuelLevel(prefs, null)?.let { com.obdreader.app.obd.FuelPrediction.litresToFull(it.litres) }
     val litres = zrvField(zt("اللترات اللي فوّلتها","Litres filled"))
     val odo = zrvField(zt("عداد العربية دلوقتي (كم)","Current odometer (km)"), ZrvStore.odometer(prefs)?.currentKm?.roundToInt()?.toString() ?: "")
     val price = zrvField(zt("سعر اللتر (ريال، اختياري)","Fuel price (SAR/L, optional)"), ZrvStore.fuelPrice(prefs)?.toString() ?: "")
-    val full = CheckBox(this).apply { text = zt("التنك اتملى على الآخر","Tank filled completely"); setTextColor(themeColor(R.attr.obdTextPrimary)) }
-    MaterialAlertDialogBuilder(this)
+    val full = CheckBox(this).apply { minimumHeight = dp(48f).toInt(); text = zt("التنك اتملى على الآخر","Tank filled completely"); setTextColor(themeColor(R.attr.obdTextPrimary)) }
+    val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("تسجيل تفويلة","Record fill-up"))
         .setMessage(zt("المعايرة بتتحسب من تفويلتين على تنك مليان: اللترات اللي فوّلتها مقابل اللي البرنامج قدّره بينهم.","Calibration is calculated from two full-tank fill-ups: litres you added versus what the app estimated between them.") +
             (predicted?.let { zt("\nالتوقع الحالي: التفويلة على الآخر تاخد حوالي ${fmt(it)} لتر — هيتسجل التوقع ده ويتقارن بالفعلي.","\nCurrent prediction: a full fill should take about ${fmt(it)} L — this prediction is recorded and compared with the actual.") } ?: ""))
         .setView(zrvForm(litres, odo, price, full))
-        .setPositiveButton(zt("حفظ","Save")) { _, _ ->
-            val l = litres.num()
-            if (l == null || l <= 0 || l >= 200) { toast(zt("دخّل عدد لترات صحيح","Enter a valid number of litres")); return@setPositiveButton }
+    saveForm(builder, { litres.validNumber(199.99, true, true) && price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) }, { com.obdreader.app.obd.VehicleInput.needsReview(litres.num(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
+            val l = requireNotNull(litres.num())
             val p = price.num()?.takeIf { it > 0 }
             if (p != null) ZrvStore.setFuelPrice(prefs, p)
             ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted))
@@ -203,41 +245,36 @@ internal fun MainActivity.zrvFillUpDialog() {
             com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
             showZrvV2Cards()
         }
-        .setNegativeButton(zt("إلغاء","Cancel"), null)
-        .show()
+
 }
 
 internal fun MainActivity.zrvPriceDialog() {
     val price = zrvField(zt("سعر اللتر (ريال)","Fuel price (SAR/L)"), ZrvStore.fuelPrice(prefs)?.toString() ?: "")
-    MaterialAlertDialogBuilder(this)
+    val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("سعر لتر البنزين","Fuel price per litre"))
         .setMessage(zt("بيستخدم في تقدير تكلفة الرحلة بس، وانت اللي بتحدّثه.","Used only to estimate trip cost, and you update it yourself."))
         .setView(zrvForm(price))
-        .setPositiveButton(zt("حفظ","Save")) { _, _ ->
+    saveForm(builder, { price.validNumber(9999.0, true, true) }) {
             val p = price.num()
-            if (p == null || p <= 0) { toast(zt("دخّل سعر صحيح","Enter a valid price")); return@setPositiveButton }
             ZrvStore.setFuelPrice(prefs, p); com.obdreader.app.session.ZrvTelemetry.recordUserData(this); showZrvV2Cards()
         }
-        .setNegativeButton(zt("إلغاء","Cancel"), null)
-        .show()
+
 }
 
 internal fun MainActivity.zrvOdometerDialog() {
     val current = ZrvStore.odometer(prefs)
     val odo = zrvField(zt("عداد العربية الحالي (كم)","Current odometer (km)"), current?.currentKm?.roundToInt()?.toString() ?: "", decimal = false)
-    MaterialAlertDialogBuilder(this)
+    val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("عداد العربية","Car odometer"))
         .setMessage(zt("العداد مش بييجي من العربية (مفيش قراءة عداد في الـOBD عندك). دخّله زي ما هو في التابلوه، والبرنامج هيزوّده بمسافة الرحلات المسجلة، وصحّحه أي وقت.","The car does not report the odometer over OBD. Enter it as shown on the dash; the app advances it by recorded trip distance, and you can correct it any time."))
         .setView(zrvForm(odo))
-        .setPositiveButton(zt("حفظ","Save")) { _, _ ->
-            val km = odo.num()
-            if (km == null || km < 0) { toast(zt("دخّل عداد صحيح","Enter a valid odometer")); return@setPositiveButton }
+    saveForm(builder, { odo.validNumber(9999999.0, true, whole = true) }, { com.obdreader.app.obd.VehicleInput.needsReview(null, odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
+            val km = requireNotNull(odo.num())
             ZrvStore.setOdometer(prefs, OdometerEstimate(km, System.currentTimeMillis()))
             com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
             showZrvV2Cards()
         }
-        .setNegativeButton(zt("إلغاء","Cancel"), null)
-        .show()
+
 }
 
 internal fun MainActivity.zrvMaintenanceSheet() {
@@ -376,10 +413,19 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
         .setTitle(item.id.label)
         .setMessage(zt("الفترة قابلة للتعديل حسب كتيب العربية/الوكيل، مش مواصفة هوندا رسمية.","The interval is editable per the owner manual/dealer; it is not an official Honda specification."))
         .setView(zrvForm(*listOfNotNull(intervalKm, intervalMo, lastOdo, daysAgo, carRemainingKm, cost, note).toTypedArray()))
-        .setPositiveButton(zt("تم عملها النهارده","Done today")) { _, _ -> save(markDone = true) }
-        .setNeutralButton(zt("حفظ التعديلات","Save changes")) { _, _ -> save(markDone = false) }
-        .setNegativeButton(zt("إلغاء","Cancel"), null)
-        .show()
+        .setPositiveButton(zt("تم عملها النهارده","Done today"), null)
+        .setNeutralButton(zt("حفظ التعديلات","Save changes"), null)
+        .setNegativeButton(R.string.vehicle_cancel, null)
+        .show().also { form ->
+            for (button in listOf(-1, -3)) form.getButton(button).setOnClickListener {
+                if (intervalKm.validNumber(500000.0, whole = true) && intervalMo.validNumber(240.0, whole = true) &&
+                    lastOdo.validNumber(9999999.0) && daysAgo.validNumber(36500.0, whole = true) &&
+                    carRemainingKm?.validNumber(500000.0) != false && cost.validNumber(9999999.0)) {
+                    form.dismiss()
+                    save(button == -1)
+                }
+            }
+        }
 }
 
 

@@ -1,3 +1,8 @@
+## 2.16.12
+
+- Add bilingual vehicle form validation, outlier review and immediate local undo.
+- Show estimated distance before reserve, label privacy controls and share session CVT polling.
+
 # Changelog
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
