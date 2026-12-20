@@ -1,28 +1,53 @@
+# ZR-V Health changelog
+
 ## 2.16.13
 
-- Pilot guided connection, reading details, fuel journal, service timeline, parked diagnostic preview and drive receipt.
+This release combines the 2.16.10–2.16.12 development builds and the 2.16.13 feature pilots. Tap the dashboard status card or **Vehicle details and records** while parked to explore the new tools.
 
-## 2.16.12
+### Before updating
 
-- Add bilingual vehicle form validation, outlier review and immediate local undo.
-- Show estimated distance before reserve, label privacy controls and share session CVT polling.
+- Back up your records before installing **ZR-V-Health.apk**. The package and signing certificate match 2.16.9.
+- Sharing starts off after upgrading. Route recording requires a fresh choice even if location access was already granted. Review both settings separately.
+- Keep sharing off until the matching telemetry server migration is complete. This release includes the server changes in source. Publishing the APK does not deploy them.
 
-# Changelog
+### 2.16.13 · Vehicle tools and records
 
-Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
+- Choose a paired adapter or try a clearly labelled sample drive. Inspect the source and age of core engine readings, including missing or unsupported values.
+- Review full and partial fill-ups, estimated cost per 100 km, differences between predicted and actual fills, and median absolute error with its sample count. Correct the latest fill volume while retaining the earlier amount.
+- Review the next service, mileage correction and service history. Log past maintenance with cost or snooze the in-app reminder for seven days.
+- Distinguish incomplete scans from scans reporting no codes. Preview stored, pending and permanent engine codes and available freeze-frame readings before sharing a workshop report. The preview excludes VIN, routes and personal notes.
+- Review the last drive, estimated fuel, recording time and gaps over two seconds. Remove location from a local recording while keeping sensor readings. Existing backups and exports are unaffected.
+- Preview selected car-screen values from the phone. Physical head-unit validation remains open.
 
-## 2.16.11 (unreleased)
+### 2.16.12 · Dashboard and bilingual input
 
-- Remaining fuel includes current driving. Phone, alerts and car display use the same recent consumption and reserve.
-- Store fuel and service information per vehicle, include validated records in manual backups and isolate simulated drives.
-- Queued readings now carry stable event IDs and fit within the server byte limit.
+- Move Connect and vehicle status higher on the dashboard. Show estimated distance before reserve and identify default consumption assumptions.
+- Label privacy and advanced controls, enlarge touch targets and reduce repeated accessibility announcements.
+- Accept Arabic, Persian and Latin digits and supported decimal separators. Keep invalid forms open, flag ambiguous values, and ask before saving unusually large fills or lower odometer readings. Offer immediate local undo on fuel and odometer forms.
+- Cache trip history by vehicle and share CVT polling across dashboard updates.
 
-## 2.16.10 (unreleased)
+### 2.16.11 · Fuel, vehicle records and telemetry
 
-- The dashboard describes warm-up and prioritizes active vehicle warnings. Unavailable inputs no longer imply readiness.
-- Stop recording now lasts for the drive. Route saving needs a fresh explicit choice even when GPS permission already exists.
-- Sharing starts off after upgrading. Review the categories before opting in again. Turning sharing off discards pending uploads.
-- The release pipeline checks the signed package, source revision and exact candidate before promotion.
+- Include the current drive in remaining fuel, checkpoint consumption and use the same reserve calculation on the phone, car screen and alerts. A first partial fill no longer assumes an empty tank.
+- Separate fuel, odometer and maintenance records by vehicle. Keep ambiguous older records unassigned until the owner chooses a vehicle. Add ownership records and validation to manual backups.
+- Expire stale CVT readings and isolate simulated trips from saved trip totals.
+- Add a bounded upload queue, network retries, byte-aware batches, rejection handling and pending counts. Exclude queued data and sharing state from automatic backups.
+- Add stable event IDs, retry deduplication, database migrations, counter reconciliation and payload checks. See [telemetry rollout instructions](https://github.com/moustafamagdi/fork-zrv-health/blob/v2.16.13-build21613/telemetry/MIGRATION.md).
+
+### 2.16.10 · Critical corrections
+
+- Prioritize active vehicle warnings over warm-up messages and account for missing or stale inputs.
+- Separate automatic drive recording from route saving. Manual stop now lasts through the drive.
+- Require explicit opt-in for sharing, with a separate choice for trip, fuel and service records. Turning sharing off cancels uploads and discards pending data. It does not erase data already received by the server.
+- Restore the Gradle wrapper and add release checks for source revision, package, version, certificate, APK digest and upgrade behavior. The historical 2.16.9 tag did not match its APK and has been left unchanged.
+
+### Build and verification
+
+- Version **2.16.13** · build **21613** · package `com.moustafamagdi.zrvhealth`
+- [Source commit d978b72](https://github.com/moustafamagdi/fork-zrv-health/commit/d978b72d90c0c790e8d8d467478fab6251d006eb)
+- APK SHA-256 `18067ca7b7ba21b548426378fe0d0387f4ca9a18284755c301413296daf4149a`
+- Certificate SHA-256 `c9dc3ceb18da5e047615795eb1b78d4caeed585490582646d47e76105f72ee44`
+- Local verification passed 646 Android JVM tests, five release and telemetry tests, and an Android 16 emulator upgrade from 2.16.9. Release lint reported zero errors and 394 warnings. Real vehicle and physical Android Auto testing remain outstanding.
 
 ## 2.16.9 (20 December 2026)
 

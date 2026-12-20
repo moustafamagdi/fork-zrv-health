@@ -27,6 +27,15 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      candidate:
+        description: "Optional existing pre-release tag. Supply its source and digest together."
+        type: string
+      source:
+        description: "Full commit SHA of the signed APK"
+        type: string
+      digest:
+        description: "SHA-256 of ZR-V-Health.apk"
+        type: string
       android17:
         description: "Also try Android 17 (experimental: its emulator usually crashes on GitHub's servers)"
         type: boolean
@@ -60,7 +69,18 @@ jobs:
           set -euo pipefail
           if [[ -n "$CANDIDATE" || -n "$SOURCE" || -n "$DIGEST" || "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$CANDIDATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-build[0-9]+$ ]]
-            [[ "$SOURCE" == "$GITHUB_SHA" && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+            [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$SOURCE" != "$GITHUB_SHA" ]]; then
+              [[ "$GITHUB_REF" == refs/heads/main ]]
+              # Permit release documentation and install workflow changes only.
+              gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$GITHUB_SHA" | jq -e '
+                .status == "ahead" and (.files | length < 300) and
+                all(.files[]; .status == "modified" and
+                  (.filename == "CHANGELOG.md" or .filename == ".github/workflows/install-test.yml"))'
+            else
+              [[ "$SOURCE" == "$GITHUB_SHA" ]]
+            fi
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$CANDIDATE" --jq .object.sha)" = "$SOURCE"
             TAG=$CANDIDATE
             PRE=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)
             test "$PRE" = true
@@ -89,6 +109,9 @@ jobs:
         api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.android17 && '[29, 33, 35, 36, 37]' || '[29, 33, 35, 36]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
       # The exact release this run is for, so a newer release published meanwhile isn't tested twice.
       - name: Download the published APK, as a user would
         env:
@@ -183,6 +206,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
           TESTED: ${{ needs.install.result }}
+          SOURCE: ${{ inputs.source }}
           EXPECTED_DIGEST: ${{ inputs.digest }}
         run: |
           if [ "$TESTED" != success ]; then
@@ -190,7 +214,7 @@ jobs:
             exit 1
           fi
           # Only if nothing newer has been released meanwhile: the newest release, live or not, must be this one.
-          test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$GITHUB_SHA"
+          test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
           curl -fsSL -o candidate.apk "https://github.com/${{ github.repository }}/releases/download/$TAG/ZR-V-Health.apk"
           echo "$EXPECTED_DIGEST  candidate.apk" | sha256sum -c -
           NEWEST=$(bash .github/scripts/newest-release.sh) || exit 1
