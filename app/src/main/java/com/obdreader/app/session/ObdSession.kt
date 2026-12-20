@@ -83,6 +83,7 @@ object ObdSession {
         val freezeFrame: com.obdreader.app.obd.FreezeFrame? = null,
         /** Permanent codes (service 0A); null when the car doesn't report them. Not counted in [total]: they stay after a repair until the car's own test passes. */
         val permanent: List<String>? = null,
+        val readAt: Long = System.currentTimeMillis(),
     ) {
         val total: Int get() = stored.size + pending.size
     }
@@ -561,6 +562,7 @@ object ObdSession {
 
     suspend fun readCodes(): Codes {
         val c = client ?: throw IOException("Not connected")
+        _state.update { it.copy(codes = null) }
         val stored = c.readDtcs(pending = false)
         val storedLines = logCodes(stored, pending = false)
         val pending = c.readDtcs(pending = true)
@@ -577,6 +579,7 @@ object ObdSession {
         val time = SimpleDateFormat("h:mm:ss a", Locale.getDefault()).format(Date())
         _codeLog.value = listOf("Trouble codes read at $time") + storedLines + pendingLines + permanentLines +
             listOfNotNull(frame?.let { "Freeze frame stored with ${it.code}: ${it.lines().joinToString("; ")}" })
+        if (c !== client) throw IOException("Connection changed")
         val codes = Codes(stored, pending, frame, permanent)
         telem("dtc_read", listOf(
             ZrvTelemetry.Row("dtc_stored", "dtc", "Stored DTCs", stored.size.toDouble(), "count", null, stored.joinToString(",")),

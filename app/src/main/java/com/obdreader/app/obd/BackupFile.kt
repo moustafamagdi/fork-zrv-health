@@ -125,6 +125,13 @@ object BackupFile {
         "zrv_odometer" to text(160) { OdometerEstimate.decode(it)?.encode() == it },
         "zrv_oil_calibration" to text(160) { OilCalibration.decode(it)?.encode() == it },
         "zrv_maint_profile" to text(40) { v -> Maintenance.Profile.values().any { it.name == v } },
+        "zrv_last_fill_anchor" to text(20) { it.toLongOrNull()?.let { ms -> ms > 0 } == true },
+        "zrv_fill_revisions" to history(64 * 1024) { raw ->
+            val fills = FillUp.parse(raw)
+            if (fills.all { it.litres.isFinite() && it.estTotalRaw.isFinite() &&
+                listOfNotNull(it.odometerKm, it.pricePerLitre, it.predictedLitres).all { n -> n.isFinite() && n >= 0 } } &&
+                FillUp.encodeAll(fills) == raw) raw else ""
+        },
         "zrv_fillups" to history(64 * 1024) { raw ->
             val fills = FillUp.parse(raw)
             if (fills.all { it.estTotalRaw.isFinite() && it.estTotalRaw >= 0 &&

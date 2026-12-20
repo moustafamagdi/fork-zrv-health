@@ -74,7 +74,11 @@ internal fun MainActivity.renderCodes(codes: ObdSession.Codes) {
     dtcContainer.removeAllViews()
     setCodeBadge(codes.total)
     roundel?.checkEngine = codes.stored.isNotEmpty()
-    if (codes.total == 0) {
+    if (codes.total == 0 && codes.permanent == null) {
+        setDtcStatus(lt("فحص غير مكتمل", "Partial scan"), lt("لا توجد أكواد مخزنة أو معلقة. الأكواد الدائمة غير متاحة.", "No stored or pending codes. Permanent codes unavailable."))
+    } else if (codes.total == 0 && !codes.permanent.isNullOrEmpty()) {
+        setDtcStatus(lt("أكواد دائمة", "Permanent codes reported"), lt("لا توجد أكواد مخزنة أو معلقة.", "No stored or pending codes."))
+    } else if (codes.total == 0) {
         setDtcStatus(lt("مفيش أكواد أعطال", "No trouble codes"), lt("كمبيوتر الموتور معندوش أعطال متخزنة ولا لسه مش مؤكدة.", "The engine computer has no stored or pending faults."), MilBannerView.State.OK)
     } else {
         setDtcStatus(

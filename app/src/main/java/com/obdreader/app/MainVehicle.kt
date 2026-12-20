@@ -1,0 +1,198 @@
+package com.obdreader.app
+
+import android.content.Intent
+import android.view.View
+import android.widget.Button
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.obdreader.app.obd.*
+import com.obdreader.app.session.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun t(ar: String, en: String) = AppLanguage.t(ar, en)
+private fun date(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
+private fun number(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+
+internal fun MainActivity.vehicleTools() {
+    val state = ObdSession.state.value
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (state.isConnected && !state.isDemo && (state.readings["0D"] ?: 0.0) > 0) {
+        toast(t("توقف أولاً", "Park before opening details"))
+        return
+    }
+    choiceSheet(t("تفاصيل السيارة", "Vehicle details")) { body, sheet ->
+        fun action(text: String, run: () -> Unit) {
+            body.addView(Button(this).apply {
+                this.text = text
+                isAllCaps = false
+                minimumHeight = dp(48f).toInt()
+                setOnClickListener { sheet.dismiss(); run() }
+            })
+        }
+        if (!ObdSession.isActive) {
+            sheetNote(body, t("اختر المحول. البلوتوث للأجهزة المقترنة، والموقع اختياري للمسار والسرعة.",
+                "Choose the paired adapter. Bluetooth access lets the phone connect. Route and GPS speed are optional."))
+            action(t("اختيار محول", "Choose adapter")) { showConnectSheet() }
+            action(t("تجربة رحلة", "Preview sample drive")) { findViewById<View>(R.id.demoButton).performClick() }
+        }
+        val report = buildString {
+            appendLine(when {
+                state.isDemo -> t("بيانات تجريبية", "Sample drive")
+                state.isConnected -> t("المحول متصل", "Adapter connected")
+                else -> t("غير متصل", "Disconnected")
+            })
+            for ((pid, unit) in listOf("0D" to "km/h", "0C" to "rpm", "05" to "°C")) {
+                val age = state.sampledAt[pid]?.let { (now - it) / 1000 }
+                val last = state.readings[pid]
+                val value = when {
+                    !state.isConnected -> t("غير متصل", "Disconnected")
+                    pid in state.unsupported -> t("غير مدعوم", "Unsupported")
+                    last == null || age == null -> t("بانتظار القراءة", "Waiting")
+                    age > 15 -> t("آخر قراءة", "Last seen") + " " + number(last) + " " + unit + " · " + age + " s"
+                    else -> number(last) + " " + unit + " · " + age + " s"
+                }
+                val source = state.standIns[pid] ?: pid
+                appendLine("\u2066ECU " + source + "\u2069 · " + value)
+            }
+            appendLine("CVT · " + number(ObdSession.freshCvt()) + " °C")
+            appendLine(t("تقدير الوقود · آخر تفويلة كاملة", "Calculated fuel · last full fill") + " " +
+                (ZrvStore.fillUps(prefs).lastOrNull { it.fullTank }?.let { date(it.atMs) } ?: "—"))
+            append(t("أعد فتح التفاصيل لتحديث القراءات", "Reopen for updated readings"))
+        }
+        sheetNote(body, report)
+        action(t("سجل الوقود", "Fuel journal")) { fuelJournal() }
+        val odo = ZrvStore.odometer(prefs)
+        val due = Maintenance.nextDue(ZrvStore.maintItems(prefs), System.currentTimeMillis(), odo?.currentKm)
+        val key = "snooze_" + prefs.getString(CarProfiles.ACTIVE, "default") + "_" + due?.item?.id
+        if (due != null && prefs.getLong(key, 0) <= System.currentTimeMillis()) {
+            sheetNote(body, due.item.id.label + " · " + zrvDueText(due))
+            action(t("تأجيل التذكير ٧ أيام", "Snooze here for 7 days")) {
+                prefs.edit().putLong(key, System.currentTimeMillis() + 604800000L).apply()
+            }
+        }
+        sheetNote(body, t("تعديل العداد اليدوي", "Manual mileage correction") + " · " +
+            (odo?.let { date(it.baseAtMs) + " · " + number(it.baseKm) + " km" } ?: "—") + "\n" +
+            t("تقديرات الزيت والفتيس تعتمد على الرحلات المسجلة فقط.", "Oil and CVT estimates use recorded trips only."))
+        action(t("سجل الصيانة", "Service timeline")) { zrvMaintenanceSheet() }
+        action(t("معاينة تقرير الورشة", "Preview workshop report")) { workshopPreview() }
+        val trip = ZrvStore.trips(prefs).maxByOrNull { it.endedAt }
+        if (trip != null) action(t("ملخص آخر رحلة", "Last drive receipt")) { driveReceipt(trip) }
+        action(t("معاينة شاشة السيارة", "Car screen preview")) {
+            val fuel = ZrvStore.snapshot(prefs)
+            val range = fuel?.ranges?.usableRangeKm
+            val fresh = state.readings["0D"]?.takeIf { state.isConnected && state.sampledAt["0D"]?.let { now - it in 0L..15000L } == true }
+            MaterialAlertDialogBuilder(this).setTitle(t("معاينة القيم", "Value preview"))
+                .setMessage(number(fresh) + " km/h\n" + getString(R.string.vehicle_reserve) + " · " + number(range))
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+}
+
+private fun MainActivity.fuelJournal() {
+    val rows = ZrvStore.fillUps(prefs)
+    val stats = VehicleJournal.stats(rows)
+    choiceSheet(t("سجل الوقود", "Fuel journal")) { body, sheet ->
+        sheetButtons(body, t("إضافة تفويلة", "Record fill-up") to { sheet.dismiss(); zrvFillUpDialog() })
+        sheetNote(body, t("وسيط الخطأ المطلق", "Median absolute error") + " · " +
+            number(stats.medianError) + " L (n=" + stats.samples + ")\n" + number(stats.cost100) + " SAR/100 km")
+        if (stats.cost100 == null) sheetNote(body, t("يلزم تفويلتان كاملتان مع العداد وأسعار كل التفويلات بينهما.",
+            "Cost requires two full fills with increasing mileage and a price for each refill since the first."))
+        rows.lastOrNull()?.let { last ->
+            sheetButtons(body, t("تصحيح آخر تفويلة", "Correct last fill-up") to { sheet.dismiss(); correctReceipt(last) })
+        }
+        val revisions = FillUp.parse(prefs.getString("zrv_fill_revisions", null))
+        rows.asReversed().forEach { row ->
+            val earlier = revisions.filter { it.atMs == row.atMs }
+            if (earlier.isNotEmpty()) sheetNote(body, t("قبل التصحيح", "Previously") + " · " +
+                earlier.joinToString { number(it.litres) + " L" })
+            val diff = row.predictedLitres?.takeIf { row.fullTank }?.let { row.litres - it }
+            sheetNote(body, date(row.atMs) + " · " + (if (row.fullTank) t("كامل", "Full") else t("جزئي", "Partial")) +
+                " · " + number(row.litres) + " L · " + number(row.odometerKm) + " km\n" +
+                number(row.pricePerLitre?.times(row.litres)) + " SAR · Δ " + number(diff) + " L")
+        }
+    }
+}
+
+private fun MainActivity.workshopPreview() {
+    val s = ObdSession.state.value
+    val codes = s.codes?.takeIf { s.isConnected }
+    if (codes == null) {
+        toast(t("لا يوجد فحص مكتمل. اقرأ الأكواد من التشخيص.", "Scan unavailable. Read codes in Diagnostics first."))
+        return
+    }
+    val preview = buildString {
+        appendLine(if (s.isDemo) "DEMO · OBD" else "OBD")
+        appendLine(date(codes.readAt))
+        appendLine(when (VehicleJournal.coverage(codes.stored, codes.pending, codes.permanent)) {
+            "partial" -> t("فحص غير مكتمل", "Partial scan")
+            "reported" -> t("تم العثور على أكواد", "Codes reported")
+            else -> t("لا توجد أكواد في الفحص", "No codes reported")
+        })
+        appendLine(t("كمبيوتر المحرك فقط", "Engine module only"))
+        appendLine(t("مخزنة", "Stored") + " · " + codes.stored.joinToString().ifBlank { "—" })
+        appendLine(t("معلقة", "Pending") + " · " + codes.pending.joinToString().ifBlank { "—" })
+        appendLine(t("دائمة", "Permanent") + " · " + (codes.permanent?.joinToString()?.ifBlank { "—" } ?: t("غير متاحة", "Unavailable")))
+        codes.freezeFrame?.let { frame ->
+            appendLine(t("لقطة العطل", "Freeze frame"))
+            frame.lines().forEach { appendLine(it) }
+            val now = android.os.SystemClock.elapsedRealtime()
+            frame.readings.forEach { (item, _) ->
+                val live = s.readings[item.pid]
+                if (live != null && s.sampledAt[item.pid]?.let { now - it in 0L..15000L } == true)
+                    appendLine(t("الآن", "Now") + " · " + item.displayLabel + " " + FreezeFrame.format(item, live))
+            }
+        }
+    }
+    MaterialAlertDialogBuilder(this).setTitle(t("تقرير الورشة", "Workshop report")).setMessage(preview)
+        .setNegativeButton(R.string.vehicle_cancel, null).setPositiveButton(t("مشاركة", "Share")) { _, _ ->
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, preview)
+            }, null))
+        }.show()
+}
+
+private fun MainActivity.driveReceipt(trip: TripSummary) {
+    val files = tripFiles(trip)
+    val message = date(trip.endedAt) + "\n" + number(trip.distanceKm) + " km · " + number(trip.fuelLitres) +
+        " L\n" + t("مدة الاتصال", "Connected") + " " + trip.connectedSeconds + " s · " +
+        t("ملفات التسجيل", "Recordings") + " " + files.size
+    choiceSheet(t("ملخص الرحلة", "Drive receipt")) { body, sheet ->
+        sheetNote(body, message)
+        files.forEach { file ->
+            if (file != LogRecorder.active.value?.file) {
+                sheetNote(body, file.name)
+                val coverage = android.widget.TextView(this)
+                body.addView(coverage)
+                lifecycleScope.launch {
+                    val data = withContext(Dispatchers.IO) {
+                        runCatching { file.useLines { VehicleJournal.recording(it) } }.getOrNull()
+                    }
+                    if (data != null && sheet.isShowing) coverage.text =
+                        getString(R.string.vehicle_recording_gaps, number(data.seconds), data.gaps)
+                }
+                sheetButtons(body, t("حذف المسار فقط", "Remove route only") to {
+                    MaterialAlertDialogBuilder(this).setTitle(t("حذف الموقع من الملف المحلي؟", "Remove location from this local file?"))
+                        .setMessage(file.name).setNegativeButton(R.string.vehicle_cancel, null)
+                        .setPositiveButton(t("حذف", "Remove")) { _, _ ->
+                            sheet.dismiss()
+                            lifecycleScope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        check(file != LogRecorder.active.value?.file)
+                                        VehicleJournal.removeRoute(file)
+                                    }.isSuccess
+                                }
+                                toast(if (ok) t("تم حذف المسار", "Route removed") else t("تعذر الحذف", "Could not remove route"))
+                            }
+                        }.show()
+                })
+            }
+        }
+    }
+}

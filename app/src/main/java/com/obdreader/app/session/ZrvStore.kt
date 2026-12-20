@@ -61,10 +61,28 @@ object ZrvStore {
         val base = com.obdreader.app.obd.FuelLevel.anchorAfterFill(current, fillUp.litres, fillUp.fullTank)
         val total = estTotalRaw(prefs)
         val edit = prefs.edit().putString(AppPrefs.ZRV_FILLUPS, FillUp.encodeAll(fillUps(prefs) + fillUp))
+            .putString("zrv_last_fill_anchor", fillUp.atMs.toString())
             .putString(AppPrefs.ZRV_FUEL_EST_TOTAL, total.toString())
         if (base != null) edit.putString("zrv_fuel_level_base", base.toString())
             .putString("zrv_fuel_level_anchor_est", total.toString())
         edit.apply()
+    }
+
+    /** A correction replaces the last receipt, leaving integrated consumption and later manual bars alone. */
+    fun correctLastFill(prefs: SharedPreferences, old: FillUp, litres: Double): Boolean {
+        val rows = fillUps(prefs)
+        if (rows.lastOrNull() != old || !litres.isFinite() || litres <= 0 || litres >= 200) return false
+        val revisions = FillUp.parse(prefs.getString("zrv_fill_revisions", null))
+        val edit = prefs.edit().putString(AppPrefs.ZRV_FILLUPS,
+            FillUp.encodeAll(rows.dropLast(1) + old.copy(litres = litres)))
+            .putString("zrv_fill_revisions", FillUp.encodeAll(revisions + old))
+        if (prefs.getString("zrv_last_fill_anchor", null) == old.atMs.toString()) {
+            val previous = old.predictedLitres?.let { com.obdreader.app.obd.FuelLevel.TANK_LITRES - it }
+            val level = com.obdreader.app.obd.FuelLevel.anchorAfterFill(previous, litres, old.fullTank)
+            if (level != null) edit.putString("zrv_fuel_level_base", level.toString())
+        }
+        edit.apply()
+        return true
     }
 
     /** Estimated level from last fill-up/manual correction minus integrated consumption. */
@@ -91,7 +109,7 @@ object ZrvStore {
 
     /** Manual correction from dashboard gauge bars (0-8). */
     fun setFuelBars(prefs: SharedPreferences, bars: Int) {
-        prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL, estTotalRaw(prefs).toString())
+        prefs.edit().remove("zrv_last_fill_anchor").putString(AppPrefs.ZRV_FUEL_EST_TOTAL, estTotalRaw(prefs).toString())
             .putString("zrv_fuel_level_base", com.obdreader.app.obd.FuelLevel.litresForBars(bars).toString())
             .putString("zrv_fuel_level_anchor_est", estTotalRaw(prefs).toString()).apply()
     }

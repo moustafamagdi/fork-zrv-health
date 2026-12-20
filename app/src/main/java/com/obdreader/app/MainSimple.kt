@@ -60,6 +60,9 @@ internal fun MainActivity.setupSimpleUi() {
     val content = findViewById<ViewGroup>(R.id.content)
     val summary = TextView(this).apply {
         id = R.id.simpleSummaryStrip
+        minimumHeight = dp(48f).toInt()
+        isFocusable = true
+        setOnClickListener { vehicleTools() }
         background = panelBackground()
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         setTextColor(themeColor(R.attr.obdTextPrimary))
@@ -133,7 +136,7 @@ internal fun MainActivity.setupSimpleUi() {
     }
     lifecycleScope.launch {
         kotlinx.coroutines.flow.combine(LogRecorder.active, ObdSession.state) { recording, state ->
-            recording?.withLocation to state.isConnected
+            recording?.withLocation to (state.isConnected && !state.isDemo)
         }.distinctUntilChanged().collect { (route, connected) ->
             controls.visibility = if (route != null || connected) View.VISIBLE else View.GONE
             controls.text = when (route) {
@@ -144,6 +147,9 @@ internal fun MainActivity.setupSimpleUi() {
         }
     }
     applySimpleUi()
+    readyCard.minimumHeight = dp(48f).toInt()
+    readyCard.isFocusable = true
+    readyCard.setOnClickListener { vehicleTools() }
     startSimpleSummary(summary, readyCard)
 }
 
@@ -206,7 +212,8 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val distance = fuel?.ranges?.usableRangeKm?.toInt()?.toString() ?: "—"
             val line = parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
                 (if (fuel?.fallback == true) " · " + getString(R.string.vehicle_fallback) else "")
-            if (summary.text != line) summary.text = line
+            val details = line + "\n" + st("تفاصيل السيارة والسجلات", "Vehicle details and records")
+            if (summary.text != details) summary.text = details
             delay(2000)
         }
     }
@@ -236,8 +243,15 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 ReadyToDrive.State.WARNING, ReadyToDrive.State.CAUTION -> "⚠ "
                 else -> ""
             }
-            val status = if (!current.isConnected) getString(R.string.vehicle_waiting) else icon + st(ready.reasonAr, ready.reasonEn)
-            if (readyCard.text != status) readyCard.text = status
+            val status = when {
+                current.phase == ObdSession.Phase.IDLE -> st("اختر محولاً أو جرّب رحلة", "Choose adapter or preview a drive")
+                !current.isConnected -> current.title
+                ready.state == ReadyToDrive.State.WARNING || ready.state == ReadyToDrive.State.CAUTION -> icon + st(ready.reasonAr, ready.reasonEn)
+                rpm == null -> st("المحول متصل · في انتظار بيانات المحرك", "Adapter connected · Waiting for engine data")
+                else -> st(ready.reasonAr, ready.reasonEn)
+            }
+            val display = if (current.isDemo && current.isConnected) st("تجربة · ", "Demo · ") + status else status
+            if (readyCard.text != display) readyCard.text = display
             delay(500)
         }
     }

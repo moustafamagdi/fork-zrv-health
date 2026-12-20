@@ -1,3 +1,7 @@
+## 2.16.13
+
+- Pilot guided connection, reading details, fuel journal, service timeline, parked diagnostic preview and drive receipt.
+
 ## 2.16.12
 
 - Add bilingual vehicle form validation, outlier review and immediate local undo.

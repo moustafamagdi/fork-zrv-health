@@ -143,7 +143,7 @@ internal fun MainActivity.showZrvV2Cards() {
     findViewById<TextView>(R.id.maintSummary)?.let { setCardSummary(it, mLines.joinToString("\n")) }
 }
 
-private fun zrvDueText(d: Maintenance.Due): String {
+internal fun zrvDueText(d: Maintenance.Due): String {
     val parts = mutableListOf<String>()
     d.remainingKm?.let { parts += if (it < 0) zt("عدّت بـ${fmtKm(-it)} كم","${fmtKm(-it)} km overdue") else zt("فاضل ${fmtKm(it)} كم","${fmtKm(it)} km left") }
     d.remainingDays?.let { parts += if (it < 0) zt("عدّت بـ${-it} يوم","${-it} days overdue") else zt("فاضل $it يوم","$it days left") }
@@ -194,7 +194,7 @@ private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: ()
         fun commit() {
             if (!form.isShowing) return
             form.dismiss()
-            val keys = listOf("zrv_fillups", "zrv_fuel_price", "zrv_fuel_level_base", "zrv_fuel_level_anchor_est", "zrv_odometer", "active_car")
+            val keys = listOf("zrv_fillups", "zrv_fill_revisions", "zrv_last_fill_anchor", "zrv_fuel_price", "zrv_fuel_level_base", "zrv_fuel_level_anchor_est", "zrv_odometer", "active_car")
             fun capture() = keys.associateWith { prefs.getString(it, null) }
             val before = capture()
             save()
@@ -246,6 +246,16 @@ internal fun MainActivity.zrvFillUpDialog() {
             showZrvV2Cards()
         }
 
+}
+
+internal fun MainActivity.correctReceipt(row: FillUp) {
+    val litres = zrvField(zt("اللترات", "Litres"), row.litres.toString())
+    val builder = MaterialAlertDialogBuilder(this).setTitle(zt("تصحيح آخر تفويلة", "Correct last fill-up"))
+        .setView(zrvForm(litres))
+    saveForm(builder, { litres.validNumber(199.99, true, true) },
+        { com.obdreader.app.obd.VehicleInput.needsReview(litres.num(), null, null) }) {
+        if (ZrvStore.correctLastFill(prefs, row, requireNotNull(litres.num()))) showZrvV2Cards()
+    }
 }
 
 internal fun MainActivity.zrvPriceDialog() {
@@ -382,13 +392,14 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
         hint = zt("ملاحظة (اختياري)","Note (optional)")
         setTextColor(themeColor(R.attr.obdTextPrimary)); setHintTextColor(themeColor(R.attr.obdTextSecondary))
     }
-    fun save(markDone: Boolean) {
+    fun save(markDone: Boolean, backdate: Boolean = false) {
         val now = System.currentTimeMillis()
         val odoNow = ZrvStore.odometer(prefs)?.currentKm
+        val serviceMs = if (backdate) now - (requireNotNull(daysAgo.num()) * 86400000).toLong() else now
         val updated = item.copy(
             intervalKm = intervalKm.num()?.toInt()?.coerceIn(0, 500_000) ?: item.intervalKm,
             intervalMonths = intervalMo.num()?.toInt()?.coerceIn(0, 240) ?: item.intervalMonths,
-            lastDoneMs = if (markDone) now else daysAgo.num()?.let { now - (it * 86_400_000.0).toLong() } ?: item.lastDoneMs,
+            lastDoneMs = if (markDone) serviceMs else daysAgo.num()?.let { now - (it * 86_400_000.0).toLong() } ?: item.lastDoneMs,
             lastDoneOdoKm = if (markDone) (lastOdo.num() ?: odoNow) else lastOdo.num() ?: item.lastDoneOdoKm,
         )
         ZrvStore.setMaintItems(prefs, ZrvStore.maintItems(prefs).map { if (it.id == item.id) updated else it })
@@ -401,7 +412,7 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
         }
         if (markDone) {
             ZrvStore.addMaintHistory(prefs, Maintenance.HistoryEntry(
-                item.id, now, updated.lastDoneOdoKm, cost.num()?.takeIf { it > 0 },
+                item.id, serviceMs, updated.lastDoneOdoKm, cost.num()?.takeIf { it > 0 },
                 note.text.toString().trim().ifEmpty { null }))
             toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
         }
@@ -414,7 +425,7 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
         .setMessage(zt("الفترة قابلة للتعديل حسب كتيب العربية/الوكيل، مش مواصفة هوندا رسمية.","The interval is editable per the owner manual/dealer; it is not an official Honda specification."))
         .setView(zrvForm(*listOfNotNull(intervalKm, intervalMo, lastOdo, daysAgo, carRemainingKm, cost, note).toTypedArray()))
         .setPositiveButton(zt("تم عملها النهارده","Done today"), null)
-        .setNeutralButton(zt("حفظ التعديلات","Save changes"), null)
+        .setNeutralButton(zt("حفظ أو تسجيل سابق","Save edits or log past service"), null)
         .setNegativeButton(R.string.vehicle_cancel, null)
         .show().also { form ->
             for (button in listOf(-1, -3)) form.getButton(button).setOnClickListener {
@@ -422,7 +433,11 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
                     lastOdo.validNumber(9999999.0) && daysAgo.validNumber(36500.0, whole = true) &&
                     carRemainingKm?.validNumber(500000.0) != false && cost.validNumber(9999999.0)) {
                     form.dismiss()
-                    save(button == -1)
+                    if (button == -3 && daysAgo.num() != null) {
+                        MaterialAlertDialogBuilder(this).setMessage(zt("تسجيل هذه الصيانة السابقة بالتكلفة؟","Log this past service with its cost?"))
+                            .setNegativeButton(zt("تعديل فقط","Edit only")) { _, _ -> save(false) }
+                            .setPositiveButton(zt("تسجيل","Log service")) { _, _ -> save(true, true) }.show()
+                    } else save(button == -1)
                 }
             }
         }

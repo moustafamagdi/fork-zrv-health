@@ -12,4 +12,5 @@
     <string name="vehicle_fallback">باستخدام الاستهلاك الافتراضي</string>
     <string name="vehicle_undo">تراجع</string>
     <string name="vehicle_saved">تم الحفظ</string>
+    <string name="vehicle_recording_gaps">مسجل %1$s ث · فجوات أطول من ثانيتين %2$d</string>
 </resources>
