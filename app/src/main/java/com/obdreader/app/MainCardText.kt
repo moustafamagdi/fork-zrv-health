@@ -1,5 +1,6 @@
 package com.obdreader.app
 
+import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -88,7 +89,7 @@ internal fun MainActivity.makeExpandable(tv: TextView, previewLines: Int = 3) {
     // Fixed line height + fixed minimum height: value updates never change
     // the card's height or line positions, so nothing moves under the finger.
     val lh = (tv.textSize * 1.45f).toInt().coerceAtLeast(1)
-    runCatching { tv.lineHeight = lh }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) runCatching { tv.lineHeight = lh }
     tv.minHeight = lh * previewLines
     (tv.parent as? ViewGroup)?.clipToPadding = true
     (tv.parent as? ViewGroup)?.clipChildren = true

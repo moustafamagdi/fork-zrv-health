@@ -1,6 +1,7 @@
 package com.obdreader.app.car
 
 import androidx.car.app.CarContext
+import androidx.car.app.annotations.ExperimentalCarApi
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
@@ -44,6 +45,7 @@ import kotlin.math.roundToInt
  * and every failure falls back to a plain message template instead of crashing the
  * session. Safe defaults ("—") whenever disconnected or a reading is missing.
  */
+@OptIn(ExperimentalCarApi::class)
 class DashboardScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun t(ar: String, en: String) = AppLanguage.t(ar, en)

@@ -71,9 +71,12 @@ c9dc3ceb18da5e047615795eb1b78d4caeed585490582646d47e76105f72ee44
 ```
 
 The keystore/password are **not in this repo and must never be committed** (`.gitignore`
-blocks `*.jks`, `*.keystore`, `keystore.properties`). The owner keeps them outside the
-repo; a new machine/developer needs them from the owner via a secure channel, or CI
-secrets (below). Local release build:
+blocks `*.jks`, `*.keystore`, `keystore.properties`): this repo is a public fork and
+cannot be made private. The owner stores the keystore in a separate **private
+signing-keys repository** (`app-signing-keys`, under `zrv-health/`), and the keystore
+password is kept separately by the owner — it is in neither repo and is required to
+build a release. A new machine/developer needs both from the owner via a secure
+channel, or CI secrets (below). Local release build:
 
 ```bash
 export OBD_KEYSTORE_FILE=/path/to/zrv-health-release.jks
