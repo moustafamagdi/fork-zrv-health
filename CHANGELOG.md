@@ -1,5 +1,15 @@
 # ZR-V Health changelog
 
+## 2.16.15
+
+- My trips now supports manual selection and chronological merge, review before applying, unmerge and undo of the last edit. Edits are private to this installation. Original recordings and drive-history totals stay unchanged.
+- Smart merge suggests consecutive whole recordings from the same known vehicle with a gap under 30 minutes and endpoints less than 500 metres apart. Both limits can be changed. Unknown vehicles require manual review. Known different vehicles and overlapping recordings cannot be merged.
+- Tap a map point or move the replay timeline, then confirm Split at current time. A shared boundary preserves the measured intervals on both sides. Playback skips breaks between recordings. Each break has its own jump control. Dashed lines indicate gaps in GPS coverage.
+- Recalculate distance, average speed, estimated fuel, fuel consumption and cost at the current configured petrol price. Inter-recording gaps do not contribute distance or fuel. Consumption uses intervals with both speed and fuel data.
+- Export replay readings and coordinates as CSV, including a part number. GPX and KML preserve separate GPS segments. Location data is included when recorded.
+- Separate engine coolant, transmission fluid and engine oil temperatures in live and recorded views. Missing readings are identified explicitly. Engine oil temperature requires PID 5C. Estimated oil life remains separate.
+- Use the Honda ZR-V TCM request 222301 and validated data byte 26 with paced multi-frame reads, adapter restoration and stale sample checks. Continue polling while recording. No missing values are reconstructed for older trips.
+
 ## 2.16.14
 
 - Open My trips from the bottom bar or select View trip and route from a saved drive. Existing CSV recordings work without importing them again.

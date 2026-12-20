@@ -205,12 +205,18 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             }
             val fuel = ZrvStore.snapshot(prefs)
             val parts = listOfNotNull(
-                "CVT " + (cvtC?.let { String.format(Locale.US, "%.0f°C", it) } ?: "—"),
                 consumption ?: st("الاستهلاك —", "Consumption —"),
-                oilPct?.let { st("عمر الزيت $it%", "Oil life $it%") } ?: st("عمر الزيت —", "Oil life —"),
+                oilPct?.let { st("عمر زيت المحرك $it%", "Oil life $it%") } ?: st("عمر زيت المحرك —", "Oil life —"),
             )
             val distance = fuel?.ranges?.usableRangeKm?.toInt()?.toString() ?: "—"
-            val line = parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
+            fun temp(value: Double?) = value?.let { String.format(Locale.US,"\u2066%.0f °C\u2069",it) }
+                ?: if (state.isConnected) st("غير متاحة","Unavailable") else "—"
+            val temperatures = listOf(
+                st("حرارة مياه التبريد","Engine coolant temperature") to ObdSession.freshTemperature("05"),
+                st("حرارة زيت الفتيس CVT","CVT fluid temperature") to cvtC,
+                st("حرارة زيت المحرك","Engine oil temperature") to ObdSession.freshTemperature("5C")
+            ).joinToString("\n") { (label, value) -> label + "    " + temp(value) }
+            val line = temperatures + "\n" + parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
                 (if (fuel?.fallback == true) " · " + getString(R.string.vehicle_fallback) else "")
             val details = line + "\n" + st("تفاصيل السيارة والسجلات", "Vehicle details and records")
             if (summary.text != details) summary.text = details

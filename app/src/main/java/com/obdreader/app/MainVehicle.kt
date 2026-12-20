@@ -46,7 +46,7 @@ internal fun MainActivity.vehicleTools() {
                 state.isConnected -> t("المحول متصل", "Adapter connected")
                 else -> t("غير متصل", "Disconnected")
             })
-            for ((pid, unit) in listOf("0D" to "km/h", "0C" to "rpm", "05" to "°C")) {
+            for ((pid, unit) in listOf("0D" to "km/h", "0C" to "rpm", "05" to "°C", "5C" to "°C")) {
                 val age = state.sampledAt[pid]?.let { (now - it) / 1000 }
                 val last = state.readings[pid]
                 val value = when {
@@ -57,9 +57,15 @@ internal fun MainActivity.vehicleTools() {
                     else -> number(last) + " " + unit + " · " + age + " s"
                 }
                 val source = state.standIns[pid] ?: pid
-                appendLine("\u2066ECU " + source + "\u2069 · " + value)
+                val name = when (pid) {
+                    "05" -> t("مياه التبريد", "Coolant")
+                    "5C" -> t("حرارة زيت المحرك", "Engine oil temperature")
+                    else -> ""
+                }
+                appendLine(name + " \u2066ECU " + source + "\u2069 · " + value)
             }
-            appendLine("CVT · " + number(ObdSession.freshCvt()) + " °C")
+            appendLine(t("حرارة زيت الفتيس CVT", "CVT fluid temperature") + " · " +
+                (ObdSession.freshCvt()?.let { number(it) + " °C" } ?: t("غير متاحة", "Unavailable")))
             appendLine(t("تقدير الوقود · آخر تفويلة كاملة", "Calculated fuel · last full fill") + " " +
                 (ZrvStore.fillUps(prefs).lastOrNull { it.fullTank }?.let { date(it.atMs) } ?: "—"))
             append(t("أعد فتح التفاصيل لتحديث القراءات", "Reopen for updated readings"))

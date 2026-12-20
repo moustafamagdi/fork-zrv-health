@@ -25,7 +25,7 @@ internal class TripViewer(private val a: MainActivity) {
     private var playing: Job? = null
     private var playButton: TextView? = null
     private var exportTrip: TripReplay? = null
-    private var gpx = false
+    private var extension = "csv"
     var detail = false
         private set
 
@@ -45,11 +45,11 @@ internal class TripViewer(private val a: MainActivity) {
         exportTrip = null
         val uri = result.data?.data
         if (result.resultCode == android.app.Activity.RESULT_OK && uri != null && trip != null) {
-            val asGpx = gpx
+            val format = extension
             a.lifecycleScope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        requireNotNull(a.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { trip.export(it,asGpx) }
+                        requireNotNull(a.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { if (format == "csv") trip.csv(it) else trip.export(it,format == "gpx") }
                     }.isSuccess
                 }
                 a.toast(if (ok) t("تم حفظ المسار", "Route saved") else t("تعذر الحفظ", "Export failed"))
@@ -58,21 +58,22 @@ internal class TripViewer(private val a: MainActivity) {
     }
     private fun export(trip: TripReplay, file: File) {
         pause()
-        MaterialAlertDialogBuilder(a).setTitle(t("تصدير إحداثيات المسار", "Export route coordinates"))
-            .setMessage(t("الملف يحتوي على موقعك على طول الرحلة. اختار مكان الحفظ بعناية.",
-                "The file includes location coordinates along your route. Choose a trusted destination."))
-            .setPositiveButton("GPX") { _, _ -> write(trip,file,true) }
-            .setNeutralButton("KML") { _, _ -> write(trip,file,false) }
+        val formats = if (trip.segments.any { it.size >= 2 }) arrayOf("GPX","KML","CSV") else arrayOf("CSV")
+        MaterialAlertDialogBuilder(a).setTitle(t("تصدير الرحلة · الملف يتضمن الموقع إن وُجد", "Export trip including any recorded locations"))
+            .setItems(formats) { _, i -> write(trip,file,formats[i].lowercase(Locale.US)) }
             .setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun write(trip: TripReplay, file: File, asGpx: Boolean) {
-        gpx = asGpx
+    private fun write(trip: TripReplay, file: File, ext: String) {
+        extension = ext
         exportTrip = trip
-        val ext = if (gpx) ".gpx" else ".kml"
         save.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = if (gpx) "application/gpx+xml" else "application/vnd.google-earth.kml+xml"
-            putExtra(Intent.EXTRA_TITLE, file.nameWithoutExtension + ext)
+            type = when (ext) {
+                "gpx" -> "application/gpx+xml"
+                "csv" -> "text/csv"
+                else -> "application/vnd.google-earth.kml+xml"
+            }
+            putExtra(Intent.EXTRA_TITLE, file.nameWithoutExtension + "_replay." + ext)
         })
     }
 
@@ -130,7 +131,7 @@ internal class TripViewer(private val a: MainActivity) {
         controls.action(t("تحديث", "Refresh"),primary=true) { show(true) }
         body.label(t("افتح تسجيل لعرض المسار والقراءات. فعّل حفظ المسار قبل الرحلة لحفظ إحداثياتها.",
             "Open a recording for replay. Turn on route saving before a drive to include its GPS track."),14)
-        val setting = body.row().action("",primary=true) {
+        val setting = body.row().action(if (a.routeSaving()) t("حفظ المسار مفعّل", "Route saving on") else t("حفظ المسار متوقف", "Route saving off"),primary=true) {
             val enabled = a.routeSaving()
             MaterialAlertDialogBuilder(a)
                 .setTitle(if (enabled) t("إيقاف حفظ المسار؟", "Stop saving routes?") else t("حفظ المسار؟", "Save routes?"))
@@ -141,39 +142,160 @@ internal class TripViewer(private val a: MainActivity) {
                 }.setNegativeButton(android.R.string.cancel,null).show()
         }
         readJob = a.lifecycleScope.launch {
-            val files = withContext(Dispatchers.IO) {
-                LogRecorder.saved(a).map { file ->
-                    file to runCatching { file.bufferedReader().use { BackupFile.routeColumn(it.readLine().orEmpty()) >= 0 } }.getOrDefault(false)
-                }
-            }
-            if (files.isEmpty()) body.label(t("مفيش تسجيلات لسه. ابدأ تسجيل من لوحة القيادة بعد الاتصال.",
-                "No recordings yet. Connect and start recording from the dashboard."),18,true)
-            for ((file, gps) in files) {
-                val card = column().apply {
-                    background = a.panelBackground()
-                    setPadding(dp(9),dp(8),dp(9),dp(8))
-                }
-                body.addView(card, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(10) })
-                card.label(a.driveLabel(file),18,true)
-                card.label((if (gps) t("بيانات موقع", "GPS columns") else t("قراءات فقط", "Sensors only")) +
-                    "   ·   " + format(file.length()/1024.0) + " KB")
-                val row = card.row()
-                row.action(t("عرض الرحلة", "View trip"),2f,true) { open(file) }
-                row.action(t("خيارات", "Options")) { a.showDriveActions(file) }
-            }
+            libraryView(body)
             while (isActive) {
-                val label = if (a.routeSaving()) t("حفظ المسار مفعّل", "Route saving on") else t("حفظ المسار متوقف", "Route saving off")
+                val label: String = if (a.routeSaving()) t("حفظ المسار مفعّل", "Route saving on") else t("حفظ المسار متوقف", "Route saving off")
                 if (setting.text != label) setting.text = label
                 delay(1000)
             }
         }
     }
+    private val library by lazy { TripLibrary(a) }
+
+    private fun change(before: List<TripPlan>, after: List<TripPlan>) {
+        if (!library.change(before,after)) a.toast(t("التسجيلات اتغيرت، حاول تاني","Recordings changed, try again"))
+        show(true)
+    }
+
+    private fun limits() {
+        val fields = column()
+        fun number(label: String, current: Int): EditText {
+            fields.label(label)
+            return EditText(a).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(current.toString())
+                fields.addView(this)
+            }
+        }
+        fields.setPadding(dp(20),0,dp(20),0)
+        val time = number(t("أقل من كام دقيقة؟","Gap in minutes, below"),library.minutes)
+        val distance = number(t("أقل من كام متر؟","Distance in metres, below"),library.metres)
+        MaterialAlertDialogBuilder(a).setTitle(t("اقتراحات لنفس السيارة","Same-car suggestions"))
+            .setView(fields).setPositiveButton(android.R.string.ok) { _,_ ->
+                val m = time.text.toString().toIntOrNull()
+                val d = distance.text.toString().toIntOrNull()
+                if (m == null || d == null || m < 1 || d < 1) a.toast(t("اكتب أرقام موجبة","Enter positive numbers"))
+                else {
+                    library.prefs.edit().putInt("minutes",m).putInt("metres",d).apply()
+                    show(true)
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+
+    private fun describe(plan: TripPlan, files: Map<String,File>): String {
+        val p = plan.pieces.first()
+        val date = a.driveLabel(files.getValue(p.name))
+        return when {
+            plan.original -> date
+            plan.pieces.size > 1 -> date + t(" · دمج ×"," · Merged ×") + plan.pieces.size
+            else -> date + t(" · جزء من "," · Part from ") + ltr(clock(p.offset))
+        }
+    }
+
+    private suspend fun libraryView(body: LinearLayout) {
+        val files = withContext(Dispatchers.IO) { library.files() }
+        val gps = withContext(Dispatchers.IO) {
+            files.filterValues { file ->
+                runCatching { file.bufferedReader().use { BackupFile.routeColumn(it.readLine().orEmpty()) >= 0 } }.getOrDefault(false)
+            }.keys
+        }
+        val plans = library.plans(files)
+        val available = plans.filter { LogRecorder.active.value?.file?.name !in it.names }
+        val controls = body.row()
+        val suggestions = column()
+        val edges = mutableMapOf<String,TripPlan.Edge>()
+        val times = files.mapValues { library.start(it.value) }
+        fun preview(selection: List<TripPlan>) {
+            if (selection.size < 2) return a.toast(t("اختار رحلتين على الأقل","Select at least two trips"))
+            val plan = TripPlan.merge(selection,times)
+            val owners = plan.names.map { edges[it]?.owner }
+            if (owners.filterNotNull().distinct().size > 1)
+                return a.toast(t("الرحلات لسيارات مختلفة","Different vehicles"))
+            a.lifecycleScope.launch {
+                val trip = withContext(Dispatchers.IO) { runCatching { library.read(plan) }.getOrNull() }
+                if (!body.isAttachedToWindow) return@launch
+                if (trip == null) {
+                    a.toast(t("التسجيلات متداخلة أو غير قابلة للقراءة","Overlapping or unreadable recordings"))
+                    return@launch
+                }
+                val note = if (owners.any { it.isNullOrBlank() })
+                    t("السيارة مش معروفة لكل التسجيلات. اتأكد إنهم لنفس السيارة.\n","Unknown vehicle for some drives. Confirm they belong to the same car.\n") else ""
+                MaterialAlertDialogBuilder(a).setTitle(t("مراجعة الدمج","Review merge"))
+                    .setMessage(note + selection.sortedBy { times[it.pieces.first().name] }.joinToString("\n") { describe(it,files) } +
+                        "\n\n" + ltr(format(trip.distanceKm,2) + " km  ·  " + format(trip.frames.last().litres,2) + " L") +
+                        "\n" + t("وقت التسجيل ","Recorded ") + clock(trip.recorded) +
+                        "\n" + t("فواصل مستبعدة ","Excluded gaps ") + clock(trip.duration-trip.recorded) +
+                        "\n" + t("التسجيلات الأصلية هتفضل محفوظة.","Original recordings are preserved."))
+                    .setPositiveButton(t("دمج","Merge")) { _,_ -> change(selection,listOf(plan)) }
+                    .setNegativeButton(android.R.string.cancel,null).show()
+            }
+        }
+        val manual = controls.action(t("دمج يدوي","Manual merge"),primary=true) {
+            val checked = BooleanArray(available.size)
+            MaterialAlertDialogBuilder(a).setTitle(t("اختار الرحلات","Select trips"))
+                .setMultiChoiceItems(available.map { describe(it,files) }.toTypedArray(),checked) { _,i,on -> checked[i] = on }
+                .setPositiveButton(t("مراجعة","Review")) { _,_ -> preview(available.filterIndexed { i,_ -> checked[i] }) }
+                .setNegativeButton(android.R.string.cancel,null).show()
+        }
+        manual.isEnabled = false
+        controls.action(t("ضبط الدمج الذكي","Smart settings")) { limits() }
+        if (library.prefs.contains("undo")) controls.action(t("تراجع","Undo")) { library.undo(); show(true) }
+        body.addView(suggestions)
+        if (plans.isEmpty()) body.label(t("مفيش تسجيلات لسه. ابدأ تسجيل من لوحة القيادة بعد الاتصال.",
+            "No recordings yet. Connect and start recording from the dashboard."),18,true)
+        for (plan in plans) {
+            val file = files.getValue(plan.pieces.first().name)
+            val card = column().apply {
+                background = a.panelBackground()
+                setPadding(dp(9),dp(8),dp(9),dp(8))
+            }
+            body.addView(card, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(10) })
+            card.label(describe(plan,files),17,true)
+            if (plan.original) card.label((if (file.name in gps) t("بيانات موقع","GPS columns") else t("قراءات فقط","Sensors only")) +
+                "   ·   " + ltr(format(file.length()/1024.0) + " KB"),13)
+            val row = card.row()
+            row.action(t("عرض الرحلة","View trip"),2f,true) { open(file,plan) }
+            if (plan.original) row.action(t("خيارات","Options")) { a.showDriveActions(file) }
+            else if (plan.pieces.size > 1) row.action(t("فك الدمج","Unmerge")) {
+                change(listOf(plan),plan.pieces.map { TripPlan(listOf(it)) })
+            }
+        }
+        if (available.size < 2) {
+            controls.removeView(manual)
+            return
+        }
+        suggestions.label(t("نفس السيارة · أقل من ","Same vehicle · Under ") + library.minutes +
+            t(" دقيقة و"," min and ") + library.metres + t(" متر"," m"),13)
+        val loading = suggestions.label(t("فحص اقتراحات الدمج…","Checking nearby recordings…"))
+        edges.putAll(withContext(Dispatchers.IO) {
+            files.values.mapNotNull { file ->
+                ensureActive()
+                runCatching { library.edge(file) }.getOrNull()?.let { file.name to it }
+            }.toMap()
+        })
+        manual.isEnabled = true
+        suggestions.removeView(loading)
+        for ((left,right) in plans.asReversed().zipWithNext()) {
+            if (!left.original || !right.original) continue
+            val start = edges[left.names.single()] ?: continue
+            val end = edges[right.names.single()] ?: continue
+            if (start.suggests(end,library.minutes,library.metres)) {
+                val gap = clock((end.firstMs-start.lastMs)/1000.0)
+                val distance = format(Route.metres(start.end!!,end.start!!))
+                suggestions.row().action(t("دمج ذكي · ","Smart merge · ") + ltr("$gap  ·  $distance m") +
+                    "\n" + describe(left,files),primary=true) { preview(listOf(left,right)) }
+            }
+        }
+    }
+
     fun back(): Boolean {
         if (!detail) return false
         show(true)
         return true
     }
-    fun open(file: File) {
+    fun open(file: File) = open(file,TripPlan.original(file.name))
+
+    private fun open(file: File, plan: TripPlan) {
         if (LogRecorder.active.value?.file == file) {
             a.toast(t("وقّف التسجيل الأول", "Stop recording first"))
             return
@@ -183,11 +305,12 @@ internal class TripViewer(private val a: MainActivity) {
         val body = content()
         val title = body.row()
         title.action(t("رجوع", "Back")) { back() }
-        title.label(a.driveLabel(file),15,true,2.5f)
+        title.label(describe(plan,mapOf(file.name to file)),15,true,2.5f)
         val loading = body.label(t("جاري قراءة الرحلة…", "Reading recording…"))
         readJob = a.lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
-                try { file.useLines { TripReplay.read(it) } }
+                try { library.read(plan) }
+                catch (e: NoSuchElementException) { null }
                 catch (e: java.io.IOException) { null }
                 catch (e: IllegalArgumentException) { null }
                 catch (e: OutOfMemoryError) { null }
@@ -195,12 +318,12 @@ internal class TripViewer(private val a: MainActivity) {
             if (data == null) loading.text = t("تعذر قراءة التسجيل. تأكد من وجود بيانات.", "Recording empty, too large or unreadable.")
             else {
                 body.removeView(loading)
-                render(body,data,file)
+                render(body,data,file,plan)
             }
         }
     }
 
-    private fun render(body: LinearLayout, trip: TripReplay, file: File) {
+    private fun render(body: LinearLayout, trip: TripReplay, file: File, plan: TripPlan) {
         val map = if (trip.segments.isNotEmpty()) TripMap(a,trip) else null
         val controls = body.row()
         if (map != null) {
@@ -218,7 +341,7 @@ internal class TripViewer(private val a: MainActivity) {
             controls.action("−") { map.scaleBy(-1.0) }.contentDescription = t("تصغير", "Zoom out")
             controls.action("+") { map.scaleBy(1.0) }.contentDescription = t("تكبير", "Zoom in")
             controls.action(t("الكل", "Fit")) { map.fit() }
-            if (trip.segments.any { it.size >= 2 }) controls.action(t("تصدير", "Export"),1.6f) { export(trip,file) }
+            controls.action(t("تصدير", "Export"),1.6f) { export(trip,file) }
             body.addView(map,-1,dp(266))
             val attribution = body.label("© OpenStreetMap contributors",12)
             attribution.visibility = View.GONE
@@ -232,17 +355,31 @@ internal class TripViewer(private val a: MainActivity) {
             for ((name,shade) in listOf("● 0–39" to "#21D6BD","● 40–79" to "#FFBC42","● 80+ km/h" to "#FF5858"))
                 legend.label(ltr(name),13,true,1f).apply { setTextColor(shade.toColorInt()); gravity = Gravity.CENTER }
             legend.setBackgroundColor(0xff17242d.toInt())
-            body.label(a.getString(R.string.trip_key),13).gravity = Gravity.CENTER
+            body.label(t("A البداية   ·   B النهاية   ·   اضغط على المسار لاختيار الوقت","A Start   ·   B End   ·   Tap the route to seek"),13).gravity = Gravity.CENTER
+            if (trip.segments.size > 1) body.label(t("الخط المتقطع فجوة في التسجيل، مش مسار فعلي","Dashed lines indicate missing GPS, not measured travel"),13)
         } else body.label(t("مفيش نقاط GPS صالحة في التسجيل ده. تقدر تعيد تشغيل القراءات.",
             "No valid GPS fixes in this recording. Sensor replay is available."),16,true)
 
+        if (map == null) controls.action(t("تصدير CSV","Export CSV")) { export(trip,file) }
         val stamp = body.label("",14,true)
         stamp.gravity = Gravity.CENTER
         val seek = SeekBar(a).apply { max = 100000; contentDescription = t("وقت الرحلة", "Trip time") }
         body.addView(seek,-1,dp(48))
         val player = body.row()
+        fun metric(name: String, value: String = ""): TextView {
+            val line = body.row()
+            line.label(name,14,false,1.22f)
+            return line.label(value,15,true,1f).apply { gravity = Gravity.CENTER }
+        }
         val values = body.label("",16,true).apply { gravity = Gravity.CENTER; background = a.panelBackground() }
-        val fuel = body.label("",14).apply { gravity = Gravity.CENTER }
+        val coolant = metric(t("حرارة مياه التبريد","Engine coolant temperature"))
+        val cvt = metric(t("حرارة زيت الفتيس CVT","CVT fluid temperature"))
+        val oil = metric(t("حرارة زيت المحرك","Engine oil temperature"))
+        fun heat(v: Double?) = v?.let { ltr(format(it) + " °C") } ?: t("غير مسجلة","Not recorded")
+        val editing = body.row()
+        val used = metric(t("وقود تقديري","Estimated fuel"))
+        val flow = metric(t("معدل الوقود","Fuel flow"))
+        val instant = metric(t("استهلاك لحظي","Instant economy"))
         var elapsed = 0.0
         var rate = 1
         var last = -1
@@ -259,11 +396,13 @@ internal class TripViewer(private val a: MainActivity) {
             last = key
             map?.cursor = key
             val row = f.takeUnless { gap }
-            values.text = a.getString(R.string.trip_metrics, ltr(format(row?.speed) + " km/h     " + format(row?.rpm) + " RPM"),
-                ltr(format(row?.coolant) + " °C"), ltr("CVT " + format(row?.cvt) + " °C"))
-            fuel.text = a.getString(R.string.trip_estimate,
-                ltr(format(row?.litres,3) + " L   ·   " + format(row?.flow,2) + " L/h   ·   " +
-                    format(FuelMath.instantL100(row?.flow,row?.speed),1) + " L/100 km"))
+            values.text = ltr(format(row?.speed) + " km/h      " + format(row?.rpm) + " RPM")
+            coolant.text = heat(row?.coolant)
+            cvt.text = heat(row?.cvt)
+            oil.text = heat(row?.oil)
+            used.text = ltr(format(row?.litres,3) + " L")
+            flow.text = ltr(format(row?.flow,2) + " L/h")
+            instant.text = ltr(format(FuelMath.instantL100(row?.flow,row?.speed),1) + " L/100 km")
         }
         map?.select = { i -> pause(); seekTo(trip.frames[i].time-trip.start) }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -283,7 +422,10 @@ internal class TripViewer(private val a: MainActivity) {
                     while (elapsed < trip.duration) {
                         delay(100)
                         val now = SystemClock.elapsedRealtime()
-                        seekTo(elapsed + (now-tick)*rate/1000.0)
+                        val next = elapsed + (now-tick)*rate/1000.0
+                        val i = trip.indexAt(next)
+                        val after = trip.frames.getOrNull(i+1)
+                        seekTo(if (after != null && after.part != trip.frames[i].part) after.time-trip.start else next)
                         tick = now
                     }
                     pause()
@@ -295,8 +437,38 @@ internal class TripViewer(private val a: MainActivity) {
         speed = player.action("1×") { rate = if (rate == 16) 1 else rate*2; speed.text = a.getString(R.string.trip_rate,rate.toString()) }
         seekTo(0.0)
         body.label(t("ملخص الرحلة","Trip summary"),19,true)
-        body.label(ltr(format(trip.distanceKm.takeIf { trip.top != null },1) + " km") + "   ·   " + t("أقصى سرعة ", "Peak ") +
-            ltr(format(trip.top) + " km/h   ·   " + format(trip.frames.last().litres,2) + " L"))
+        editing.action(t("تقسيم عند الوقت الحالي","Split at current time"),primary=true) {
+            pause()
+            val at = last
+            val f = trip.frames.getOrNull(at)
+            if (f == null || trip.frames.getOrNull(last-1)?.part != f.part || trip.frames.getOrNull(last+1)?.part != f.part) {
+                a.toast(t("اختار نقطة داخل التسجيل من الخريطة أو شريط الوقت","Pick an interior sample on the map or timeline"))
+            } else {
+                MaterialAlertDialogBuilder(a).setTitle(t("تقسيم الرحلة؟","Split trip?"))
+                    .setMessage(t("هيظهر جزئين في رحلاتي. وقت التقسيم ","Two entries will appear in My trips. Split at ") + clock(f.time-trip.start))
+                    .setPositiveButton(t("تقسيم","Split")) { _,_ -> change(listOf(plan),plan.split(trip,at)) }
+                    .setNegativeButton(android.R.string.cancel,null).show()
+            }
+        }
+        metric(t("المسافة","Distance"),ltr(format(trip.distanceKm.takeIf { trip.average != null },2) + " km"))
+        metric(t("متوسط السرعة","Average speed"),ltr(format(trip.average,1) + " km/h"))
+        metric(t("أقصى سرعة","Peak speed"),ltr(format(trip.top) + " km/h"))
+        metric(t("مدة التسجيل","Recorded"),ltr(clock(trip.recorded)))
+        for (i in trip.breaks) {
+            val next = trip.frames[i]
+            body.row().action(t("فاصل ","Gap ") + clock(next.time-trip.frames[i-1].time) + t(" · انتقل للجزء التالي"," · Jump to next part")) {
+                pause()
+                seekTo(next.time-trip.start)
+                (body.parent as ScrollView).smoothScrollTo(0,0)
+            }
+        }
+        val litres = trip.frames.last().litres
+        metric(t("إجمالي الوقود التقديري","Estimated total"),ltr(format(litres,2) + " L"))
+        metric(t("متوسط الاستهلاك","Mean consumption"),ltr(format(trip.consumption,1) + " L/100 km"))
+        val price = ZrvStore.fuelPrice(a.prefs)
+        if (price != null && litres != null)
+            metric(t("التكلفة بسعر اللتر الحالي ","Cost at current price ") + format(price,2),ltr(format(price*litres,2) + " SAR"))
+        else if (litres != null) body.row().action(t("تحديد سعر اللتر لحساب التكلفة","Set fuel price to estimate cost")) { pause(); a.zrvPriceDialog() }
         body.label(t("مدة توفر بيانات الوقود ", "Fuel data coverage ") + clock(trip.fuelSeconds))
         body.row().action(t("استهلاك أجزاء الرحلة", "Fuel by time segment")) {
             pause()

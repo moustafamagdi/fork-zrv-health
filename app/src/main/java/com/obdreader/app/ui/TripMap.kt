@@ -201,6 +201,13 @@ class TripMap(context: Context, private val trip: TripReplay) : View(context) {
     }
     private fun drawPath(c: Canvas) {
         paint.strokeCap = Paint.Cap.ROUND
+        paint.color = 0xff9099a5.toInt()
+        paint.strokeWidth = 2*d
+        paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(5*d, 6*d), 0f)
+        trip.segments.zipWithNext { a,b ->
+            c.drawLine(px(a.last()),py(a.last()),px(b.first()),py(b.first()),paint)
+        }
+        paint.pathEffect = null
         for (outline in listOf(true,false)) {
             paint.strokeWidth = (if (outline) 7f else 4f)*d
             for (part in trip.segments) {

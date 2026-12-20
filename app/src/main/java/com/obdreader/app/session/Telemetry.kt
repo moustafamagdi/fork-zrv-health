@@ -111,6 +111,8 @@ object LogRecorder {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
         val file = File(folder(context), "OBD2Reader_$stamp.csv")
         val started = System.currentTimeMillis()
+        context.getSharedPreferences("trip_edits", 0).edit().putString("car:" + file.name,
+            AppPrefs.of(context).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)).apply()
         _active.value = Recording(file, started, 0, located)
         val latest = mutableMapOf<String, Double>()
         var fresh = false
@@ -121,6 +123,7 @@ object LogRecorder {
             try {
                 out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)" + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
+                val temperature = launch { ObdSession.dashboardCvt.collect { } }
                 val listener = launch {
                     ObdSession.samples.collect { s -> synchronized(latest) { latest[s.key] = s.value; fresh = true } }
                 }
@@ -135,7 +138,9 @@ object LogRecorder {
                 while (isActive) {
                     delay(ROW_MS)
                     val row = synchronized(latest) {
-                        if (!fresh) null else { fresh = false; columns.map { latest[it.first] } }
+                        if (!fresh) null else { fresh = false; columns.map { (key, _) ->
+                            if (key == "05" || key == "5C") ObdSession.freshTemperature(key) else latest[key]
+                        } }
                     } ?: continue
                     val now = System.currentTimeMillis()
                     out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.1f", (now - started) / 1000.0) + "," +
@@ -155,7 +160,7 @@ object LogRecorder {
                     if (rows % 25 == 0) out.flush()
                     _active.value = Recording(file, started, rows, located)
                 }
-                listener.cancel(); stop.cancel()
+                temperature.cancel(); listener.cancel(); stop.cancel()
             } finally {
                 out.flush()
                 out.close()
@@ -485,7 +490,7 @@ object DriveScorer {
                     // MAF arrives under "10" (PID 66 stand-in on the ZR-V), lambda under "24",
                     // coolant under "05" (PID 67 stand-in), actual boost under "70".
                     fuelTracker.update(s.timeMs, latest["10"], latest["24"], s.value, latest["0C"],
-                        latest["04"], latest["70"], latest["05"], latest[com.obdreader.app.obd.MakerLive.TRANS_TEMP])
+                        latest["04"], latest["70"], latest["05"], ObdSession.freshCvt() ?: latest[com.obdreader.app.obd.MakerLive.TRANS_TEMP])
                     val snap = fuelTracker.snapshot()
                     if (!demoTrip) appContext?.let { ZrvStore.sample(AppPrefs.of(it), snap.litresRaw, s.timeMs) }
                     val correction = appContext?.let { ZrvStore.correction(AppPrefs.of(it)) } ?: 1.0

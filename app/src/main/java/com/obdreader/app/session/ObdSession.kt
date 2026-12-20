@@ -190,22 +190,50 @@ object ObdSession {
     /** Counts connections, so a cancelled one finishing late can't overwrite the state of the next. */
     private var generation = 0
 
-    data class CvtSample(val connection: Int, val time: Long, val degrees: Double)
+    data class CvtSample(val connection: Int, val time: Long, val degrees: Double, val source: ElmClient)
     val dashboardCvt by lazy {
         kotlinx.coroutines.flow.flow<CvtSample?> {
-            val reading = com.obdreader.app.obd.EnhancedReadings.ALL.firstOrNull { it.id == "honda.trans_temp" } ?: return@flow
+            var previous: ElmClient? = null
+            var blocked = false
+            var attempt = 1
             while (true) {
                 val id = generation
-                val value = if (!state.value.isConnected) null else try {
-                    kotlinx.coroutines.withTimeoutOrNull(8000) { readEnhanced(listOf(reading))[reading] }
+                val c = client
+                if (c !== previous) {
+                    previous = c
+                    blocked = false
+                    attempt = 1
+                }
+                val make = carMake(appContext)
+                if (c == null || !state.value.isConnected || state.value.isDemo || blocked ||
+                    hondaProbeActive || addressScanActive ||
+                    !(make.isNullOrBlank() || make.equals("Honda", true) || make == "هوندا")) {
+                    emit(null)
+                    delay(1000)
+                    continue
+                }
+                val reply = try {
+                    com.obdreader.app.obd.ZrvCvt.read(state.value.protocolCode, carIs29Bit(), attempt, c::sequence)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-                emit(value?.let { CvtSample(id, SystemClock.elapsedRealtime(), it) })
-                kotlinx.coroutines.delay(if (value == null && !state.value.isConnected) 1000L else 10000L)
+                blocked = reply?.refused == true
+                attempt = if (reply?.retry == true) attempt % 3 + 1 else 1
+                emit(reply?.degrees?.let { CvtSample(id, SystemClock.elapsedRealtime(), it, c) })
+                val wait = if (reply?.degrees != null) 9 else if (attempt > 1) 5 else 30
+                for (second in 1..wait) {
+                    delay(1000)
+                    if (client !== c || !state.value.isConnected) break
+                }
             }
         }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(0, 0), null)
     }
+    fun freshTemperature(key: String): Double? {
+        val s = state.value
+        if (!s.isConnected) return null
+        val time = s.sampledAt[key] ?: return null
+        return s.readings[key]?.takeIf { SystemClock.elapsedRealtime() - time in 0L..15000L }
+    }
     fun freshCvt(): Double? = dashboardCvt.value?.takeIf {
-        state.value.isConnected && it.connection == generation && SystemClock.elapsedRealtime() - it.time in 0L..15000L
+        state.value.isConnected && it.source === client && it.connection == generation && SystemClock.elapsedRealtime() - it.time in 0L..15000L
     }?.degrees
 
 
@@ -1324,6 +1352,10 @@ object ObdSession {
             val t = SystemClock.elapsedRealtime()
             if (k !in focused || k in _state.value.unsupported || t - (makerLastMs[k] ?: 0L) < com.obdreader.app.obd.MakerLive.EVERY_MS) continue
             makerLastMs[k] = t
+            if (k == com.obdreader.app.obd.MakerLive.TRANS_TEMP && tries.any { it.id == "honda.trans_temp" }) {
+                out[k] = freshCvt()
+                continue
+            }
             val found = makerFound[k]
             val answer = readEnhanced(if (found != null) listOf(found) else tries).entries.firstOrNull { it.value != null }
             if (answer != null) {

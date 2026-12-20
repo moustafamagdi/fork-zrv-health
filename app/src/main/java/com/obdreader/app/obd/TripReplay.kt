@@ -5,7 +5,8 @@ import kotlin.math.*
 
 class TripReplay private constructor(val frames: List<Frame>) {
     data class Frame(val time: Double, val speed: Double?, val rpm: Double?, val coolant: Double?,
-                     val cvt: Double?, val flow: Double?, val fix: Pair<Double, Double>?, val litres: Double?)
+                     val cvt: Double?, val flow: Double?, val fix: Pair<Double, Double>?, val litres: Double?,
+                     val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time)
     enum class Kind { BRAKE, ACCEL, STOP }
     data class Event(val index: Int, val kind: Kind)
     val start = frames.first().time
@@ -17,6 +18,14 @@ class TripReplay private constructor(val frames: List<Frame>) {
         private set
     var fuelSeconds = 0.0
         private set
+
+    val breaks = mutableListOf<Int>()
+    private var drivenSeconds = 0.0
+    private var pairedKm = 0.0
+    private var pairedFuel = 0.0
+    val average get() = if (drivenSeconds > 0) distanceKm * 3600 / drivenSeconds else null
+    val consumption get() = if (pairedKm > 0) pairedFuel * 100 / pairedKm else null
+    val recorded get() = duration - breaks.sumOf { frames[it].time - frames[it-1].time }
 
     init {
         var last = -1
@@ -31,6 +40,15 @@ class TripReplay private constructor(val frames: List<Frame>) {
             }
         }
         for ((i, f) in frames.withIndex()) {
+            val boundary = i > 0 && frames[i-1].part != f.part
+            if (boundary) {
+                breaks.add(i)
+                last = -1
+                anchor = i
+                moving = false
+                stopped = -1
+                previous.clear()
+            }
             if (f.fix != null) {
                 val gap = if (last < 0) Double.POSITIVE_INFINITY else f.time - frames[last].time
                 if (last < 0 || gap > 10 || Route.metres(frames[last].fix!!, f.fix) > 150 + 90 * gap)
@@ -38,7 +56,7 @@ class TripReplay private constructor(val frames: List<Frame>) {
                 segments.last().add(i)
                 last = i
             }
-            if (i == 0) continue
+            if (i == 0 || boundary) continue
             val prev = frames[i-1]
             val dt = f.time - prev.time
             if (dt <= 2 && prev.flow != null && f.flow != null) fuelSeconds += dt
@@ -48,7 +66,13 @@ class TripReplay private constructor(val frames: List<Frame>) {
                 moving = false
                 continue
             }
-            distanceKm += (f.speed + prev.speed) * dt / 7200
+            val km = (f.speed + prev.speed) * dt / 7200
+            distanceKm += km
+            drivenSeconds += dt
+            if (prev.flow != null && f.flow != null) {
+                pairedKm += km
+                pairedFuel += (prev.flow + f.flow) * dt / 7200
+            }
             if (f.speed >= 5 || prev.speed >= 5) moving = true
             if (f.speed <= 1 && moving) {
                 if (stopped < 0) stopped = i
@@ -75,7 +99,7 @@ class TripReplay private constructor(val frames: List<Frame>) {
         for (i in 1 until frames.size) {
             val a = frames[i-1]
             val b = frames[i]
-            if (a.flow == null || b.flow == null || b.time - a.time > 2) continue
+            if (a.part != b.part || a.flow == null || b.flow == null || b.time - a.time > 2) continue
             val bucket = floor((a.time - start)/width).toInt().coerceAtMost(size-1)
             val split = min(b.time, start + (bucket+1)*width)
             val perSecond = (a.flow+b.flow)/7200
@@ -107,7 +131,39 @@ class TripReplay private constructor(val frames: List<Frame>) {
         out.write(if (gpx) "</trk></gpx>" else "</MultiGeometry></Placemark></kml>")
     }
 
+    fun csv(out: Writer) {
+        out.write("Seconds,Speed (km/h),Engine RPM,Coolant (C),Oil temp (C),CVT temperature (C),Estimated fuel (L/h),Part,Latitude,Longitude\n")
+        for (f in frames) out.write(listOf(f.time - start, f.speed, f.rpm, f.coolant, f.oil, f.cvt, f.flow,
+            f.part + 1, f.fix?.first, f.fix?.second).joinToString(",") { it?.toString().orEmpty() } + "\n")
+    }
+
     companion object {
+        fun compose(plan: TripPlan, starts: Map<String,Long>, load: (String) -> TripReplay): TripReplay {
+            if (plan.original) return load(plan.pieces.first().name)
+            val result = ArrayList<Frame>()
+            var fuel: Double? = null
+            val origin = starts.getValue(plan.pieces.first().name)
+            for ((part, piece) in plan.pieces.withIndex()) {
+                val rows = load(piece.name).frames
+                val end = if (piece.last == Int.MAX_VALUE) rows.lastIndex else piece.last
+                require(end in (piece.first + 1)..rows.lastIndex)
+                val offset = (starts.getValue(piece.name) - origin) / 1000.0
+                for (index in piece.first..end) {
+                    val f = rows[index]
+                    val time = offset + f.time
+                    val prev = result.lastOrNull()
+                    if (prev != null) {
+                        val dt = time - prev.time
+                        require(dt >= 0)
+                        if (prev.part == part && dt <= 2 && f.flow != null && prev.flow != null)
+                            fuel = (fuel ?: 0.0) + (prev.flow + f.flow) * dt / 7200
+                    }
+                    result.add(f.copy(time = time, part = part, sample = index, litres = fuel))
+                }
+            }
+            return TripReplay(result)
+        }
+
         fun read(lines: Sequence<String>): TripReplay? {
             val input = lines.iterator()
             if (!input.hasNext()) return null
@@ -120,6 +176,8 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val speed = col("Speed")
             val coolant = col("Coolant")
             val cvt = col("CVT temperature")
+            val oil = col("Oil temp")
+            val section = titles.indexOf("Part")
             val rate = col("Fuel rate")
             val estimated = col("Estimated fuel")
             val maf = col("MAF airflow")
@@ -134,12 +192,14 @@ class TripReplay private constructor(val frames: List<Frame>) {
                     fun num(j: Int) = cells.getOrNull(j)?.toDoubleOrNull()?.takeIf { it.isFinite() }
                     val time = num(seconds) ?: continue
                     val prev = rows.lastOrNull()
-                    if (time !in 0.0..604800.0 || (prev != null && time <= prev.time)) continue
+                    val part = (num(section)?.toInt() ?: 1) - 1
+                    if (time !in 0.0..604800.0 || (prev != null &&
+                        (time < prev.time || (time == prev.time && part == prev.part)))) continue
                     val flow = (num(estimated) ?: num(rate) ?: FuelMath.flowLph(num(maf), num(lambda)))?.takeIf { it in 0.0..500.0 }
-                    if (prev?.flow != null && flow != null && time - prev.time <= 2)
+                    if (prev?.flow != null && prev.part == part && flow != null && time - prev.time <= 2)
                         total = (total ?: 0.0) + (prev.flow + flow) * (time - prev.time) / 7200
                     rows.add(Frame(time, num(speed)?.takeIf { it in 0.0..400.0 }, num(rpm), num(coolant), num(cvt),
-                        flow, fixes.getOrNull(i), total))
+                        flow, fixes.getOrNull(i), total, num(oil), part, rows.size))
                 }
             }
             return if (rows.isEmpty()) null else TripReplay(rows)

@@ -25,7 +25,7 @@ object ReadyToDrive {
         }
         if (active != null) return when (active) {
             AlertRules.Kind.COOLANT_HOT -> Result(State.WARNING, "حرارة سائل التبريد مرتفعة", "High coolant temperature")
-            AlertRules.Kind.OIL_HOT -> Result(State.WARNING, "حرارة الزيت مرتفعة", "High oil temperature")
+            AlertRules.Kind.OIL_HOT -> Result(State.WARNING, "حرارة زيت المحرك مرتفعة", "High engine oil temperature")
             else -> Result(State.WARNING, "راجع تنبيه السيارة", "Check the active vehicle alert")
         }
         if (rpm == null || !rpm.isFinite()) return Result(State.UNKNOWN, "في انتظار قراءة المحرك", "Waiting for engine data")

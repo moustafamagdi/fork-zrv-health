@@ -14,9 +14,6 @@
     <string name="vehicle_saved">Record saved</string>
     <string name="vehicle_recording_gaps">Recorded %1$s s · Gaps over 2 s %2$d</string>
     <string name="nav_trips">My trips</string>
-    <string name="trip_metrics">%1$s\nCoolant %2$s     %3$s</string>
-    <string name="trip_estimate">Estimated fuel   %1$s</string>
     <string name="trip_rate">%1$s×</string>
     <string name="trip_map_error">Some tiles unavailable · © OpenStreetMap contributors</string>
-    <string name="trip_key">A start · B finish · Tap the track to seek</string>
 </resources>
