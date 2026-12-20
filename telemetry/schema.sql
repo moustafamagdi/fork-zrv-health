@@ -40,3 +40,16 @@ ALTER TABLE sessions ADD COLUMN duration_s REAL;
 ALTER TABLE sessions ADD COLUMN context_json TEXT;
 CREATE INDEX IF NOT EXISTS idx_readings_pid ON readings(pid, ts);
 CREATE INDEX IF NOT EXISTS idx_readings_kind ON readings(kind, ts);
+
+-- 2026-12-20 D1 efficiency fix (applied to live DB):
+-- Dashboard counters maintained by the worker on insert; stats no longer
+-- scan readings. Worker dedupes re-uploaded session rows (no delete/reinsert).
+CREATE TABLE IF NOT EXISTS reading_counts (
+  kind TEXT NOT NULL, pid TEXT NOT NULL, label TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (kind, pid, label)
+);
+-- Redundant indexes dropped (each cost a write per inserted reading);
+-- only idx_readings_session remains.
+DROP INDEX IF EXISTS idx_readings_pid;
+DROP INDEX IF EXISTS idx_readings_kind;
+DROP INDEX IF EXISTS idx_readings_install;
