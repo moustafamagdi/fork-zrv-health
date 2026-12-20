@@ -27,9 +27,8 @@ object CarDiag {
             ZrvTelemetry.recordEvent(
                 ctx.applicationContext, "android_auto",
                 listOf(ZrvTelemetry.Row(
-                    pid = "auto", kind = "android_auto", label = event,
-                    raw = error?.let { "${it.javaClass.name}: ${it.message}" }?.take(500),
-                    decoded = line.take(500),
+                    pid = "auto", kind = "android_auto", label = if (error == null) "Session event" else "Session error",
+                    decoded = error?.javaClass?.simpleName,
                 )),
             )
         }

@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /**
  * ZR-V Health telemetry client (opt-in, default OFF).
- * Anonymous per-install UUID, local queue file, upload to Cloudflare Worker when online.
+ * Random per-consent UUID, device-only queue, upload to Cloudflare Worker when online.
  * Collects, per session: every standard Mode 01 reading the car reports (all Pids the app
  * decodes, plus the supported/unsupported PID lists), every Honda candidate probe raw +
  * decoded, DTCs, adapter/protocol info, app version, car profile, start/end context
@@ -34,24 +34,33 @@ object ZrvTelemetry {
     private const val LIVE_CHUNK_MS = 5 * 60_000L
     private const val BATCH = 400
 
-    fun enabled(ctx: Context): Boolean =
-        AppPrefs.of(ctx).getBoolean(AppPrefs.ZRV_TELEMETRY_OPTIN, false)
+    private const val GRANT = "sharing_grant_v2"
+    private const val RECORDS = "share_ownership_v2"
+    private var instance: ConsentQueue? = null
 
-    fun setEnabled(ctx: Context, on: Boolean) {
-        AppPrefs.of(ctx).edit().putBoolean(AppPrefs.ZRV_TELEMETRY_OPTIN, on).apply()
-        if (on) installId(ctx) else live = null
+    @Synchronized private fun queue(ctx: Context): ConsentQueue {
+        instance?.let { return it }
+        // No migration from the earlier, narrower disclosure. Both keys live in the
+        // device-only preference file already excluded from cloud and device backup.
+        File(ctx.filesDir, QUEUE).delete()
+        AppPrefs.of(ctx).edit().remove(AppPrefs.ZRV_TELEMETRY_OPTIN).remove(AppPrefs.ZRV_INSTALL_ID).apply()
+        return ConsentQueue(File(ctx.noBackupFilesDir, "sharing"), AppPrefs.route(ctx).getString(GRANT, null))
+            .also { instance = it }
     }
 
-    fun installId(ctx: Context): String {
-        val prefs = AppPrefs.of(ctx)
-        prefs.getString(AppPrefs.ZRV_INSTALL_ID, null)?.let { return it }
-        val id = UUID.randomUUID().toString()
-        prefs.edit().putString(AppPrefs.ZRV_INSTALL_ID, id).apply()
-        return id
+    fun enabled(ctx: Context) = queue(ctx).current() != null
+    private fun records(ctx: Context) = enabled(ctx) && AppPrefs.route(ctx).getBoolean(RECORDS, false)
+
+    @Synchronized fun setEnabled(ctx: Context, on: Boolean, includeRecords: Boolean = false) {
+        val next = if (on) UUID.randomUUID().toString() else null
+        val q = queue(ctx)
+        live = null
+        q.change(null)
+        if (AppPrefs.route(ctx).edit().putString(GRANT, next).putBoolean(RECORDS, on && includeRecords).commit())
+            q.change(next)
     }
 
-    fun pendingCount(ctx: Context): Int =
-        File(ctx.filesDir, QUEUE).takeIf { it.exists() }?.readLines()?.count { it.isNotBlank() } ?: 0
+    fun pendingCount(ctx: Context) = queue(ctx).count()
 
     private fun iso(ms: Long): String =
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -122,22 +131,21 @@ object ZrvTelemetry {
         }
         put("start", ctx(start)); put("end", ctx(end))
         if (state != null) {
-            put("adapter", state.adapterName ?: JSONObject.NULL)
             put("protocol", state.protocolCode ?: JSONObject.NULL)
-            put("adapter_summary", state.summary ?: JSONObject.NULL)
             put("demo", state.isDemo)
             put("supported_pids", JSONArray(state.supported?.sorted()?.map {
                 String.format(Locale.US, "%02X", it) } ?: emptyList<String>()))
         }
     }
 
-    private fun queueSession(
+    @Synchronized private fun queueSession(
         ctx: Context, kind: String, startedMs: Long, endedMs: Long,
         readings: JSONArray, cold: Boolean?, ambient: Double?, coolant: Double?,
         appVersion: String, carProfile: String?, adapter: String?,
         inference: JSONObject, context: JSONObject,
     ) {
-        val install = installId(ctx)
+        val install = queue(ctx).current() ?: return
+        if (!ZrvTelemetryLogic.permitted(kind, true, records(ctx))) return
         val session = UUID.randomUUID().toString()
         val sessionJson = JSONObject().apply {
             put("install_id", install); put("session_id", session)
@@ -148,21 +156,26 @@ object ZrvTelemetry {
             if (coolant != null) put("coolant_start_c", coolant)
             put("app_version", appVersion)
             if (carProfile != null) put("car_profile", carProfile)
-            if (adapter != null) put("adapter", adapter)
+            if (adapter != null) put("adapter", "OBD")
             put("inference", inference); put("context", context)
         }
         val readingsJson = JSONObject().apply {
             put("install_id", install); put("session_id", session); put("readings", readings)
         }
-        File(ctx.filesDir, QUEUE).appendText(
-            JSONObject().apply { put("session", sessionJson); put("readings", readingsJson) }.toString() + "\n")
+        try {
+            queue(ctx).append(install, JSONObject().apply {
+                put("session", sessionJson); put("readings", readingsJson)
+            }.toString())
+        } catch (_: java.io.IOException) {
+            android.util.Log.w("ZrvTelemetry", "Could not queue session")
+        }
     }
 
     /**
      * Record one probe run: all standard readings + every Honda probe raw/decoded + DTCs +
      * adapter/protocol + context + inference. Returns a summary, or null when opt-in is off.
      */
-    fun recordProbeSession(
+    @Synchronized fun recordProbeSession(
         ctx: Context,
         results: List<ZrvProbe.Result>,
         live: Map<String, Double>,
@@ -171,7 +184,7 @@ object ZrvTelemetry {
         atMs: Long = System.currentTimeMillis(),
         state: ObdSession.State? = null,
     ): String? {
-        if (!enabled(ctx)) return null
+        if (!enabled(ctx) || state?.isDemo == true) return null
         val coolant = live["05"] ?: live["67"]
         val ambient = live["46"] ?: live["68"]
         val cold = ZrvTelemetryLogic.isColdStart(coolant, ambient)
@@ -236,7 +249,7 @@ object ZrvTelemetry {
      * snapshots all readings every 10 s, queues a chunk every 5 min and on disconnect,
      * then tries an upload off the caller's thread via [uploadAsync].
      */
-    fun observeLive(ctx: Context, s: ObdSession.State, appVersion: String, carProfile: String?) {
+    @Synchronized fun observeLive(ctx: Context, s: ObdSession.State, appVersion: String, carProfile: String?) {
         if (!enabled(ctx) || s.isDemo) { live = null; return }
         val now = System.currentTimeMillis()
         if (!s.isConnected) {
@@ -294,8 +307,8 @@ object ZrvTelemetry {
      * anonymous install ID, then upload. VIN/location/name are never included by callers
      * and are rejected server-side.
      */
-    fun recordEvent(ctx: Context, kind: String, rows: List<Row>, state: ObdSession.State? = null) {
-        if (!enabled(ctx) || rows.isEmpty()) return
+    @Synchronized fun recordEvent(ctx: Context, kind: String, rows: List<Row>, state: ObdSession.State? = null) {
+        if (state?.isDemo == true || rows.isEmpty() || !ZrvTelemetryLogic.permitted(kind, enabled(ctx), records(ctx))) return
         val now = System.currentTimeMillis()
         val readings = JSONArray()
         rows.forEach { readings.put(reading(now, 0.0, it.pid, it.kind, it.label, it.value, it.unit, it.raw, it.decoded)) }
@@ -319,7 +332,7 @@ object ZrvTelemetry {
 
     /** User-entered fuel/maintenance/odometer/calibration snapshot (no free-text notes). */
     fun recordUserData(ctx: Context) {
-        if (!enabled(ctx)) return
+        if (!records(ctx)) return
         val prefs = AppPrefs.of(ctx)
         val rows = mutableListOf<Row>()
         ZrvStore.fuelPrice(prefs)?.let { rows += Row("fuel_price", "user_fuel", "Fuel price", it, "SAR/L") }
@@ -342,7 +355,7 @@ object ZrvTelemetry {
 
     /** One finished trip: distance, speeds, scores, g-force, fuel, severity counters. */
     fun recordTrip(ctx: Context, t: com.obdreader.app.obd.TripSummary) {
-        if (!enabled(ctx)) return
+        if (!records(ctx)) return
         val rows = mutableListOf(
             Row("trip_distance", "trip", "Distance", t.distanceKm, "km"),
             Row("trip_driving_s", "trip", "Driving time", t.drivingSeconds.toDouble(), "s"),
@@ -372,59 +385,61 @@ object ZrvTelemetry {
         recordEvent(ctx, "trip", rows, ObdSession.state.value)
     }
 
+    private val uploading = java.util.concurrent.atomic.AtomicBoolean()
+    private val requested = java.util.concurrent.atomic.AtomicBoolean()
+
     private fun uploadAsync(ctx: Context) {
         val app = ctx.applicationContext
-        Thread { try { uploadQueued(app) } catch (e: Exception) { } }.start()
+        requested.set(true)
+        if (!uploading.compareAndSet(false, true)) return
+        Thread {
+            try {
+                while (requested.getAndSet(false)) uploadQueued(app)
+            } finally {
+                uploading.set(false)
+                if (requested.get()) uploadAsync(app)
+            }
+        }.start()
     }
 
-    /** Upload queued sessions in batches; keeps failures queued. Returns (sent, remaining). */
     fun uploadQueued(ctx: Context): Pair<Int, Int> {
-        val file = File(ctx.filesDir, QUEUE)
-        if (!file.exists()) return 0 to 0
-        val lines = file.readLines().filter { it.isNotBlank() }
-        val keep = mutableListOf<String>()
-        var sent = 0
-        for (line in lines) {
-            try {
-                val obj = JSONObject(line)
-                val readingsBody = obj.getJSONObject("readings")
-                val all = readingsBody.getJSONArray("readings")
-                if (post("/v1/sessions", obj.getJSONObject("session")) == null) { keep += line; continue }
-                var inserted = 0
-                var ok = true
-                var i = 0
-                while (i < all.length() || (i == 0 && all.length() == 0)) {
-                    val batch = JSONArray()
-                    while (batch.length() < BATCH && i < all.length()) batch.put(all.get(i++))
-                    val body = JSONObject().apply {
-                        put("install_id", readingsBody.getString("install_id"))
-                        put("session_id", readingsBody.getString("session_id"))
-                        put("readings", batch)
-                        put("replace", inserted == 0)
-                    }
-                    val n = post("/v1/readings", body)?.optInt("inserted", -1) ?: -1
-                    if (n != batch.length()) { ok = false; break }
-                    inserted += n
-                    if (all.length() == 0) break
+        val q = queue(ctx)
+        return q.drain { token, line ->
+            val obj = JSONObject(line)
+            val readings = obj.getJSONObject("readings")
+            val all = readings.getJSONArray("readings")
+            if (post(q, token, "/v1/sessions", obj.getJSONObject("session")) == null) return@drain false
+            var i = 0
+            while (i < all.length()) {
+                val batch = JSONArray()
+                while (batch.length() < BATCH && i < all.length()) batch.put(all.get(i++))
+                val body = JSONObject().apply {
+                    put("install_id", token)
+                    put("session_id", readings.getString("session_id"))
+                    put("readings", batch)
+                    put("replace", i == batch.length())
                 }
-                if (ok && inserted == all.length()) sent++ else keep += line
-            } catch (e: Exception) { keep += line }
+                if (post(q, token, "/v1/readings", body)?.optInt("inserted", -1) != batch.length())
+                    return@drain false
+            }
+            true
         }
-        if (keep.isEmpty()) file.delete() else file.writeText(keep.joinToString("\n") + "\n")
-        return sent to keep.size
     }
 
     /** POSTs and returns the parsed JSON reply on 2xx, else null. */
-    private fun post(path: String, body: JSONObject): JSONObject? {
+    private fun post(q: ConsentQueue, token: String, path: String, body: JSONObject): JSONObject? {
         val conn = URL(BASE + path).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 10000; conn.readTimeout = 15000
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode in 200..299)
-                JSONObject(conn.inputStream.bufferedReader().readText()) else null
-        } catch (e: Exception) { null } finally { conn.disconnect() }
+        return q.request(token, { conn.disconnect() }) {
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 10000; conn.readTimeout = 15000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (q.current() != token) return@request null
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode in 200..299)
+                    JSONObject(conn.inputStream.bufferedReader().readText()) else null
+            } catch (_: Exception) { null } finally { conn.disconnect() }
+        }
     }
 }

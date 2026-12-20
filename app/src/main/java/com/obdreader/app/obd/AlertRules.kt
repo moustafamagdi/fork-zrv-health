@@ -34,6 +34,17 @@ class AlertRules {
     private val high = Watch(10_000)
     private var knownCodes: Set<String>? = null
 
+    // Keep the dashboard warning visible through the notification recovery band.
+    val activeWarning: Kind?
+        get() = when {
+            coolant.fired -> Kind.COOLANT_HOT
+            oil.fired -> Kind.OIL_HOT
+            high.fired -> Kind.OVERCHARGING
+            notCharging.fired -> Kind.NOT_CHARGING
+            low.fired -> Kind.BATTERY_LOW
+            else -> null
+        }
+
     fun reset() {
         listOf(coolant, oil, notCharging, low, high).forEach { it.since = null; it.fired = false }
         knownCodes = null

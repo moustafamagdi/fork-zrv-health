@@ -39,4 +39,19 @@ class ZrvTelemetryLogicTest {
         for (k in c.keys) assertTrue(k, ZrvTelemetryLogic.telemetryPidValid(k))
         assertFalse(ZrvTelemetryLogic.telemetryPidValid("cvt_sensor_raw_b22"))
     }
+    @Test fun categoriesRequireExplicitConsent() {
+        for (kind in listOf("live", "probe", "dtc_read", "cleared_check", "car_scan", "readiness",
+            "self_tests", "module_dtcs", "address_scan", "address_scan_ms", "enhanced_readings",
+            "battery_check", "android_auto")) {
+            org.junit.Assert.assertTrue(ZrvTelemetryLogic.permitted(kind, true, false))
+            org.junit.Assert.assertFalse(ZrvTelemetryLogic.permitted(kind, false, true))
+        }
+        for (kind in listOf("trip", "user_data")) {
+            org.junit.Assert.assertFalse(ZrvTelemetryLogic.permitted(kind, true, false))
+            org.junit.Assert.assertFalse(ZrvTelemetryLogic.permitted(kind, false, true))
+            org.junit.Assert.assertTrue(ZrvTelemetryLogic.permitted(kind, true, true))
+        }
+        for (kind in listOf("custom_reading", "module_info", "calibration", "unknown"))
+            org.junit.Assert.assertFalse(ZrvTelemetryLogic.permitted(kind, true, true))
+    }
 }

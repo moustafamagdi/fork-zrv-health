@@ -75,6 +75,19 @@ object LogRecorder {
     val active: StateFlow<Recording?> = _active.asStateFlow()
 
     private var job: Job? = null
+    private val policy = com.obdreader.app.obd.RecordingPolicy()
+
+    fun connection(context: Context, state: ObdSession.State) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!state.isConnected) {
+            policy.disconnected(now)
+            return
+        }
+        val prefs = AppPrefs.route(context)
+        if (policy.mayStart(now, state.isDemo, prefs.getBoolean(AppPrefs.AUTO_RECORD, true)) && _active.value == null)
+            start(context, prefs.getBoolean(AppPrefs.ROUTE_YES, false))
+    }
+
     private val columns: List<Pair<String, String>> =
         Pids.dashboard.map { it.hex to "${it.label} (${it.unit})" } + (com.obdreader.app.obd.Boost.KEY to "Boost (kPa)") + (ObdSession.VOLTAGE_KEY to "Battery (V)") +
             // G-force from the phone's motion sensor (blank until it has learned the mount, or with no sensor).
@@ -88,8 +101,10 @@ object LogRecorder {
 
     /** Starts recording; [withLocation] also saves the route (Latitude, Longitude) in this drive's file only. */
     fun start(context: Context, withLocation: Boolean = false) {
-        if (job?.isActive == true) return
-        val located = withLocation && LocationFeed.start(context)
+        if (_active.value != null) return
+        policy.resume()
+        val chosen = withLocation && AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false)
+        val located = policy.saveRoute(chosen, LocationFeed.permitted(context)) && LocationFeed.start(context)
         // The background service needs to say it uses location while this drive records the route.
         if (located) ObdConnectionService.start(context)
         // Seconds in the name, so two drives recorded in the same minute don't overwrite each other.
@@ -127,7 +142,8 @@ object LogRecorder {
                         row.joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
                     if (located) {
                         // Blank when there's no recent fix, never an old position.
-                        val fix = LocationFeed.current()
+                        val fix = if (AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false))
+                            LocationFeed.current() else null
                         out.write(if (fix == null) ",,," else String.format(Locale.US, ",%.6f,%.6f,%s", fix.latitude, fix.longitude, fix.accuracyM?.let { String.format(Locale.US, "%.0f", it) } ?: ""))
                     }
                     out.newLine()
@@ -150,6 +166,7 @@ object LogRecorder {
     }
 
     fun stop() {
+        policy.stop()
         job?.cancel()
         job = null
     }
@@ -419,6 +436,7 @@ object DriveScorer {
         scope.launch {
             var last: ObdSession.Phase? = null
             ObdSession.state.collect { s ->
+                if (s.phase != last) appContext?.let { LogRecorder.connection(it, s) }
                 demoTrip = s.isDemo
                 if (s.phase == ObdSession.Phase.CONNECTING && (last == null || last == ObdSession.Phase.IDLE || last == ObdSession.Phase.ERROR)) {
                     newTrip()

@@ -41,17 +41,21 @@ jobs:
           # closed-source component under separate Gradle terms of use.
           cache-provider: basic
 
+      - name: Check release identity fixtures
+        run: node --test .github/scripts/release-identity.test.mjs
+
       - name: Run unit tests
         run: |
-          gradle --no-daemon testDebugUnitTest 2>&1 | tee -a build.log
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee -a build.log
           exit ${PIPESTATUS[0]}
 
       # Android Lint on every push and pull request. An error stops the build; warnings are
       # listed on the run's summary page, and the full report is kept as the lint-report download.
       - name: Android Lint
         run: |
-          gradle --no-daemon lintRelease 2>&1 | tee -a build.log
-          rc=${PIPESTATUS[0]}
+          rc=0
+          set -o pipefail
+          ./gradlew --no-daemon lintRelease 2>&1 | tee -a build.log || rc=$?
           python3 .github/scripts/lint-summary.py app/build/reports/lint-results-release.xml
           exit $rc
 
@@ -67,24 +71,26 @@ jobs:
       # and it's kept as a download for testing, but it's never published.
       - name: Build the APK (test signing)
         run: |
-          gradle --no-daemon assembleRelease 2>&1 | tee -a build.log
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee -a build.log
           exit ${PIPESTATUS[0]}
 
       - name: Check the APK is installable
         run: |
           cp app/build/outputs/apk/release/app-release.apk ZR-V-Health-test.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
-          if "$AAPT" dump badging OBD2Reader-test.apk | grep -q "testOnly"; then
+          "$AAPT" dump badging ZR-V-Health-test.apk > badging.txt
+          grep -Fq "package: name='com.moustafamagdi.zrvhealth'" badging.txt
+          if grep -q "testOnly" badging.txt; then
             echo "::error::APK is marked test-only and won't install from a file."; exit 1
           fi
-          "$AAPT" dump badging OBD2Reader-test.apk | head -3
+          head -3 badging.txt
 
       # Library updates can add permissions or app components through manifest merging. This lists
       # any difference from the live release on the run's summary page; it never fails the build.
       - name: Compare permissions and components with the live release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/manifest-diff.sh OBD2Reader-test.apk
+        run: bash .github/scripts/manifest-diff.sh ZR-V-Health-test.apk
 
       # Puts compiler errors and failed tests on the run's summary page, so they're readable
       # without downloading the full log.
@@ -138,6 +144,10 @@ jobs:
   release:
     needs: [build, check]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && needs.check.outputs.publish == 'true'
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      source: ${{ steps.identity.outputs.source }}
+      digest: ${{ steps.identity.outputs.digest }}
     environment: release
     permissions:
       contents: write
@@ -203,7 +213,7 @@ jobs:
           # whether or not the shell has pipefail on.
           for try in 1 2 3; do
             rc=0
-            gradle --no-daemon assembleRelease > release-build.log 2>&1 || rc=$?
+            ./gradlew --no-daemon assembleRelease > release-build.log 2>&1 || rc=$?
             cat release-build.log
             [ "$rc" = 0 ] && exit 0
             grep -qE "status code (429|5[0-9][0-9])|Could not (GET|HEAD|resolve|download)|Read timed out|Connection reset" release-build.log || exit 1
@@ -235,6 +245,13 @@ jobs:
           fi
           sha256sum ZR-V-Health.apk
 
+      - name: Bind release to checked-out commit
+        id: identity
+        run: |
+          export AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          export APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          node .github/scripts/release-identity.mjs create ZR-V-Health.apk release-identity.json
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ZR-V-Health-apk
@@ -258,9 +275,29 @@ jobs:
       - name: Publish a pre-release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          tag_name: v${{ env.APP_VERSION }}-build${{ env.BUILD_NUMBER }}
+          tag_name: ${{ steps.identity.outputs.tag }}
+          target_commitish: ${{ steps.identity.outputs.source }}
+          fail_on_unmatched_files: true
           name: ZR-V Health ${{ env.APP_VERSION }} (build ${{ env.BUILD_NUMBER }})
           body_path: release-body.md
-          files: ZR-V-Health.apk
+          files: |
+            ZR-V-Health.apk
+            release-identity.json
           prerelease: true
           make_latest: false
+
+      - name: Verify published tag
+        env:
+          TAG: ${{ steps.identity.outputs.tag }}
+        run: test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$GITHUB_SHA"
+
+  verify-candidate:
+    needs: release
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/install-test.yml
+    with:
+      candidate: ${{ needs.release.outputs.tag }}
+      source: ${{ needs.release.outputs.source }}
+      digest: ${{ needs.release.outputs.digest }}

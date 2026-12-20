@@ -5,7 +5,7 @@ Bluetooth ELM327 OBD adapter. Arabic/English UI (Arabic by default, one-tap swit
 top bar), metric units, simplified main screen: values first, advanced tools behind
 **«متقدم ▸»**.
 
-**Current version: 2.16.9** (versionCode 21609) on `main`.
+**Development version: 2.16.10** (versionCode 21610).
 Latest APK: https://github.com/moustafamagdi/fork-zrv-health/releases/latest
 (asset `ZR-V-Health.apk`).
 
@@ -33,7 +33,7 @@ Fork of [zakwakian/obd2-reader](https://github.com/zakwakian/obd2-reader) (MIT, 
   history, Gulf/hot profile by default (oil 10,000 km or 6 months) vs normal (10,000 km
   or 12 months), oil life calibrated to the car's remaining-km display, CVT-fluid life
   from time above 100/110 °C + km + time.
-- **Trips**: automatic trip/route recording on connect (route stays on the phone;
+- **Trips**: automatic trip recording on connect with a separate explicit route choice (route stays on the phone;
   coordinates never uploaded), driving score, g-force peaks.
 - **Android Auto** card grid on the car screen (see below).
 - **Self-update** from this repo's GitHub Releases, two install paths: normal, and via
@@ -55,10 +55,8 @@ targetSdk 34, Kotlin, single module `:app`, applicationId
 ./gradlew :app:testDebugUnitTest    # unit tests
 ```
 
-Note: in the original build environment the Gradle test executor was broken and tests
-ran manually via JUnit; on a normal machine the Gradle task should work — if not, fix
-that first. Version is `obdVersion` in `gradle.properties`; `versionCode` derives from
-it (2.16.9 → 21609) in `app/build.gradle.kts`. Bump version + add a top `CHANGELOG.md`
+Windows uses `gradlew.bat`. The pinned wrapper is included. Version is `obdVersion` in `gradle.properties`; `versionCode` derives from
+it (2.16.10 → 21610) in `app/build.gradle.kts`. Bump version + add a top `CHANGELOG.md`
 entry for every release.
 
 ### Release signing — read first
@@ -94,6 +92,8 @@ debug key: fine for testing, **never publish it** — it won't update over a rea
 
 ### Releasing
 
+Historical correction: the 2.16.9 APK identifies as 21609 but its Git tag points to upstream 2.5.36. The original source revision is unverified. Do not rebuild that tag as the fork. Keep historical tags intact.
+
 Tag `v<version>-build<versionCode>` (e.g. `v2.16.9-build21609`), asset
 `ZR-V-Health.apk`. The updater reads `releases/latest`, prefers `ZR-V-Health.apk`, then
 legacy `OBD2Reader.apk`, then any `.apk`.
@@ -102,7 +102,7 @@ legacy `OBD2Reader.apk`, then any `.apk`.
    `obdVersion` + CHANGELOG entry. `check` verifies version/build is newer than the
    newest release; `release` (environment `release`, manual approval) signs from
    environment secrets `OBD_KEYSTORE_BASE64`, `OBD_KEYSTORE_PASSWORD`, `OBD_KEY_ALIAS`,
-   `OBD_KEY_PASSWORD`, verifies the certificate above, publishes a **pre-release**;
+   `OBD_KEY_PASSWORD`, verifies the certificate above, publishes a **pre-release** and release-identity.json pinned to the checked-out SHA. The candidate workflow verifies the exact tag, SHA, digest, package, version and signer before each upgrade and clean install.
    `install-test.yml` install-tests it and promotes to latest on success. **Those
    secrets must be set in the repo's `release` environment first** — until then the
    release job stops and publishes nothing. Background: `docs/RELEASING.md` (upstream;
@@ -131,7 +131,7 @@ Single-module Kotlin app, no DI framework, programmatic views (not Compose) spli
 
 ## Telemetry backend (opt-in)
 
-Off by default, prominent toggle on the main screen. When on: random per-install ID, no
+Off by default. The dashboard and probe sheet use the same review dialog. A fresh grant covers vehicle readings, speed, raw diagnostics, app settings and Auto events. A separate unchecked option adds trips and ownership history. Stopping revokes the grant and removes pending events. Previously uploaded data stays on the server. Random ID per grant, no
 name/VIN/GPS location or route/free-text notes/secrets/raw logs/demo data; the server
 rejects VIN/location/name/email/phone/plate fields.
 

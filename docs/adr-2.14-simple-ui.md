@@ -16,6 +16,6 @@ where a decision can be tested.
   in-car check pending (toggle, auto-record start/stop, CVT strip).
 - Recovery: toggle back to Advanced restores the full UI instantly; recordings are
   ordinary drive files, deletable from Saved drives.
-- Failure modes considered: renderers re-showing hidden views (guarded), auto-record
-  restarting after a manual stop while connected (by design: recording is automatic),
-  CVT read failing (strip keeps last value, never blocks live polling).
+- Failure modes considered: renderers re-showing hidden views (guarded), manual stop
+  retained through short reconnects (2.16.10), route opt-in independent from GPS permission,
+  CVT read failing (strip clears failed values, never blocks live polling).

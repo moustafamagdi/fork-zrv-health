@@ -4,7 +4,13 @@
 set -u
 GROUPS_OPEN=
 API=$1; OUT=reports/api-$API; mkdir -p "$OUT"
-PKG=com.obdreader.app
+PKG=com.moustafamagdi.zrvhealth
+NS=com.obdreader.app
+if [ -f release-identity.json ]; then
+  CODE=$(python3 -c 'import json; print(json.load(open("release-identity.json"))["code"])') || exit 1
+  python3 .github/scripts/upgrade-test.py previous.apk OBD2Reader.apk "$CODE" || exit 1
+  echo "Upgrade 21609 to $CODE verified" | tee -a "$OUT/result.txt"
+fi
 log() { echo "$*" | tee -a "$OUT/result.txt"; }
 
 adb wait-for-device
@@ -33,8 +39,10 @@ done
 if [ $INSTALLED = 1 ]; then log "install: OK"; else log "install: FAILED $(tail -1 "$OUT/install.txt")"; exit 1; fi
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode|targetSdk" | head -3 | sed 's/^ */  /' | tee -a "$OUT/result.txt"
 
+LAUNCHER=$(adb shell cmd package resolve-activity --brief "$PKG" | tr -d '\r' | tail -1)
+[[ "$LAUNCHER" == "$PKG/"* ]] || { log "open: FAILED (launcher missing)"; exit 1; }
 # -W waits for the app to draw; on a stuck emulator that can hang, so don't wait more than a minute.
-timeout 60 adb shell am start -W -n $PKG/.MainActivity > /dev/null
+timeout 60 adb shell am start -W -n "$LAUNCHER" > /dev/null
 sleep 6
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # Dismiss a permission or notification prompt if Android shows one.
@@ -339,67 +347,17 @@ wait_wide() {
 # ", after N s" when the checks since the last call had to wait, then starts counting again.
 waited() { local t; t=$(cat "$OUT/.waited" 2>/dev/null || echo 0); rm -f "$OUT/.waited"; [ "$t" -gt 0 ] && printf ', after %s s' "$t"; return 0; }
 FAIL=0
-# First launch asks for the car before anything else.
-SEEN=0
-for i in $(seq 1 20); do   # slow emulators can take a while to show it
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml > "$OUT/ui.xml"
-  grep -q "First, choose your car" "$OUT/ui.xml" && { SEEN=1; break; }
-  # Android 10's emulator sometimes never brings the app up from the first start (the launcher
-  # is still settling): after 20 s, start it again, once.
-  if [ $i = 10 ]; then
-    echo "  (first launch: app not on screen after 20 s, starting it again)" >> "$OUT/result.txt"
-    adb shell input keyevent KEYCODE_HOME; sleep 2
-    timeout 60 adb shell am start -W -n $PKG/.MainActivity > /dev/null 2>&1; sleep 6
-  fi
-  sleep 2
-done
-if [ $SEEN = 1 ]; then
-  adb exec-out screencap -p > "$OUT/0-choose-car.png"
-  log "car picker: shown first"
-  # Engine: one tap on the box opens the list of engines for the model and year (Ford, 2010 by default).
-  if tap_text "Model" || tap_id modelInput; then
-    adb shell input text "Escape"; sleep 1
-    adb shell input keyevent KEYCODE_ENTER; sleep 1
-    { tap_text "Engine" || tap_id engineInput; } > /dev/null; sleep 2
-    adb exec-out screencap -p > "$OUT/0b-engine-list.png"
-    # Dumps can fail while the list animates open, so try a few times (clearing the old dump first).
-    ENG=0
-    for i in 1 2 3 4; do
-      adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui-engine.xml" 2>/dev/null
-      grep -q 'text="2.5 I4"' "$OUT/ui-engine.xml" && { ENG=1; break; }
-      # The list is a pop-up window of its own, which the screen dump often leaves out: look for it.
-      adb shell dumpsys window windows 2>/dev/null | grep -q "Window{.*PopupWindow" && { ENG=1; break; }
-      sleep 1
-    done
-    [ $ENG = 1 ] && log "engine list: opens on one tap" || { log "engine list: FAILED (no list)"; FAIL=1; }
-    tap_contains "First, choose your car" > /dev/null; sleep 1   # closes the list without closing the sheet
-    # Put the keyboard away so the buttons under it can be tapped (Back only while it's showing).
-    adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
-  else
-    log "engine list: FAILED (no Model box)"; FAIL=1
-  fi
-  # Something can still be over the button on a slow phone: the engine list, the keyboard, or the
-  # sheet scrolled so the button is below the screen. Clear whichever it is, then try again.
-  NL=0
-  for i in 1 2 3 4 5; do
-    tap_text "Not listed" && { NL=1; break; }
-    if adb shell dumpsys window windows 2>/dev/null | grep -q "Window{.*PopupWindow"; then tap_contains "First, choose your car" > /dev/null
-    elif adb shell dumpsys input_method 2>/dev/null | grep -qE "mInputShown=true|isInputViewShown=true"; then adb shell input keyevent KEYCODE_BACK
-    else adb shell input swipe 540 1800 540 1200 300
-    fi
-    sleep 2
-  done
-  if [ $NL = 0 ]; then
-    adb exec-out screencap -p > "$OUT/0c-car-picker-stuck.png"
-    log "car picker: FAILED (no Not listed button)"; FAIL=1
-    # Last resort, so the rest of the tour isn't stuck behind the picker: close it with Back.
-    adb shell input keyevent KEYCODE_BACK; sleep 2
-  fi
-  sleep 1
-else
-  log "car picker: FAILED (not shown on first launch)"; FAIL=1
-fi
+# This fork opens the Arabic dashboard with the Honda profile. Verify it before
+# changing language and revealing the upstream tour's Advanced controls.
+adb shell uiautomator dump /sdcard/zrv-first.xml >/dev/null || exit 1
+adb shell cat /sdcard/zrv-first.xml > "$OUT/first.xml"
+grep -q 'متقدم' "$OUT/first.xml" || { log "open: FAILED (Arabic dashboard missing)"; exit 1; }
+shot 0-arabic
+tap_id languageToggleButton || { log "open: FAILED (language button)"; exit 1; }
+sleep 3
+tap_id advancedToggleDash || { log "open: FAILED (Advanced)"; exit 1; }
+grep -q 'Advanced' "$OUT/ui.xml" || { log "open: FAILED (English dashboard missing)"; exit 1; }
+log "open: Arabic and English dashboard OK"
 remember_tabs
 shot 1-opened
 alive && log "open: OK" || { log "open: FAILED (app not running)"; FAIL=1; }
@@ -412,11 +370,16 @@ if grep "app:id/graphRecordButton" "$OUT/views-start.txt" | grep -q "{[0-9a-f]* 
 sleep 6
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui-update.xml"
 grep -q "is available" "$OUT/ui-update.xml" && tap_text "Later" > /dev/null
+for attempt in 1 2 3 4 5; do
+  adb shell uiautomator dump /sdcard/connect.xml >/dev/null
+  adb shell cat /sdcard/connect.xml | grep -q 'id/demoButton' && break
+  adb shell input swipe 500 1500 500 850 400; sleep 1
+done
 for b in "Connect" "Demo car"; do
   check_button "$b"; r=$?
   case $r in 0) log "button '$b': visible";; 1) log "button '$b': FAILED (too small to tap)"; FAIL=1;; *) log "button '$b': FAILED (missing)"; FAIL=1;; esac
 done
-tap_text "Demo car" && log "demo: started" || { log "demo: FAILED (button not found)"; FAIL=1; }
+tap_id demoButton && log "demo: started" || { log "demo: FAILED (button not found)"; FAIL=1; }
 sleep 8
 tap_text "Allow" > /dev/null || true
 shot 2-demo-dashboard
@@ -451,7 +414,7 @@ alive && [ "${W:-0}" -ge 200 ] && log "back to portrait: OK$(waited)" || { log "
 # Picture-in-picture: going Home while connected floats the readings in a small window, still connected; opening the app again restores it.
 # It's off until switched on: first, going Home leaves no floating window.
 adb logcat -c; adb shell input keyevent KEYCODE_HOME; sleep 4
-adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 3
+adb shell am start -W -n "$LAUNCHER" > /dev/null; sleep 3
 adb logcat -d -s OBD2Pip:I | grep -q "picture-in-picture: on" && { log "picture-in-picture: FAILED (on before it was switched on)"; FAIL=1; } || log "picture-in-picture: off to start with"
 # Centre of a view by its id, from the window's view hierarchy (works while animating).
 view_center() {
@@ -591,7 +554,7 @@ close_trip() {
 # pass is a small phone with large text (360 dp wide, text at 115%), where crowding shows up.
 # Debug builds hold the demo car at 188 km/h here, so every style is seen with a three-digit speed
 # (the widest a car reports: 255 km/h, 158 mph). Release builds ignore it and drive as usual.
-adb shell am start -n $PKG/.HomeActivity --ei demo_speed 188 > /dev/null 2>&1; sleep 2
+adb shell am start -n $PKG/$NS.HomeActivity --ei demo_speed 188 > /dev/null 2>&1; sleep 2
 for PASS in normal small; do
 if [ $PASS = small ]; then adb shell wm density 480; adb shell settings put system font_scale 1.15; sleep 3; fi
 for STYLE in "Endurance" "Kerb" "Pit lane" "Drift" "Apex" "British racing" "Race telemetry" "Race telemetry day" "Digital cockpit" "Digital cockpit day" "Cyberpunk" "Cyberpunk day" "Retro digital" "Retro digital day" "Rally stage" "Rally stage night" "Hairline" "Hairline day" "Atomic gauges" "Field unit" "Field unit Mk II" "Asphalt"; do
@@ -612,8 +575,8 @@ for STYLE in "Endurance" "Kerb" "Pit lane" "Drift" "Apex" "British racing" "Race
   if [ $PASS = normal ] && { [ "${LAST_SET:-}" = "Race telemetry" ] || [ "${LAST_SET:-}" = "Digital cockpit day" ]; }; then
     PREV=$(echo "$LAST_SET" | tr ' A-Z' '-a-z')
     scroll_top; sleep 3; shot "5s-$PREV-compass-stopped"
-    adb shell am start -n $PKG/.HomeActivity --ez compass_none true > /dev/null 2>&1; sleep 3; scroll_top; shot "5s-$PREV-compass-none"
-    adb shell am start -n $PKG/.HomeActivity --ez compass_none false > /dev/null 2>&1; sleep 2
+    adb shell am start -n $PKG/$NS.HomeActivity --ez compass_none true > /dev/null 2>&1; sleep 3; scroll_top; shot "5s-$PREV-compass-none"
+    adb shell am start -n $PKG/$NS.HomeActivity --ez compass_none false > /dev/null 2>&1; sleep 2
     alive && log "compass stopped: shots taken after $LAST_SET" || { log "compass stopped: FAILED (app stopped)"; FAIL=1; }
   fi
   open_style || { log "style $STYLE: FAILED (no Style button)"; FAIL=1; continue; }
@@ -748,12 +711,12 @@ PY
   if [ $PASS = normal ] && case "$STYLE" in "Atomic gauges"|"Field unit"|"Field unit Mk II") true;; *) false;; esac \
      && adb shell run-as $PKG true 2>/dev/null; then
     disconnect_app
-    adb shell am start -n $PKG/.HomeActivity --ez demo_hot true --ez demo_no_fuel true > /dev/null 2>&1; sleep 2
+    adb shell am start -n $PKG/$NS.HomeActivity --ez demo_hot true --ez demo_no_fuel true > /dev/null 2>&1; sleep 2
     if connect_demo; then
       sleep 14; scroll_top; sleep 2; shot "5h-$SLUG-high-na"; log "high and N/A: shot on $STYLE"
     else log "high and N/A: FAILED (no Demo car on $STYLE)"; FAIL=1; fi
     disconnect_app
-    adb shell am start -n $PKG/.HomeActivity --ez demo_hot false --ez demo_no_fuel false > /dev/null 2>&1; sleep 2
+    adb shell am start -n $PKG/$NS.HomeActivity --ez demo_hot false --ez demo_no_fuel false > /dev/null 2>&1; sleep 2
     connect_demo; sleep 8
   fi
   adb shell settings put system user_rotation 1; sleep 5
@@ -806,7 +769,7 @@ crash_window() {   # $1 style
   app_front; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "$1"; sleep 3; fi
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --ez crash_report_demo true > /dev/null 2>&1
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --ez crash_report_demo true > /dev/null 2>&1
   local i; for i in 1 2 3 4; do
     sleep 3; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null
     grep -q "closed unexpectedly" "$OUT/ui.xml" && break
@@ -827,7 +790,7 @@ enhanced_unconfirmed() {   # $1 style
   app_front; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "$1"; sleep 3; fi
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car Subaru,2018,Forester > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car Subaru,2018,Forester > /dev/null 2>&1; sleep 4
   connect_demo || { log "enhanced unconfirmed ($1): FAILED (no Demo car)"; FAIL=1; return; }
   local ok=0
   diag_top
@@ -931,7 +894,7 @@ gearbox_live_make() {   # $1 demo car (make,year,model)  $2 the address and requ
   local ok=1
   app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
   graph_sheet "" "Gearbox temp"; local g=$?
   if [ $g = 0 ]; then
     tap_tab Dashboard; sleep 1; adb logcat -c
@@ -961,7 +924,7 @@ gearbox_unconfirmed() {   # $1 demo car (make,year,model)
   local ok=1
   app_front; tap_tab Dashboard; sleep 1; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car "$1" > /dev/null 2>&1; sleep 4
   # Disconnected, so the screen is still and screen dumps work.
   graphs_top
   tap_exact "All" > /dev/null; sleep 1
@@ -1021,7 +984,7 @@ top_bar_360dp() {   # $1 style
   app_front; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "$1"; sleep 3; fi
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity > /dev/null 2>&1; sleep 4
   shot_360dp "$slug"
 }
 # Your cars (the car switcher), for the design check: debug builds are given two cars without the
@@ -1032,11 +995,11 @@ car_switcher() {   # $1 style, $2 "add" to also try Add a car
   app_front; disconnect_app; close_trip || true
   if open_style; then sleep 1; list_pick "$1"; sleep 3; fi
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car Subaru,2018,Forester --ez demo_cars_clear true > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car Subaru,2018,Forester --ez demo_cars_clear true > /dev/null 2>&1; sleep 4
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car Mazda,2006,Tribute --ez demo_car_add true > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car Mazda,2006,Tribute --ez demo_car_add true > /dev/null 2>&1; sleep 4
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity > /dev/null 2>&1; sleep 4
   tap_tab Dashboard > /dev/null; sleep 1; scroll_top; shot "14a-car-button-$slug"
   if [ "${2:-}" = add ]; then shot_360dp "$slug"; fi
   local ok=0
@@ -1072,7 +1035,7 @@ drives_by_car() {   # $1 style
   local slug; slug=$(echo "$1" | tr ' A-Z' '-a-z')
   app_front; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --ez demo_drives true > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --ez demo_drives true > /dev/null 2>&1; sleep 4
   app_front; tap_tab Dashboard > /dev/null; sleep 1; scroll_top
   local ok=0 XY try i
   for try in 1 2 3; do
@@ -1113,7 +1076,7 @@ drives_by_car() {   # $1 style
   fi
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --ez demo_drives_clear true > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --ez demo_drives_clear true > /dev/null 2>&1; sleep 4
   if [ $ok = 1 ]; then log "drive history by car ($1): OK"; else log "drive history by car ($1): FAILED"; FAIL=1; fi
 }
 if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q DEBUGGABLE; then
@@ -1128,14 +1091,14 @@ if adb shell dumpsys package $PKG 2>/dev/null | grep -m1 "pkgFlags=" | grep -q D
   # Back to no car chosen, as the rest of the tour expects.
   app_front; disconnect_app; close_trip || true
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity --es demo_car none --ez demo_cars_clear true > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity --es demo_car none --ez demo_cars_clear true > /dev/null 2>&1; sleep 4
   # Diagnostics lays out its sections before that extra clears the car, so Car and connection
   # (open while no car is chosen) started closed: open the app once more with no car chosen.
   adb shell am force-stop $PKG; sleep 2
-  timeout 60 adb shell am start -W -n $PKG/.HomeActivity > /dev/null 2>&1; sleep 4
+  timeout 60 adb shell am start -W -n $PKG/$NS.HomeActivity > /dev/null 2>&1; sleep 4
   connect_demo || log "connected after unconfirmed readings: FAILED (no Demo car)"
 fi
-adb shell am start -n $PKG/.HomeActivity --ei demo_speed 0 > /dev/null 2>&1; sleep 2   # back to normal driving
+adb shell am start -n $PKG/$NS.HomeActivity --ei demo_speed 0 > /dev/null 2>&1; sleep 2   # back to normal driving
 # A longer drive, then Disconnect: the trip summary should sum it up.
 sleep 35
 disconnect_app
@@ -1606,7 +1569,7 @@ for i in $(seq 1 12); do
 done
 gps_hold 151.2188 -33.8836   # where the fed route ends, until Stop recording
 adb shell dumpsys location > "$OUT/location-background.txt" 2>/dev/null
-adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 5
+adb shell am start -W -n "$LAUNCHER" > /dev/null; sleep 5
 shot 8a0-back-from-minimised
 # 2.5.30: while recording, the Graphs tab's Record drive is a red Stop recording button.
 tap_tab Graphs; sleep 2; view_center_bottom graphRecordButton pageGraphs > /dev/null; shot 3e-graphs-recording
@@ -1874,7 +1837,7 @@ if tap_scrolled "Codes from other modules"; then
 fi
 [ $SECOND = 1 ] && log "second network: cluster code read" || { log "second network: FAILED ($(tail -1 "$OUT/deep-second.txt" 2>/dev/null | cut -c1-120))"; FAIL=1; }
 # App icon: choosing Cobalt switches the home-screen entry to its icon; then back to Racing green.
-icon_entry() { adb shell dumpsys package $PKG 2>/dev/null | sed -n '/enabledComponents:/,/disabledComponents:/p' | grep -oE "$PKG\.(Icon[A-Za-z]+|MainActivity)" | head -1; }
+icon_entry() { adb shell dumpsys package $PKG 2>/dev/null | sed -n '/enabledComponents:/,/disabledComponents:/p' | grep -oE "$NS\.(Icon[A-Za-z]+|MainActivity)" | head -1; }
 ICON=fail
 diag_top
 if tap_scrolled "App icon" && sleep 2 && tap_text "Cobalt"; then
@@ -1884,16 +1847,16 @@ if tap_scrolled "App icon" && sleep 2 && tap_text "Cobalt"; then
   TOP1=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | grep -c "$PKG")
   if diag_top && tap_scrolled "App icon" && sleep 2 && tap_text "Racing green"; then sleep 5; E2=$(icon_entry)
     TOP2=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | grep -c "$PKG")
-    D2=$(adb shell dumpsys package $PKG 2>/dev/null | sed -n '/disabledComponents:/,/^ *[a-z]*Components:\|^$/p' | grep -c "$PKG.MainActivity")
-    [ "$E1" = "$PKG.IconCobalt" ] && [ "${D2:-1}" = 0 ] && [ "${TOP1:-0}" = 1 ] && [ "${TOP2:-0}" = 1 ] && ICON=ok
+    D2=$(adb shell dumpsys package $PKG 2>/dev/null | sed -n '/disabledComponents:/,/^ *[a-z]*Components:\|^$/p' | grep -c "$NS.MainActivity")
+    [ "$E1" = "$NS.IconCobalt" ] && [ "${D2:-1}" = 0 ] && [ "${TOP1:-0}" = 1 ] && [ "${TOP2:-0}" = 1 ] && ICON=ok
   fi
 fi
 # Whatever happened, carry on from the default icon with the app open.
-[ "${E2:-}" = "" ] && { adb shell pm enable $PKG/$PKG.MainActivity > /dev/null 2>&1; adb shell pm disable $PKG/$PKG.IconCobalt > /dev/null 2>&1; }
-adb shell am start -W -n $PKG/.HomeActivity > /dev/null 2>&1; sleep 3
+[ "${E2:-}" = "" ] && { adb shell pm enable $PKG/$NS.MainActivity > /dev/null 2>&1; adb shell pm disable $PKG/$NS.IconCobalt > /dev/null 2>&1; }
+adb shell am start -W -n $PKG/$NS.HomeActivity > /dev/null 2>&1; sleep 3
 [ $ICON = ok ] && log "app icon: switched to Cobalt and back, app reopened each time" || { log "app icon: FAILED (after Cobalt: ${E1:-none}, app on top ${TOP1:-?}; back: ${E2:-none}, on top ${TOP2:-?}, MainActivity disabled ${D2:-?})"; FAIL=1; }
 # Home-screen widget: offered to the launcher (adding one needs a person, so this checks it's listed).
-if adb shell dumpsys appwidget 2>/dev/null | grep -q "$PKG/.widget.ObdWidget\|$PKG/$PKG.widget.ObdWidget"; then log "widget: offered to the home screen"; else log "widget: FAILED (not listed)"; FAIL=1; fi
+if adb shell dumpsys appwidget 2>/dev/null | grep -q "$PKG/$NS.widget.ObdWidget"; then log "widget: offered to the home screen"; else log "widget: FAILED (not listed)"; FAIL=1; fi
 # Widget readings: choose RPM as the first one and save.
 WR=fail
 diag_top; adb logcat -c
@@ -1960,7 +1923,7 @@ if tap_scrolled "Report a problem"; then
   grep -q "opening bug_report.yml (version [0-9]" "$OUT/feedback.txt" && log "report a problem: form opened ($(grep -o 'version [0-9.]*' "$OUT/feedback.txt" | tail -1))" || { log "report a problem: FAILED (not opened)"; FAIL=1; }
   # Close the browser (its first-run screens would sit over the app) and come back.
   adb shell am force-stop com.android.chrome 2>/dev/null; adb shell input keyevent KEYCODE_BACK; sleep 1
-  adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 3; diag_top
+  adb shell am start -W -n "$LAUNCHER" > /dev/null; sleep 3; diag_top
 else log "report a problem: FAILED (row not found)"; FAIL=1; fi
 # Picture-in-picture: switch it on (it's under Reconnect automatically); it's checked at the end, going Home with the demo running.
 PIPON=no
@@ -2131,7 +2094,7 @@ case "$SW" in *"tab 1"*"tab 0"*) log "swipe between tabs: OK" ;; *) log "swipe b
 # Android Auto tiles: debug builds draw them in every style, as the car would show them mid-drive.
 if adb shell run-as $PKG ls > /dev/null 2>&1; then
   adb logcat -c
-  adb shell am start -W -n $PKG/.HomeActivity --ez car_tiles true > /dev/null 2>&1
+  adb shell am start -W -n $PKG/$NS.HomeActivity --ez car_tiles true > /dev/null 2>&1
   for i in $(seq 1 40); do adb logcat -d -s OBD2CarTiles:V | grep -q "drew\|failed" && break; sleep 3; done
   adb logcat -d -s OBD2CarTiles:V > "$OUT/car-tiles.txt" 2>/dev/null
   mkdir -p "$OUT/car"
@@ -2140,8 +2103,8 @@ if adb shell run-as $PKG ls > /dev/null 2>&1; then
   [ "$N" -ge 10 ] && log "Android Auto tiles: drawn in every style ($N sheets)" || { log "Android Auto tiles: FAILED ($N sheets: $(tail -1 "$OUT/car-tiles.txt" | cut -c1-120))"; FAIL=1; }
 fi
 # Open on screen, the phone doesn't lock, connected or not.
-adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 3
-if adb shell dumpsys window windows 2>/dev/null | grep -A12 "Window{.*$PKG/$PKG\.\(MainActivity\|HomeActivity\)" | grep -q "KEEP_SCREEN_ON"; then log "screen stays on while open: OK"; else log "screen stays on while open: FAILED"; FAIL=1; fi
+adb shell am start -W -n "$LAUNCHER" > /dev/null; sleep 3
+if adb shell dumpsys window windows 2>/dev/null | grep -A12 "Window{.*$PKG/$NS\.\(MainActivity\|HomeActivity\)" | grep -q "KEEP_SCREEN_ON"; then log "screen stays on while open: OK"; else log "screen stays on while open: FAILED"; FAIL=1; fi
 # Minimised (Home), the app keeps running in the background.
 connect_demo
 # New trouble code mid-drive (debug builds): the demo car starts reporting a pending P0300; within the
@@ -2149,7 +2112,7 @@ connect_demo
 if adb shell run-as $PKG ls > /dev/null 2>&1; then
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
   adb logcat -c
-  adb shell am start -n $PKG/.HomeActivity --es demo_new_code P0300 > /dev/null 2>&1
+  adb shell am start -n $PKG/$NS.HomeActivity --es demo_new_code P0300 > /dev/null 2>&1
   NC=no; for i in $(seq 1 25); do adb logcat -d -s OBD2Alerts:I | grep -q "new code P0300: quiet" && { NC=yes; break; }; sleep 2; done
   adb shell dumpsys notification --noredact > "$OUT/notifications-codes.txt" 2>/dev/null
   IMP=$(grep -A12 'mId=new_codes\|NotificationChannel{mId=.new_codes' "$OUT/notifications-codes.txt" | grep -o 'mImportance=[0-9]' | head -1)
@@ -2160,8 +2123,8 @@ fi
 # JobScheduler, and its notification (made-up version 9.9.9) is quiet and says which version is out.
 if adb shell run-as $PKG ls > /dev/null 2>&1; then
   adb shell dumpsys jobscheduler > "$OUT/jobs.txt" 2>/dev/null
-  grep -q "$PKG/.session.UpdateCheckJob" "$OUT/jobs.txt" && JS=yes || JS=no
-  adb shell am start -n $PKG/.HomeActivity --ez update_notice_demo true > /dev/null 2>&1; sleep 3
+  grep -q "$PKG/$NS.session.UpdateCheckJob" "$OUT/jobs.txt" && JS=yes || JS=no
+  adb shell am start -n $PKG/$NS.HomeActivity --ez update_notice_demo true > /dev/null 2>&1; sleep 3
   adb shell dumpsys notification --noredact > "$OUT/notifications-update.txt" 2>/dev/null
   UIMP=$(grep -A12 'NotificationChannel{mId=.new_versions' "$OUT/notifications-update.txt" | grep -o 'mImportance=[0-9]' | head -1)
   adb shell cmd statusbar expand-notifications > /dev/null 2>&1; sleep 2
@@ -2177,7 +2140,7 @@ if [ $PIPON = yes ]; then
   shot 12a-picture-in-picture
   PIN=$(adb shell dumpsys activity activities 2>/dev/null | grep -ciE "mode=pinned|windowingMode=2|WINDOWING_MODE_PINNED")
   sleep 15
-  adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 5
+  adb shell am start -W -n "$LAUNCHER" > /dev/null; sleep 5
   adb logcat -d -s OBD2Pip:I OBD2Close:I > "$OUT/pip.txt" 2>/dev/null
   shot 12b0-back-from-pip
   # Coming back from the floating window takes a moment on slow phones: read it again if needed.
@@ -2207,7 +2170,7 @@ adb shell input keyevent KEYCODE_HOME
 STARTS=""
 for i in 1 2 3 4 5; do
   adb shell am force-stop $PKG; sleep 2
-  T=$(timeout 60 adb shell am start -W -n $PKG/.MainActivity 2>/dev/null | tr -d '\r' | sed -n 's/^TotalTime: //p')
+  T=$(timeout 60 adb shell am start -W -n "$LAUNCHER" 2>/dev/null | tr -d '\r' | sed -n 's/^TotalTime: //p')
   [ -n "$T" ] && STARTS="$STARTS $T"
   sleep 5
   adb logcat -d -s OBD2Startup:I 2>/dev/null | grep "screen built" | tail -1 >> "$OUT/startup.txt"

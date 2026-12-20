@@ -28,13 +28,17 @@ jobs:
       - name: Build, test and lint
         run: |
           mkdir -p qa-reports
-          gradle --no-daemon --rerun-tasks assembleDebug testDebugUnitTest 2>&1 | tee qa-reports/build.log || true
-          gradle --no-daemon lintDebug -Pandroid.lint.abortOnError=false 2>&1 | tee qa-reports/lint.log || true
+          set -o pipefail
+          rc=0
+          ./gradlew --no-daemon --rerun-tasks assembleDebug testDebugUnitTest 2>&1 | tee qa-reports/build.log || rc=1
+          ./gradlew --no-daemon lintDebug 2>&1 | tee qa-reports/lint.log || rc=1
           grep -E "^w: |^e: " qa-reports/build.log | sed 's#file:///home/runner/work/obd2-reader/obd2-reader/##' | sort -u > qa-reports/kotlin-warnings.txt || true
           cp app/build/reports/lint-results-debug.xml qa-reports/ 2>/dev/null || true
           cp app/build/reports/lint-results-debug.txt qa-reports/ 2>/dev/null || true
           mkdir -p qa-reports/tests; cp -r app/build/test-results/testDebugUnitTest/*.xml qa-reports/tests/ 2>/dev/null || true
+          exit "$rc"
       - name: Commit reports
+        if: always()
         run: |
           git config user.name "qa-bot"; git config user.email "qa-bot@users.noreply.github.com"
           git add -f qa-reports

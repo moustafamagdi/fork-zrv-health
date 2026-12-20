@@ -425,17 +425,6 @@ open class MainActivity : AppCompatActivity() {
         shownStyle = com.obdreader.app.ui.StyleClock.styleId(this)
         setTheme(AppThemes.byId(shownStyle).style)
         AppPrefs.applyUnits(prefs)
-        // Once, from 2.5.33: on Android 12 and newer, location was only ever asked for a drive's route,
-        // so having it means "Save route" was chosen, and those drives carry on saving their routes.
-        // Older phones also ask for location to find Bluetooth adapters, so it says nothing about
-        // routes there: they're asked "Save the route too?" at their next recording. Only an update
-        // of an earlier version counts: a new install (or one restored on a new phone, which can bring
-        // back the location permission given for the compass alone) always asks.
-        if (!AppPrefs.route(this).contains(AppPrefs.ROUTE_YES)) {
-            val updated = try { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime < it.lastUpdateTime } } catch (e: Exception) { false }
-            AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES,
-                updated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && com.obdreader.app.session.LocationFeed.permitted(this)).apply()
-        }
         // Settings from earlier versions that nothing reads now (each car's learnt closed-throttle
         // reading, before 2.5.34): cleared off the main thread, once there are none left this finds nothing.
         Thread {
@@ -527,19 +516,7 @@ open class MainActivity : AppCompatActivity() {
         renderGpsSpeed(com.obdreader.app.session.GpsSpeed.reading.value)
         // Prominent telemetry sharing toggle, top of dashboard (not buried in probe screen).
         val teleStrip = findViewById<TextView>(R.id.telemetryToggleStrip)
-        fun renderTele() {
-            val on = com.obdreader.app.session.ZrvTelemetry.enabled(this)
-            teleStrip.text = lt("مشاركة القراءات: " + if (on) "مفعّلة ✓" else "موقوفة",
-                "Share readings: " + if (on) "ON ✓" else "OFF")
-        }
-        renderTele()
-        teleStrip.setOnClickListener {
-            val on = !com.obdreader.app.session.ZrvTelemetry.enabled(this)
-            com.obdreader.app.session.ZrvTelemetry.setEnabled(this, on)
-            renderTele()
-            toast(lt(if (on) "مشاركة القراءات اتفعّلت" else "مشاركة القراءات اتوقفت",
-                     if (on) "Readings sharing on" else "Readings sharing off"))
-        }
+        bindSharing(teleStrip)
         // Estimated fuel level (car reports no 2F): litres + % + range, tap to correct by bars.
         val fuelStrip = findViewById<TextView>(R.id.fuelLevelStrip)
         fun renderFuel() {

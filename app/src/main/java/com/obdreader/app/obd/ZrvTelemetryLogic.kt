@@ -5,6 +5,16 @@ import kotlin.math.abs
 
 /** Pure logic for ZR-V Health telemetry: cold/warm tagging + CVT candidate scoring. No Android, no I/O. */
 object ZrvTelemetryLogic {
+    // New event types require review. Never infer permission from a non-empty payload.
+    private val diagnostics = setOf(
+        "live", "probe", "dtc_read", "cleared_check", "car_scan", "readiness",
+        "self_tests", "module_dtcs", "address_scan", "address_scan_ms",
+        "enhanced_readings", "battery_check", "android_auto",
+    )
+
+    fun permitted(kind: String, sharing: Boolean, ownership: Boolean): Boolean =
+        sharing && (kind in diagnostics || (ownership && (kind == "trip" || kind == "user_data")))
+
     /** Cold start: coolant near ambient (within 8°C) or below 35°C when ambient unknown. */
     fun isColdStart(coolantC: Double?, ambientC: Double?): Boolean? {
         if (coolantC == null) return null

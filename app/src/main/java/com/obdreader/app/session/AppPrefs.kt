@@ -79,7 +79,9 @@ object AppPrefs {
     /** Answering module addresses from the last address search, per car label suffix. */
     const val MODULE_SCAN_CACHE = "module_scan_cache_"
     const val ZRV_INSTALL_ID = "zrv_install_id"
-    const val ROUTE_YES = "route_yes"
+    // Earlier versions also wrote route_yes from permission alone. Require a fresh choice.
+    const val ROUTE_YES = "route_explicit_v2"
+    const val AUTO_RECORD = "auto_record"
     const val ROUTE_FILE = "obd_reader_route"
 
     /** Where [ROUTE_YES] is kept. */

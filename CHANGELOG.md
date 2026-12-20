@@ -2,6 +2,13 @@
 
 Every change to OBD2 Reader, newest first. Each GitHub release shows the entry for its version.
 
+## 2.16.10 (unreleased)
+
+- The dashboard describes warm-up and prioritizes active vehicle warnings. Unavailable inputs no longer imply readiness.
+- Stop recording now lasts for the drive. Route saving needs a fresh explicit choice even when GPS permission already exists.
+- Sharing starts off after upgrading. Review the categories before opting in again. Turning sharing off discards pending uploads.
+- The release pipeline checks the signed package, source revision and exact candidate before promotion.
+
 ## 2.16.9 (20 December 2026)
 
 - Phone diagnostics cards: text no longer moves/ghosts while updating or scrolling. Root cause: writers set the full summary text first and the collapse ran 200ms later, so every live update flashed the full RTL text and reflowed the card. Writers now go through a state holder that only ever renders the visible lines, with fixed line height/minimum height and updates paused while scrolling.

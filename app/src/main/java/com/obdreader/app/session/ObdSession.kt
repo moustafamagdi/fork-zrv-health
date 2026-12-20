@@ -93,6 +93,7 @@ object ObdSession {
         val isDemo: Boolean = false,
         /** Latest values keyed by PID hex (e.g. "0C") or [VOLTAGE_KEY]; null means the car didn't answer. */
         val readings: Map<String, Double?> = emptyMap(),
+        val sampledAt: Map<String, Long> = emptyMap(),
         val unsupported: Set<String> = emptySet(),
         /** Readings shown through a stand-in, with the stand-in's name ("11" to "Accelerator pedal"). */
         val standIns: Map<String, String> = emptyMap(),
@@ -257,7 +258,7 @@ object ObdSession {
                                     phase = Phase.WAITING,
                                     title = "Waiting for the car",
                                     detail = "Turn the ignition on. The app reconnects to ${t.name} automatically.",
-                                    readings = emptyMap(), charging = null,
+                                    readings = emptyMap(), sampledAt = emptyMap(), charging = null,
                                     rate = 0.0,
                                 )
                             }
@@ -425,7 +426,7 @@ object ObdSession {
         val night = mutableListOf<com.obdreader.app.obd.BatteryRest.Sample>()
         var lastSample = 0L
         _state.update {
-            it.copy(phase = Phase.WAITING, title = "Ignition off", detail = "Waiting for the car. Live data comes back as soon as the ignition is on.", readings = emptyMap(), charging = null, rate = 0.0)
+            it.copy(phase = Phase.WAITING, title = "Ignition off", detail = "Waiting for the car. Live data comes back as soon as the ignition is on.", readings = emptyMap(), sampledAt = emptyMap(), charging = null, rate = 0.0)
         }
         IgnitionWait(
             now = { SystemClock.elapsedRealtime() },
@@ -1222,7 +1223,7 @@ object ObdSession {
             }
             while (rateWindow.isNotEmpty() && t - rateWindow.first() > 3000) rateWindow.removeFirst()
             val rate = rateWindow.size / 3.0
-            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, rate = rate) }
+            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { t }, rate = rate) }
 
             // A cycle that only asked for extra readings doesn't count: a car can list one it then
             // never answers, and that mustn't look like the ignition going off.

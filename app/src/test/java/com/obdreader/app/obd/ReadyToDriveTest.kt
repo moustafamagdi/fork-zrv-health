@@ -24,4 +24,19 @@ class ReadyToDriveTest {
 
     @Test fun extremeTrimCaution() =
         assertEquals(ReadyToDrive.State.CAUTION, ReadyToDrive.evaluate(750.0, 88.0, 65.0, 14.5, longTrimPct = 24.0).state)
+    @Test fun hotWarningWinsAndStaysUntilRecovery() {
+        val rules = AlertRules()
+        fun status(ms: Long, c: Double?) : ReadyToDrive.State {
+            rules.readings(ms, 900.0, c, 80.0, 14.0)
+            return ReadyToDrive.evaluate(900.0, c, 55.0, 14.0, warning = rules.activeWarning).state
+        }
+        assertEquals(ReadyToDrive.State.WARNING, status(0, 112.0))
+        assertEquals(ReadyToDrive.State.WARNING, status(6000, 112.0))
+        assertEquals(ReadyToDrive.State.WARNING, status(7000, null))
+        assertEquals(ReadyToDrive.State.WARNING, status(8000, 107.0))
+        assertEquals(ReadyToDrive.State.FULLY_WARM, status(9000, 103.0))
+        assertEquals(ReadyToDrive.State.UNKNOWN, status(10000, null))
+        assertEquals(ReadyToDrive.State.UNKNOWN, ReadyToDrive.evaluate(900.0, 85.0, null, 14.0).state)
+        assertEquals(ReadyToDrive.State.WARNING, ReadyToDrive.evaluate(900.0, 85.0, 55.0, 14.0, oilC = 135.0).state)
+    }
 }

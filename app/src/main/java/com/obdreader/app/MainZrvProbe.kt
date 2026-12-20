@@ -18,7 +18,6 @@ import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.ObdSession
 import com.obdreader.app.session.ZrvTelemetry
-import android.widget.Switch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.obdreader.app.ui.panelBackground
@@ -97,25 +96,9 @@ internal fun MainActivity.zrvProbeSheet() {
     val contextLine = text(zrvProbeContext(), 13f, R.attr.obdTextSecondary, topPad = 8f)
     body.addView(contextLine)
 
-    val telemetrySwitch = Switch(this).apply {
-        text = AppLanguage.t("مشاركة قراءات مجهولة لتحسين البرنامج (اختياري)","Share anonymous readings to improve the app (optional)")
-        isChecked = ZrvTelemetry.enabled(this@zrvProbeSheet)
-        setTextColor(themeColor(R.attr.obdTextPrimary))
-        setPadding(0, dp(12f).toInt(), 0, 0)
-        setOnCheckedChangeListener { _, on ->
-            ZrvTelemetry.setEnabled(this@zrvProbeSheet, on)
-            toast(if (on) AppLanguage.t("اتفعّلت المشاركة المجهولة","Anonymous sharing enabled") else AppLanguage.t("اتوقفت المشاركة","Sharing stopped"))
-        }
-    }
-    body.addView(telemetrySwitch)
-    body.addView(text(
-        AppLanguage.t("لو فعّلتها: كل فحص وجلسة قراءات حية بيتسجلوا (قراءات العربية والـPIDs المرشحة بس، بمعرّف عشوائي مجهول لكل تثبيت) " +
-            "وبيترفعوا لما يكون فيه نت عشان نحسّن فهم قراءات هوندا. مفيش رقم شاسيه ولا موقع ولا اسم. مقفولة افتراضيًا، وتقدر تقفلها أي وقت. " +
-            "جلسات مستنية الرفع: ${ZrvTelemetry.pendingCount(this)}",
-            "If enabled: every probe and live-data session is recorded (car readings and candidate PIDs only, with a random anonymous per-install ID) " +
-            "and uploaded when online to improve understanding of Honda readings. No VIN, location or name. Off by default; you can turn it off any time. " +
-            "Sessions waiting to upload: ${ZrvTelemetry.pendingCount(this)}"),
-        12f, R.attr.obdTextSecondary, topPad = 4f))
+    val sharing = Button(this)
+    bindSharing(sharing)
+    body.addView(sharing)
 
     val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12f).toInt(), 0, 0) }
     body.addView(rows)

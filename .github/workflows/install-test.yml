@@ -14,10 +14,17 @@ name: Install test
 # running) fail a phone's job; the rest of the tour is reported as warnings. See the end of
 # .github/scripts/install-test.sh.
 on:
-  workflow_run:
-    workflows: ["Build APK"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+      source:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       android17:
@@ -37,9 +44,6 @@ jobs:
   # didn't raise the version isn't released, so there's nothing new to test. Started by hand or
   # from qa, the latest (live) release.
   release:
-    # After a build, only a release from a push to main counts: the branch filter above matches
-    # the branch's name, which a pull request from someone else's fork could also call "main".
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.which.outputs.tag }}
@@ -49,21 +53,22 @@ jobs:
         id: which
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD: ${{ github.event.workflow_run.run_number }}
+          CANDIDATE: ${{ inputs.candidate }}
+          SOURCE: ${{ inputs.source }}
+          DIGEST: ${{ inputs.digest }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
-            # The release this build published (its tag ends in -build<run number>), live or not.
-            FOUND=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-              --jq "[.[] | select(.draft | not) | select(.tag_name | endswith(\"-build$BUILD\"))][0] | if . == null then \"\" else \"\(.tag_name) \(.prerelease)\" end") || exit 1
-            TAG=${FOUND% *}; PRE=${FOUND#* }
-            if [ -z "$FOUND" ]; then
-              echo "::notice title=Nothing to test::Build $BUILD didn't publish a release, so there's nothing new to install."
-              TAG=""; PRE=false
-            fi
+          set -euo pipefail
+          if [[ -n "$CANDIDATE" || -n "$SOURCE" || -n "$DIGEST" || "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$CANDIDATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-build[0-9]+$ ]]
+            [[ "$SOURCE" == "$GITHUB_SHA" && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+            TAG=$CANDIDATE
+            PRE=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)
+            test "$PRE" = true
           else
-            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) || exit 1
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
             PRE=false
           fi
+          test -n "$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
 
@@ -88,10 +93,19 @@ jobs:
       - name: Download the published APK, as a user would
         env:
           TAG: ${{ needs.release.outputs.tag }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
         run: |
+          set -euo pipefail
           echo "Testing $TAG"
           curl -fsSL -o OBD2Reader.apk "https://github.com/${{ github.repository }}/releases/download/$TAG/ZR-V-Health.apk"
-          ls -l OBD2Reader.apk
+          if [[ -n "$EXPECTED_DIGEST" ]]; then
+            curl -fsSL -o release-identity.json "https://github.com/${{ github.repository }}/releases/download/$TAG/release-identity.json"
+            export AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+            export APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            node .github/scripts/release-identity.mjs verify OBD2Reader.apk release-identity.json
+            curl -fsSL -o previous.apk "https://github.com/${{ github.repository }}/releases/download/v2.16.9-build21609/ZR-V-Health.apk"
+            echo 'cfd673f2cbc2c34cc2d92b50bb28de470ec4a136fc11da08d39ee8385cfd5d5b  previous.apk' | sha256sum -c -
+          fi
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -139,7 +153,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: reports
+          path: reports/
+          pattern: install-test-api-*
           merge-multiple: true
       - name: Commit reports
         run: |
@@ -155,7 +170,7 @@ jobs:
   # pre-release and this job fails, so the run shows it wasn't made live.
   promote:
     needs: [release, install]
-    if: always() && github.event_name == 'workflow_run' && needs.release.outputs.prerelease == 'true'
+    if: always() && inputs.candidate != '' && needs.release.outputs.prerelease == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -168,12 +183,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
           TESTED: ${{ needs.install.result }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
         run: |
           if [ "$TESTED" != success ]; then
             echo "::error title=Not made live::$TAG failed its install test ($TESTED), so it stays a pre-release and phones aren't offered it. See docs/RELEASING.md."
             exit 1
           fi
           # Only if nothing newer has been released meanwhile: the newest release, live or not, must be this one.
+          test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$GITHUB_SHA"
+          curl -fsSL -o candidate.apk "https://github.com/${{ github.repository }}/releases/download/$TAG/ZR-V-Health.apk"
+          echo "$EXPECTED_DIGEST  candidate.apk" | sha256sum -c -
           NEWEST=$(bash .github/scripts/newest-release.sh) || exit 1
           if [ "$NEWEST" != "$TAG" ]; then
             echo "::warning title=Not made live::$TAG passed, but $NEWEST is newer, so $TAG isn't made the latest release."

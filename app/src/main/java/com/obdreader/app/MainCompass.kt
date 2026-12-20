@@ -90,8 +90,10 @@ internal fun MainActivity.setupRouteSetting() {
     switch.setOnCheckedChangeListener { _, on ->
         if (on == routeSaving()) return@setOnCheckedChangeListener
         if (!on) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, false).apply()
-        else if (HeadingFeed.permitted(this)) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, true).apply()
+        else if (com.obdreader.app.session.LocationFeed.permitted(this)) AppPrefs.route(this).edit().putBoolean(AppPrefs.ROUTE_YES, true).apply()
         else { routeSettingLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return@setOnCheckedChangeListener }
+        if (!on && com.obdreader.app.session.LogRecorder.active.value?.withLocation == true)
+            com.obdreader.app.session.LogRecorder.stop()
         android.util.Log.i("OBD2Route", "save routes: ${if (on) "on" else "off"}")
     }
     findViewById<View>(R.id.routeRow).apply {
@@ -103,7 +105,7 @@ internal fun MainActivity.setupRouteSetting() {
 
 /** Whether recordings save their route now: chosen, and location allowed. */
 internal fun MainActivity.routeSaving(): Boolean =
-    AppPrefs.route(this).getBoolean(AppPrefs.ROUTE_YES, false) && HeadingFeed.permitted(this)
+    AppPrefs.route(this).getBoolean(AppPrefs.ROUTE_YES, false) && com.obdreader.app.session.LocationFeed.permitted(this)
 
 internal fun MainActivity.showRouteSetting() {
     val switch = findViewById<MaterialSwitch>(R.id.routeSwitch) ?: return

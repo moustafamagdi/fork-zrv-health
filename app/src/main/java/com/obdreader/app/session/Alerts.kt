@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 object Alerts {
 
     private val rules = AlertRules()
+    val activeWarning get() = rules.activeWarning
     private var started = false
     private var lastCheck = 0L
 
@@ -60,7 +61,7 @@ object Alerts {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastCheck < 1000) return@collect
                 lastCheck = now
-                rules.readings(now, s.readings["0C"], s.readings["05"], s.readings["5C"], ObdSession.trustedVoltage(s.readings)).forEach { notify(app, it) }
+                rules.readings(now, s.readings["0C"], s.readings["05"] ?: s.readings["67"], s.readings["5C"], ObdSession.trustedVoltage(s.readings)).forEach { notify(app, it) }
                 checkFuelReserve(app)
             }
         }

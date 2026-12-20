@@ -11,6 +11,8 @@ import com.obdreader.app.obd.FuelMath
 import com.obdreader.app.obd.Maintenance
 import com.obdreader.app.obd.OilLife
 import com.obdreader.app.obd.ReadyToDrive
+import com.obdreader.app.session.AppPrefs
+import com.obdreader.app.session.LogRecorder
 import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.DriveScorer
 import com.obdreader.app.session.ObdSession
@@ -21,6 +23,9 @@ import com.obdreader.app.ui.uiTypeface
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 // Simple UI (2.14.0): the Dashboard shows only the essentials — OBD/GPS speed, RPM, coolant,
@@ -101,6 +106,35 @@ internal fun MainActivity.setupSimpleUi() {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(8f).toInt() })
 
+    val controls = android.widget.Button(this).apply { minimumHeight = dp(48f).toInt() }
+    content.addView(controls, content.indexOfChild(summary) + 1)
+    val auto = android.widget.CheckBox(this).apply {
+        text = st("تسجيل الرحلات تلقائيًا", "Record drives automatically")
+        minimumHeight = dp(48f).toInt()
+        isChecked = AppPrefs.route(context).getBoolean(AppPrefs.AUTO_RECORD, true)
+        setOnCheckedChangeListener { _, on ->
+            AppPrefs.route(context).edit().putBoolean(AppPrefs.AUTO_RECORD, on).apply()
+            if (!on) LogRecorder.stop()
+            else if (ObdSession.state.value.isConnected && !ObdSession.state.value.isDemo)
+                beginRecording(routeSaving())
+        }
+    }
+    content.addView(auto, content.indexOfChild(controls) + 1)
+    controls.setOnClickListener {
+        if (LogRecorder.active.value != null) LogRecorder.stop() else startRecording()
+    }
+    lifecycleScope.launch {
+        kotlinx.coroutines.flow.combine(LogRecorder.active, ObdSession.state) { recording, state ->
+            recording?.withLocation to state.isConnected
+        }.distinctUntilChanged().collect { (route, connected) ->
+            controls.visibility = if (route != null || connected) View.VISIBLE else View.GONE
+            controls.text = when (route) {
+                true -> st("تسجيل بالمسار · إيقاف للرحلة دي", "Recording with route · Stop for this drive")
+                false -> st("تسجيل بدون مسار · إيقاف للرحلة دي", "Recording without route · Stop for this drive")
+                null -> st("ابدأ التسجيل", "Start recording")
+            }
+        }
+    }
     applySimpleUi()
     startSimpleSummary(summary, readyCard)
 }
@@ -135,35 +169,23 @@ internal fun MainActivity.applySimpleUi() {
 private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextView) {
     var cvtC: Double? = null
     var lastRpm: Double? = null
-    var cycle = 0
-    var autoRecording = false
+    // Poll independently so a slow adapter never delays a warning or disconnect.
+    lifecycleScope.launch {
+        ObdSession.state.map { it.isConnected }.distinctUntilChanged().collectLatest { connected ->
+            cvtC = null
+            lastRpm = null
+            if (!connected) return@collectLatest
+            val reading = EnhancedReadings.ALL.firstOrNull { it.id == "honda.trans_temp" } ?: return@collectLatest
+            while (true) {
+                cvtC = try {
+                    kotlinx.coroutines.withTimeoutOrNull(8000) { ObdSession.readEnhanced(listOf(reading))[reading] }
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                delay(10000)
+            }
+        }
+    }
     lifecycleScope.launch {
         while (true) {
-            // CVT fluid temperature from the confirmed Honda reading, every ~10 s while connected.
-            if (cycle % 2 == 0 && ObdSession.state.value.isConnected) {
-                val reading = EnhancedReadings.ALL.firstOrNull { it.id == "honda.trans_temp" }
-                if (reading != null) {
-                    try {
-                        ObdSession.readEnhanced(listOf(reading))[reading]?.let { cvtC = it }
-                    } catch (e: CancellationException) { throw e } catch (ignored: Exception) { }
-                }
-            }
-            cycle++
-            // Auto-record every drive, route included, no tap needed. The route file stays
-            // on the phone; coordinates are never uploaded (telemetry carries speeds only).
-            val state = ObdSession.state.value
-            if (state.isConnected && !state.isDemo &&
-                com.obdreader.app.session.LogRecorder.active.value == null) {
-                val permitted = com.obdreader.app.session.LocationFeed.permitted(this@startSimpleSummary)
-                if (permitted) com.obdreader.app.session.AppPrefs.route(this@startSimpleSummary)
-                    .edit().putBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, true).apply()
-                beginRecording(withLocation = permitted)
-                autoRecording = true
-            } else if (!state.isConnected && autoRecording &&
-                com.obdreader.app.session.LogRecorder.active.value != null) {
-                com.obdreader.app.session.LogRecorder.stop()
-                autoRecording = false
-            }
             val live = DriveScorer.liveFuel.value
             val speed = ObdSession.state.value.readings["0D"]
             val consumption = when {
@@ -188,8 +210,16 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             summary.text = if (parts.isEmpty()) st("حرارة الفتيس — · الاستهلاك — · عمر الزيت —",
                     "CVT — · Consumption — · Oil life —")
             else parts.joinToString(" · ")
-            // Ready-to-drive card.
-            val r = ObdSession.state.value.readings
+            delay(5000)
+        }
+    }
+    lifecycleScope.launch {
+        while (true) {
+            val current = ObdSession.state.value
+            val now = android.os.SystemClock.elapsedRealtime()
+            val r = current.readings.filterKeys { key ->
+                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..15000L } == true
+            }
             val rpm = r["0C"]
             val rpmStable = if (rpm != null && lastRpm != null) kotlin.math.abs(rpm - lastRpm!!) < 150.0 else null
             lastRpm = rpm
@@ -202,16 +232,16 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 longTrimPct = r["07"],
                 lambda = r["24"] ?: r["44"],
                 rpmStable = rpmStable,
+                oilC = r["5C"],
+                warning = if (ObdSession.state.value.isConnected) com.obdreader.app.session.Alerts.activeWarning else null,
             )
-            val (icon, titleAr, titleEn) = when (ready.state) {
-                ReadyToDrive.State.ENGINE_OFF -> Triple("⚪", "جاهزية التحرك", "Ready to drive")
-                ReadyToDrive.State.WAIT -> Triple("🟠", "استنى لحظة…", "Wait a moment…")
-                ReadyToDrive.State.READY_GENTLE -> Triple("🟢", "ابدأ اتحرك بهدوء", "Move off gently")
-                ReadyToDrive.State.FULLY_WARM -> Triple("🟢", "جاهز — اتحرك عادي", "Ready — drive normally")
-                ReadyToDrive.State.CAUTION -> Triple("🟡", "اتحرك بهدوء وخلي بالك", "Drive gently — caution")
+            val icon = when (ready.state) {
+                ReadyToDrive.State.WARNING, ReadyToDrive.State.CAUTION -> "⚠ "
+                else -> ""
             }
-            readyCard.text = "$icon ${st(titleAr, titleEn)}\n${st(ready.reasonAr, ready.reasonEn)}"
-            delay(5000)
+            val status = icon + st(ready.reasonAr, ready.reasonEn)
+            if (readyCard.text != status) readyCard.text = status
+            delay(500)
         }
     }
 }
