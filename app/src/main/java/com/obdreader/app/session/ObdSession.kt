@@ -1117,6 +1117,23 @@ object ObdSession {
         return v
     }
 
+    suspend fun checkEngineOil(progress: (String) -> Unit): String {
+        val c = client ?: throw IOException("Not connected")
+        val id = generation
+        fun ready(): Boolean {
+            val s = state.value
+            return client === c && id == generation && s.isConnected && !s.isDemo &&
+                !addressScanActive && s.readings["0D"] == 0.0
+        }
+        check(ready() && !hondaProbeActive)
+        hondaProbeActive = true
+        try {
+            return com.obdreader.app.obd.ZrvOil.scan(state.value.protocolCode, ::ready, progress, c::sequence)
+        } finally {
+            hondaProbeActive = false
+        }
+    }
+
     /**
      * ZR-V Health experimental Honda enhanced-PID probe (تجريبي): one parked-car pass over
      * [com.obdreader.app.obd.ZrvProbe.PROBES], read-only service 22/06 requests only. Live
@@ -1127,6 +1144,7 @@ object ObdSession {
      */
     suspend fun runHondaProbe(progress: (List<com.obdreader.app.obd.ZrvProbe.Result>) -> Unit): List<com.obdreader.app.obd.ZrvProbe.Result> {
         val c = client ?: throw IOException("Not connected")
+        check(!hondaProbeActive)
         val probe = com.obdreader.app.obd.ZrvProbe
         val results = mutableListOf<com.obdreader.app.obd.ZrvProbe.Result>()
         hondaProbeActive = true

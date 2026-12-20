@@ -71,6 +71,7 @@ internal fun MainActivity.vehicleTools() {
             append(t("أعد فتح التفاصيل لتحديث القراءات", "Reopen for updated readings"))
         }
         sheetNote(body, report)
+        action(t("فحص حرارة زيت المحرك · هوندا", "Honda engine oil temperature test")) { oilTemperatureTest() }
         action(t("سجل الوقود", "Fuel journal")) { fuelJournal() }
         val odo = ZrvStore.odometer(prefs)
         val due = Maintenance.nextDue(ZrvStore.maintItems(prefs), System.currentTimeMillis(), odo?.currentKm)
@@ -97,6 +98,44 @@ internal fun MainActivity.vehicleTools() {
                 .setPositiveButton(android.R.string.ok, null).show()
         }
     }
+}
+
+private fun MainActivity.oilTemperatureTest() {
+    val s = ObdSession.state.value
+    if (!s.isConnected || s.isDemo) {
+        toast(t("وصّل محول العربية أولًا. الفحص غير متاح في الوضع التجريبي.",
+            "Connect the vehicle adapter first. This check is unavailable in demo mode."))
+        return
+    }
+    if (s.readings["0D"] != 0.0) {
+        toast(t("الفحص محتاج قراءة سرعة صفر والعربية واقفة", "Park and wait for a zero speed reading"))
+        return
+    }
+    val title = t("حرارة زيت المحرك", "Engine oil temperature")
+    val hint = t("القراءة القياسية 015C فقط تظهر في الرحلات. قيم هوندا d11 وd14 تجريبية وغير مؤكدة.",
+        "Only standard 015C readings appear in trips. Honda d11 and d14 are unverified candidates.")
+    MaterialAlertDialogBuilder(this).setTitle(title)
+        .setMessage(t("اركن العربية وشد فرامل اليد. الفحص للقراءة فقط، والقراءات الحية هتتوقف مؤقتًا.",
+            "Park and apply the parking brake. This read-only check pauses live readings briefly.") + "\n\n" + hint)
+        .setNegativeButton(android.R.string.cancel,null)
+        .setPositiveButton(t("بدء الفحص","Start test")) { _,_ ->
+            val dialog = MaterialAlertDialogBuilder(this).setTitle(title).setMessage(hint)
+                .setNegativeButton(t("إيقاف","Stop"),null).show()
+            val job = lifecycleScope.launch {
+                try {
+                    val report = ObdSession.checkEngineOil { dialog.setMessage(it) }
+                    dialog.setMessage(report + "\n\n" + hint)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    dialog.setMessage(t("الفحص اتوقف. راجع الاتصال وسرعة السيارة وتأكد إن مفيش فحص تاني شغال.",
+                        "Test stopped. Check the connection, vehicle speed and other active scans."))
+                } finally {
+                    dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).text = t("إغلاق","Close")
+                }
+            }
+            dialog.setOnDismissListener { job.cancel() }
+        }.show()
 }
 
 private fun MainActivity.fuelJournal() {

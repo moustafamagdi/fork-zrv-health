@@ -1,5 +1,25 @@
 # Honda enhanced PIDs — research for ZR-V Health
 
+## Engine oil follow-up for 2.16.16
+
+The dedicated parked test in Vehicle details sends standard 015C and then
+222666 to 18DA10F1, 18DA0EF1 and 18DA11F1. The original full probe still
+uses DA10 only. The [OBDb signal set](https://github.com/OBDb/Honda-ZR-V/blob/bfb4faa7eb60958b5edc7abf603d74d8f2ce6f7f/signalsets/v3/default.json)
+defines 8-bit fields at bit 88 and bit 112 after 62 26 66. Subtract 40 from
+data[11] and data[14]. The [2025 support file](https://github.com/OBDb/Honda-ZR-V/blob/bfb4faa7eb60958b5edc7abf603d74d8f2ce6f7f/tests/test_cases/2025/command_support.yaml)
+lists all three targets as unsupported for this request. NO DATA alone cannot distinguish
+a missing signal from an adapter issue. A negative reply 7F 22 31 indicates that the
+module rejected that request as out of range.
+
+The regression tests use the first reply prefixes from the
+[2015 Civic](https://github.com/OBDb/Honda-Civic/blob/590ddbf3c8fe0f58f1ad75ad77d03067072c8447/tests/test_cases/2015/commands/DA10.10.222666.yaml)
+and [2012 Accord](https://github.com/OBDb/Honda-Accord/blob/49797004d4be0f5361e573b5f276e456d766d5a8/tests/test_cases/2012/commands/DA11.11.222666.yaml).
+The two layouts differ. Keep both candidates out of telemetry used for alerts,
+live temperature and trip logs until an independent engine oil reading confirms
+a specific ZR-V layout across multiple temperatures.
+
+## Original research
+
 Written 2026-12-18. Target: **2025 Honda ZR-V 1.5 turbo petrol (Saudi)**,
 ISO 15765-4 CAN 29-bit 500 kbaud, generic ELM327 "v2.1" clone (`OBDII`,
 ATRV uncalibrated). Standard Mode 01 baseline: see `SUPPORTED_PIDS.md`

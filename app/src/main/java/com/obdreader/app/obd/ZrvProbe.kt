@@ -180,11 +180,7 @@ object ZrvProbe {
         Probe("mode06_a4", "Misfire سلندر 3 (خدمة 06)", "Misfire cylinder 3 (service 06)", null, "06A4", "المفروض صفر/صغير", "Should be zero/small", minDataBytes = 7) { b -> mode06(b) },
         Probe("mode06_a5", "Misfire سلندر 4 (خدمة 06)", "Misfire cylinder 4 (service 06)", null, "06A5", "المفروض صفر/صغير", "Should be zero/small", minDataBytes = 7) { b -> mode06(b) },
         // Recorded unsupported on the 2025 petrol ZR-V; one cheap confirmation each.
-        Probe("oil_temp_absent", "حرارة الزيت (متوقع غير مدعومة)", "Oil temperature (expected unsupported)", 0x10, "222666",
-            "البحث بيقول غير مدعومة على ZR-V البنزين — الرفض هنا نتيجة متوقعة", "Research says unsupported on petrol ZR-V — refusal here is expected", minDataBytes = 12) { b ->
-            listOfNotNull(u(b, 8, 1)?.minus(40)?.let { t("مرشح أ: $it °C","Candidate A: $it °C") }, u(b, 11, 1)?.minus(40)?.let { t("مرشح ب: $it °C","Candidate B: $it °C") })
-                .joinToString(" · ").ifEmpty { null }
-        },
+        ZrvOil.probe(0x10),
         Probe("maint_absent", "بيانات الصيانة Maintenance Minder (متقدم — لا رد على العربية دي)", "Maintenance Minder data (advanced — no reply on this car)", 0x60, "227060",
             "لا رد مؤكد على العربية دي 2026-12-18 — محاولة واحدة بس من غير إعادة", "Confirmed no reply on this car 2026-12-18 — one attempt only, no retry", knownNoResponse = true) { b -> rawOnly(b) },
     )

@@ -1,5 +1,11 @@
 # ZR-V Health changelog
 
+## 2.16.16
+
+- Open Vehicle details while parked and select Honda engine oil temperature test. The optional read-only test checks standard PID 015C and Honda request 222666 at DA10, DA0E and DA11.
+- Correct both Honda engine oil offsets to data bytes 11 and 14 after the reply header. Incomplete replies cannot produce candidate temperatures. The test distinguishes no reply, module refusals and uncertain values.
+- The available 2025 ZR-V sample lists all three Honda requests as unsupported. Unverified candidates stay out of the dashboard, warnings and trip history. Standard engine oil readings remain available where supported.
+
 ## 2.16.15
 
 - My trips now supports manual selection and chronological merge, review before applying, unmerge and undo of the last edit. Edits are private to this installation. Original recordings and drive-history totals stay unchanged.
