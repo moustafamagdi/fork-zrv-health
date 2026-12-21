@@ -1,5 +1,15 @@
 # ZR-V Health changelog
 
+## 2.16.18
+
+- Compare two saved recordings in My trips. Original trips whose start and finish are each within 500 metres of the current endpoints appear first when GPS is available. Compare duration, distance, estimated fuel, fuel coverage, consumption and mean temperatures. Nearby endpoints do not guarantee identical routes.
+- Tap the synchronized speed, RPM and estimated fuel flow plots to seek on the replay clock. Each series has its own scale. Missing data and breaks between recordings interrupt the lines.
+- Open Weekly report in My trips or Vehicle details for the current vehicle's last seven calendar days and the preceding seven. See driving and idle time, distance, estimated fuel, fuel coverage, cold starts and recorded time at or above 100 °C for coolant and CVT. The report uses saved drive history, so replay edits do not double count trips.
+- Vehicle details shows a time-stamped snapshot offline. The app saves fresh available sensor readings locally every five seconds during real connections. No GPS is included in the snapshot. Demo and replay do not replace it.
+- With driving alerts and notification permission enabled, a recording warns once when a previously reporting sensor stays unavailable for 15 seconds after its freshness window. The warning resets after recovery. Intentional diagnostic pauses are excluded.
+- Re-enter the dashboard range and matching average after at least 10 recorded kilometres to refine the estimate. Comparable intervals adjust future range consumption by at most 20 percent relative to the unadjusted estimate. The reference is per vehicle. Fill-ups, manual fuel-level resets or clearing the reference start a new learning period. The adjustment does not change fuel litres or reserve warnings. The instrument cluster is not read directly.
+- Includes the temperature charts and dashboard reference controls first distributed locally in 2.16.17.
+
 ## 2.16.17
 
 - Open My trips and scroll below the live readings for a temperature chart. Tap the chart to seek. Coolant, CVT fluid and engine oil use separate colors. Lines break at missing samples, recording boundaries and gaps longer than two seconds.

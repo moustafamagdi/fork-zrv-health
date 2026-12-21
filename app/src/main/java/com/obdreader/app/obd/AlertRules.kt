@@ -10,7 +10,7 @@ package com.obdreader.app.obd
  */
 class AlertRules {
 
-    enum class Kind { COOLANT_HOT, OIL_HOT, NOT_CHARGING, BATTERY_LOW, OVERCHARGING, NEW_CODE, FUEL_RESERVE }
+    enum class Kind { COOLANT_HOT, OIL_HOT, NOT_CHARGING, BATTERY_LOW, OVERCHARGING, NEW_CODE, FUEL_RESERVE, SIGNAL_GAP }
 
     data class Alert(val kind: Kind, val title: String, val text: String, val code: String? = null)
 

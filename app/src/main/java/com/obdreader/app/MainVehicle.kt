@@ -70,7 +70,18 @@ internal fun MainActivity.vehicleTools() {
                 (ZrvStore.fillUps(prefs).lastOrNull { it.fullTank }?.let { date(it.atMs) } ?: "—"))
             append(t("أعد فتح التفاصيل لتحديث القراءات", "Reopen for updated readings"))
         }
+        if (!state.isConnected) VehicleSnapshot.parse(prefs.getString(VehicleSnapshot.KEY,null))?.let { v ->
+            fun value(x: Double?,unit: String) = if (x == null) "—" else "\u2066" + number(x) + " " + unit + "\u2069"
+            sheetNote(body, listOf(
+                t("آخر قراءات محفوظة · ","Last saved readings · ") + date(v.time),
+                t("مياه التبريد","Coolant") + "  " + value(v.coolant,"°C"),
+                t("زيت الفتيس CVT","CVT fluid") + "  " + value(v.cvt,"°C"),
+                t("زيت المحرك","Engine oil") + "  " + value(v.oil,"°C"),
+                value(v.volts,"V") + "   ·   " + value(v.speed,"km/h") + "   ·   " + value(v.rpm,"RPM")
+            ).joinToString("\n"))
+        }
         sheetNote(body, report)
+        action(t("التقرير الأسبوعي","Weekly report")) { weeklyReport() }
         action(t("فحص حرارة زيت المحرك · هوندا", "Honda engine oil temperature test")) { oilTemperatureTest() }
         action(t("ضبط مدى التابلوه بالكيلومتر","Set dashboard range in km")) { zrvRangeDialog() }
         action(t("سجل الوقود", "Fuel journal")) { fuelJournal() }
@@ -241,4 +252,36 @@ private fun MainActivity.driveReceipt(trip: TripSummary) {
             }
         }
     }
+}
+
+internal fun MainActivity.weeklyReport() {
+    val calendar = java.util.Calendar.getInstance()
+    val end = calendar.timeInMillis+1
+    calendar.set(java.util.Calendar.HOUR_OF_DAY,0)
+    calendar.set(java.util.Calendar.MINUTE,0)
+    calendar.set(java.util.Calendar.SECOND,0)
+    calendar.set(java.util.Calendar.MILLISECOND,0)
+    calendar.add(java.util.Calendar.DAY_OF_MONTH,-6)
+    val start = calendar.timeInMillis
+    calendar.add(java.util.Calendar.DAY_OF_MONTH,-7)
+    val trips = ZrvStore.trips(prefs)
+    val recent = DriveWeek(trips,start,end)
+    val prior = DriveWeek(trips,calendar.timeInMillis,start)
+    fun show(week: DriveWeek) = if (week.count == 0) t("مفيش رحلات محفوظة","No trips saved") else buildString {
+        appendLine(t("الرحلات ","Trips ") + week.count + "   ·   " + number(week.km) + " km")
+        appendLine(t("قيادة / خمول بالدقائق ","Driving / idle minutes ") + week.minutes + " / " + week.idle)
+        appendLine(t("الوقود التقديري ","Estimated fuel ") + number(week.fuel) + " L")
+        appendLine(t("متوسط الاستهلاك ","Average ") + number(week.average) + " L/100 km")
+        appendLine(t("مسافة ببيانات وقود ","Fuel coverage ") + number(week.measuredKm) + " km")
+        appendLine(t("تشغيل بارد ","Cold starts ") + week.cold)
+        appendLine(t("مياه التبريد عند 100° أو أعلى ","Coolant at or above 100°C ") + week.coolantHot + " s")
+        append(t("زيت CVT عند 100° أو أعلى ","CVT at or above 100°C ") +
+            if (week.cvtSeconds > 0) week.cvtHot.toString()+" s" else t("غير مسجل","No data"))
+    }
+    val report = t("آخر 7 أيام حتى الآن","Last 7 days so far") + "\n" + show(recent) +
+        "\n\n" + t("السبعة أيام السابقة","Previous 7 days") + "\n" + show(prior) +
+        "\n\n" + t("من سجل السيارة الحالية فقط. غياب القراءات لا يؤكد سلامة السيارة.",
+            "Based on this vehicle’s recorded trips. Missing samples cannot establish vehicle health.")
+    MaterialAlertDialogBuilder(this).setTitle(t("التقرير الأسبوعي","Weekly report"))
+        .setMessage(report).setPositiveButton(android.R.string.ok,null).show()
 }

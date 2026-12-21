@@ -456,10 +456,11 @@ internal fun MainActivity.zrvRangeDialog() {
         setTextColor(themeColor(R.attr.obdTextSecondary))
         val last = saved?.let {
             val date = SimpleDateFormat("d MMM HH:mm",Locale.getDefault()).format(Date(it.atMs))
-            zt("آخر إدخال","Last entry") + "  " + date + "\n\u2066" + it.km + " km  ·  " + fmt(it.l100) + " L/100 km\u2069\n\n"
+            zt("مقارنات المعايرة","Calibration intervals") + "  " + it.observations + "  ·  ×" + fmt(it.gain,2) + "\n" +
+                zt("آخر إدخال","Last entry") + "  " + date + "\n\u2066" + it.km + " km  ·  " + fmt(it.l100) + " L/100 km\u2069\n\n"
         }.orEmpty()
-        text = last + zt("المدى والمتوسط بيتحدثوا من القيادة المسجلة. اكتب مسافة Trip A لو المتوسط لنفس الرحلة، وإلا بنفترض 100 كم كبداية. حدّث الأرقام بعد التفويل أو تصفير الرحلة أو القيادة من غير اتصال.",
-            "Both estimates update with recorded driving. Enter Trip A distance only if its average matches. Otherwise we use a 100 km starting weight. Refresh after refuelling, trip reset or unrecorded driving.")
+        text = last + zt("أدخل القراءات بعد 10 كم أو أكتر لتحسين تقدير المدى. اكتب مسافة Trip A لو المتوسط لنفس الرحلة، وإلا بنفترض 100 كم كبداية. حدّث الأرقام بعد التفويل أو تصفير الرحلة أو القيادة من غير اتصال.",
+            "Re-enter readings after at least 10 km to refine range. Enter Trip A distance only if its average matches. Otherwise we use a 100 km starting weight. Refresh after refuelling, trip reset or unrecorded driving.")
     }
     fun caption(field: EditText) = TextView(this).apply {
         text = field.hint

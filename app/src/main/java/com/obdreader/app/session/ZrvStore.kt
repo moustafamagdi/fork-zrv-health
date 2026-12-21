@@ -68,6 +68,7 @@ object ZrvStore {
     fun setDashRange(prefs: SharedPreferences, km: Int, l100: Double, tripKm: Double?) {
         val total = estTotalRaw(prefs)
         val reference = DashRange(km,l100,total,System.currentTimeMillis(),pairedKm(prefs),tripKm)
+            .learn(dashRange(prefs),correction(prefs))
         prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL,total.toString())
             .putString(DashRange.DISTANCE,reference.distanceStart.toString())
             .putString(DashRange.KEY,reference.encode()).apply()

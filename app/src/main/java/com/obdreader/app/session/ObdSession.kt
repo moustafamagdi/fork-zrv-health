@@ -665,6 +665,7 @@ object ObdSession {
     /** True while the experimental Honda probe runs: live polling waits so nothing interleaves. */
     @Volatile private var hondaProbeActive = false
     /** True while the address search runs: live polling waits so the sweep setup stays put. */
+    val sensorsPaused get() = hondaProbeActive || addressScanActive
     @Volatile private var addressScanActive = false
     private val chargingWatch = ChargingStatus.Watch()
     private val batteryWatch = com.obdreader.app.obd.BatteryCheck.Watch()

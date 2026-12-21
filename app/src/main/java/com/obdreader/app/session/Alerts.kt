@@ -13,6 +13,8 @@ import androidx.core.app.NotificationCompat
 import com.obdreader.app.HomeActivity
 import com.obdreader.app.R
 import com.obdreader.app.obd.AlertRules
+import com.obdreader.app.obd.SignalWatch
+import com.obdreader.app.obd.VehicleSnapshot
 import com.obdreader.app.obd.DtcLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,48 @@ object Alerts {
         AppPrefs.applyUnits(AppPrefs.of(app))
         createChannel(app)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope.launch {
+            val prefs = AppPrefs.of(app)
+            var watch = SignalWatch()
+            var recording: String? = null
+            var savedAt = 0L
+            var owner: String? = null
+            while (true) {
+                kotlinx.coroutines.delay(1000)
+                val state = ObdSession.state.value
+                val car = prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE,null)
+                if (!state.isConnected || state.isDemo || ObdSession.sensorsPaused) {
+                    recording = null
+                    savedAt = 0
+                    continue
+                }
+                val now = SystemClock.elapsedRealtime()
+                fun fresh(pid: String): Double? {
+                    val ts = state.sampledAt[pid] ?: return null
+                    return state.readings[pid]?.takeIf { it.isFinite() && now-ts in 0..15000L }
+                }
+                val v = VehicleSnapshot(System.currentTimeMillis(),fresh("05") ?: fresh("67"),
+                    ObdSession.freshCvt(),fresh("5C"),ObdSession.trustedVoltage(mapOf(
+                        "42" to fresh("42"),ObdSession.VOLTAGE_KEY to fresh(ObdSession.VOLTAGE_KEY))),
+                    fresh("0D"),fresh("0C"))
+                val signals = listOf("RPM" to v.rpm,"km/h" to v.speed,
+                    AppLanguage.t("مياه التبريد","Coolant") to v.coolant,"CVT" to v.cvt,
+                    AppLanguage.t("زيت المحرك","Engine oil") to v.oil)
+                    .filter { it.second != null }.map { it.first }.toSet()
+                if (signals.isNotEmpty() && (savedAt == 0L || owner != car || now-savedAt >= 5000L)) {
+                    prefs.edit().putString(VehicleSnapshot.KEY,v.encode()).apply()
+                    savedAt = now
+                    owner = car
+                }
+                val file = LogRecorder.active.value?.file?.name
+                if (recording != file) { watch = SignalWatch(); recording = file }
+                if (file == null) continue
+                val missing = watch.check(now,signals)
+                if (missing.isNotEmpty()) notify(app,AlertRules.Alert(AlertRules.Kind.SIGNAL_GAP,
+                    AppLanguage.t("انقطاع قراءات أثناء التسجيل","Recording signal gap"),
+                    missing.joinToString(" · ") + AppLanguage.t(" · لم تصل قراءة حديثة"," · No recent reading")))
+            }
+        }
         scope.launch {
             var last: ObdSession.Phase? = null
             var lastCodes: ObdSession.Codes? = null

@@ -128,6 +128,7 @@ internal class TripViewer(private val a: MainActivity) {
         body.label(t("تسجيلات على الموبايل · الأحدث أولاً", "Local recordings · Newest first"))
         val controls = body.row()
         controls.action(t("سجل الرحلات", "History")) { a.showHistory() }
+        controls.action(t("تقرير أسبوعي","Weekly report")) { a.weeklyReport() }
         controls.action(t("تحديث", "Refresh"),primary=true) { show(true) }
         body.label(t("افتح تسجيل لعرض المسار والقراءات. فعّل حفظ المسار قبل الرحلة لحفظ إحداثياتها.",
             "Open a recording for replay. Turn on route saving before a drive to include its GPS track."),14)
@@ -323,6 +324,68 @@ internal class TripViewer(private val a: MainActivity) {
         }
     }
 
+    private fun compare(body: LinearLayout, current: TripPlan, trip: TripReplay) {
+        a.lifecycleScope.launch {
+            val files = withContext(Dispatchers.IO) { library.files() }
+            val options = library.plans(files).filter { it != current && LogRecorder.active.value?.file?.name !in it.names }
+            if (options.isEmpty()) {
+                a.toast(t("محتاج رحلة تانية للمقارنة","Save another trip to compare"))
+                return@launch
+            }
+            val start = trip.frames.first().fix
+            val end = trip.frames.last().fix
+            val nearby = withContext(Dispatchers.IO) {
+                options.filter { p ->
+                    if (!p.original || start == null || end == null) return@filter false
+                    val edge = runCatching { library.edge(files.getValue(p.names.single())) }.getOrNull()
+                    edge?.start != null && edge.end != null && Route.metres(start,edge.start) < 500 &&
+                        Route.metres(end,edge.end) < 500
+                }.toSet()
+            }
+            if (!body.isAttachedToWindow) return@launch
+            val sorted = options.sortedByDescending { it in nearby }
+            val labels = sorted.map {
+                (if (it in nearby) t("بداية ونهاية قريبة · ","Nearby endpoints · ") else "") + describe(it,files)
+            }
+            MaterialAlertDialogBuilder(a).setTitle(t("اختار رحلة للمقارنة","Choose a trip to compare"))
+                .setItems(labels.toTypedArray()) { _,index ->
+                    a.lifecycleScope.launch comparison@{
+                        val other = withContext(Dispatchers.IO) { runCatching { library.read(sorted[index]) }.getOrNull() }
+                        if (!body.isAttachedToWindow) return@comparison
+                        if (other == null) {
+                            a.toast(t("تعذر فتح الرحلة","Cannot open trip"))
+                            return@comparison
+                        }
+                        val grid = column().apply { setPadding(dp(12),dp(10),dp(12),dp(16)) }
+                        grid.label(labels[index],14)
+                        fun row(title: String, first: String, second: String) {
+                            val line = grid.row()
+                            line.label(title,13,false,1.4f)
+                            for (v in listOf(first,second)) line.label(v,13,true,1f).gravity = Gravity.CENTER
+                        }
+                        row("",t("الحالية","Current"),t("المختارة","Selected"))
+                        val both = listOf(trip,other)
+                        fun pair(label: String, get: (TripReplay)->String) =
+                            row(label,ltr(get(trip)),ltr(get(other)))
+                        pair(t("المسافة","Distance")+" km") { format(it.distanceKm.takeIf { _ -> it.average != null },1) }
+                        pair(t("التسجيل","Recorded")) { clock(it.recorded) }
+                        pair(t("الوقود","Fuel")+" L") { format(it.frames.last().litres,2) }
+                        pair("L/100 km") { format(it.consumption,1) }
+                        pair(t("تغطية الوقود","Fuel coverage")) { clock(it.fuelSeconds) }
+                        val stats = both.map { TripHeat(it).data }
+                        for ((sensor,name) in listOf(Temperature.COOLANT to t("المياه","Coolant"),
+                            Temperature.CVT to "CVT",Temperature.OIL to t("زيت المحرك","Oil"))) {
+                            row(name+" °C",format(stats[0][sensor]?.mean,1),format(stats[1][sensor]?.mean,1))
+                        }
+                        grid.label(t("الحرارة متوسط العينات. الوقود تقديري حسب التغطية.",
+                            "Temperatures are sample means. Estimated fuel depends on coverage."),13)
+                        MaterialAlertDialogBuilder(a).setTitle(t("مقارنة الرحلات","Trip comparison"))
+                            .setView(ScrollView(a).apply { addView(grid) }).setPositiveButton(android.R.string.ok,null).show()
+                    }
+                }.show()
+        }
+    }
+
     private fun render(body: LinearLayout, trip: TripReplay, file: File, plan: TripPlan) {
         val map = if (trip.segments.isNotEmpty()) TripMap(a,trip) else null
         val controls = body.row()
@@ -382,12 +445,14 @@ internal class TripViewer(private val a: MainActivity) {
         val instant = metric(t("استهلاك لحظي","Instant economy"))
         val heatData = TripHeat(trip)
         val chart = TripHeatChart(a,heatData)
+        val driveChart = DriveChart(a,heatData)
         var elapsed = 0.0
         var rate = 1
         var last = -1
         fun seekTo(seconds: Double) {
             elapsed = seconds.coerceIn(0.0,trip.duration)
             chart.seconds = elapsed
+            driveChart.seconds = elapsed
             seek.progress = (elapsed / maxOf(0.001,trip.duration)*seek.max).roundToInt()
             val i = trip.indexAt(elapsed)
             val f = trip.frames[i]
@@ -487,6 +552,15 @@ internal class TripViewer(private val a: MainActivity) {
             body.label(t("المتوسط محسوب من العينات المسجلة لكل حساس فقط.",
                 "Means include only recorded samples for each sensor."),13)
         } else body.label(t("مفيش درجات حرارة مسجلة في الرحلة دي.","No temperature samples on this trip."))
+        body.label(t("السرعة ودوران المحرك والوقود","Speed, RPM and fuel flow"),18,true)
+        driveChart.contentDescription = t("اضغط لاختيار وقت الرحلة","Tap to select trip time")
+        driveChart.select = { pause(); seekTo(it) }
+        body.addView(driveChart,-1,dp(294))
+        body.label(t("اضغط لاختيار الوقت. لكل منحنى مقياسه الخاص.","Tap to seek. Each plot has its own scale."),13)
+        body.row().action(t("مقارنة برحلة أخرى","Compare another trip"),primary=true) {
+            pause()
+            compare(body,plan,trip)
+        }
         body.label(t("ملخص الرحلة","Trip summary"),19,true)
         editing.action(t("تقسيم عند الوقت الحالي","Split at current time"),primary=true) {
             pause()
