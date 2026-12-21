@@ -121,6 +121,8 @@ object BackupFile {
         "zrv_fuel_est_total" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
         "zrv_fuel_level_base" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..FuelLevel.TANK_LITRES } == true },
         "zrv_fuel_level_anchor_est" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
+        DashRange.DISTANCE to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
+        DashRange.KEY to text(150) { DashRange.parse(it) != null },
         "zrv_fuel_reserve_bars" to int(0..FuelReserve.MAX_BARS),
         "zrv_odometer" to text(160) { OdometerEstimate.decode(it)?.encode() == it },
         "zrv_oil_calibration" to text(160) { OilCalibration.decode(it)?.encode() == it },

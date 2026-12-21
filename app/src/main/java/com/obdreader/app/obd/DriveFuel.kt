@@ -1,11 +1,14 @@
 package com.obdreader.app.obd
 
 /** One raw fuel counter per drive. Checkpoints replace the absolute total, never add it twice. */
-class DriveFuel(val vehicle: String?, val demo: Boolean, private val initial: Double) {
-    var total = initial
+class DriveFuel(val vehicle: String?, val demo: Boolean, private val initial: Double, private val startKm: Double = 0.0) {
+    @Volatile var pairedKm = startKm
+        private set
+    @Volatile var total = initial
         private set
     private var finished = false
-    fun update(raw: Double) {
+    fun update(raw: Double, km: Double = 0.0) {
+        if (!demo && !finished && km.isFinite() && km >= 0) pairedKm = maxOf(pairedKm,startKm+km)
         if (!demo && !finished && raw.isFinite() && raw >= 0) total = maxOf(total, initial + raw)
     }
     fun finish(raw: Double): Double? {

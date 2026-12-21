@@ -492,7 +492,7 @@ object DriveScorer {
                     fuelTracker.update(s.timeMs, latest["10"], latest["24"], s.value, latest["0C"],
                         latest["04"], latest["70"], latest["05"], ObdSession.freshCvt() ?: latest[com.obdreader.app.obd.MakerLive.TRANS_TEMP])
                     val snap = fuelTracker.snapshot()
-                    if (!demoTrip) appContext?.let { ZrvStore.sample(AppPrefs.of(it), snap.litresRaw, s.timeMs) }
+                    if (!demoTrip) appContext?.let { ZrvStore.sample(AppPrefs.of(it), snap.litresRaw, s.timeMs, fuelTracker.pairedKm) }
                     val correction = appContext?.let { ZrvStore.correction(AppPrefs.of(it)) } ?: 1.0
                     _liveFuel.value = LiveFuel(
                         com.obdreader.app.obd.FuelMath.flowLph(latest["10"], latest["24"], correction),

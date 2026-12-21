@@ -547,6 +547,7 @@ open class MainActivity : AppCompatActivity() {
                 "$b bars (${String.format(Locale.US, "%.1f", com.obdreader.app.obd.FuelLevel.litresForBars(b))} L)") }.toTypedArray()
             MaterialAlertDialogBuilder(this)
                 .setTitle(lt("شرطات البنزين في التابلوه", "Fuel bars on the dashboard"))
+                .setNeutralButton(lt("ضبط مدى التابلوه","Set dashboard range")) { _,_ -> zrvRangeDialog() }
                 .setItems(labels) { _, which ->
                     com.obdreader.app.session.ZrvStore.setFuelBars(prefs, which)
                     renderFuel()

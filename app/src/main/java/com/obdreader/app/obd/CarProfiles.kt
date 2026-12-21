@@ -32,7 +32,7 @@ object CarProfiles {
     /** The settings each car keeps for itself (the names AppPrefs and MainActivity save them under). */
     val OWNERSHIP = setOf(
         "zrv_fillups", "zrv_fill_revisions", "zrv_last_fill_anchor", "zrv_fuel_price", "zrv_fuel_est_total", "zrv_fuel_level_base",
-        "zrv_fuel_level_anchor_est", "zrv_fuel_reserve_bars", "zrv_odometer",
+        DashRange.KEY, DashRange.DISTANCE, "zrv_fuel_level_anchor_est", "zrv_fuel_reserve_bars", "zrv_odometer",
         "zrv_maint_items", "zrv_maint_history", "zrv_maint_profile", "zrv_oil_calibration",
     )
 

@@ -74,6 +74,8 @@ class FuelTripTracker {
     private var lastSpeed: Double? = null
     private var litres = 0.0
     private var idleLitres = 0.0
+    var pairedKm = 0.0
+        private set
     private var distanceKm = 0.0
     private var engineMs = 0L
     private var idleMs = 0L
@@ -88,7 +90,7 @@ class FuelTripTracker {
 
     fun reset() {
         lastMs = -1; lastFlow = null; lastSpeed = null
-        litres = 0.0; idleLitres = 0.0; distanceKm = 0.0
+        litres = 0.0; idleLitres = 0.0; distanceKm = 0.0; pairedKm = 0.0
         engineMs = 0; idleMs = 0; highLoadMs = 0; hotMs = 0; cvtMs = 0; cvtHotMs = 0; cvtVeryHotMs = 0
         lambdaMissingMs = 0; mafMissingMs = 0; firstCoolant = null
     }
@@ -111,6 +113,8 @@ class FuelTripTracker {
             if (flow == null || lastFlow == null) mafMissingMs += dt
             else {
                 val used = (flow + lastFlow!!) / 2.0 * (dt / 3_600_000.0)
+                if (speedKmh != null && lastSpeed != null)
+                    pairedKm += (speedKmh+lastSpeed!!)/2.0 * (dt/3_600_000.0)
                 litres += used
                 if ((speedKmh ?: 0.0) < 3.0) idleLitres += used
             }

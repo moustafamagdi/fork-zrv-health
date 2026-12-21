@@ -1,5 +1,12 @@
 # ZR-V Health changelog
 
+## 2.16.17
+
+- Open My trips and scroll below the live readings for a temperature chart. Tap the chart to seek. Coolant, CVT fluid and engine oil use separate colors. Lines break at missing samples, recording boundaries and gaps longer than two seconds.
+- See each sensor's minimum, arithmetic mean and maximum in Celsius for the selected trip, including merged and split views. Missing samples do not count as zero.
+- Set a dashboard range reference in kilometres and its average consumption in L/100 km from Vehicle details, the gauge or the reserve dialog. Both estimates update with recorded fuel and matching distance. Enter the corresponding trip distance for a cumulative average, or leave it blank to use a 100 km starting weight. Reset the reference after resetting the trip meter. Personal reserve warnings remain independent. It cannot account for driving while disconnected or reproduce changes in the car's own estimate.
+- The reference is stored per car. Update it after an unrecorded drive. Recording a fill-up or resetting the fuel gauge bars clears it. Changing the reserve warning leaves it intact.
+
 ## 2.16.16
 
 - Open Vehicle details while parked and select Honda engine oil temperature test. The optional read-only test checks standard PID 015C and Honda request 222666 at DA10, DA0E and DA11.

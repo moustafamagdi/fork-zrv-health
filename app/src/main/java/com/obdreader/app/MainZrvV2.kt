@@ -72,6 +72,9 @@ internal fun MainActivity.showZrvV2Cards() {
     } else {
         lines += zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
     }
+    ZrvStore.dashEstimate(prefs)?.km?.let {
+        lines += zt("مدى تقديري من التابلوه · ${fmt(it,0)} كم","Dash-based estimate · ${fmt(it,0)} km")
+    }
     FuelAverages.recentL100(ZrvStore.trips(prefs))?.let {
         lines += zt("متوسط آخر رحلات مسجلة: ${fmt(it)} لتر/100كم (تقديري)","Average of recent recorded trips: ${fmt(it)} L/100 km (estimated)")
     }
@@ -86,8 +89,8 @@ internal fun MainActivity.showZrvV2Cards() {
         lines += zt("البنزين: ${fmt(level.litres)} لتر · التفويلة الجاية ≈ ${fmt(toFull)} لتر","Fuel: ${fmt(level.litres)} L · next fill ≈ ${fmt(toFull)} L")
         val avgL100 = FuelAverages.recentL100(ZrvStore.trips(prefs)) ?: 8.0
         com.obdreader.app.obd.FuelReserve.ranges(level.litres, avgL100, ZrvStore.reserveBars(prefs))?.let { r ->
-            lines += zt("المدى الكامل على التنك: حوالي ${fmt(r.fullRangeKm, 0)} كم · المدى قبل الاحتياطي: حوالي ${fmt(r.usableRangeKm, 0)} كم (الاحتياطي ${r.reserveBars} شرطة = ${fmt(r.reserveLitres)} لتر ≈ ${fmt(r.reserveRangeKm, 0)} كم، ومدى العربية عادة بيستبعده)",
-                "Estimated range to empty: about ${fmt(r.fullRangeKm, 0)} km · usable before reserve: about ${fmt(r.usableRangeKm, 0)} km (reserve ${r.reserveBars} bars = ${fmt(r.reserveLitres)} L ≈ ${fmt(r.reserveRangeKm, 0)} km, which the car's range display usually excludes)")
+            lines += zt("المدى الكامل على التنك: حوالي ${fmt(r.fullRangeKm, 0)} كم · المدى قبل الاحتياطي: حوالي ${fmt(r.usableRangeKm, 0)} كم (الاحتياطي ${r.reserveBars} شرطة = ${fmt(r.reserveLitres)} لتر ≈ ${fmt(r.reserveRangeKm, 0)} كم، للتنبيه فقط)",
+                "Estimated range to empty: about ${fmt(r.fullRangeKm, 0)} km · usable before reserve: about ${fmt(r.usableRangeKm, 0)} km (reserve ${r.reserveBars} bars = ${fmt(r.reserveLitres)} L ≈ ${fmt(r.reserveRangeKm, 0)} km, for alerts only)")
             when (r.state) {
                 com.obdreader.app.obd.FuelReserve.State.IN_RESERVE ->
                     lines += zt("⚠ دخلت الاحتياطي — فول دلوقتي عشان تحافظ عليه","⚠ You are into the reserve — refuel now to protect it")
@@ -194,7 +197,7 @@ private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: ()
         fun commit() {
             if (!form.isShowing) return
             form.dismiss()
-            val keys = listOf("zrv_fillups", "zrv_fill_revisions", "zrv_last_fill_anchor", "zrv_fuel_price", "zrv_fuel_level_base", "zrv_fuel_level_anchor_est", "zrv_odometer", "active_car")
+            val keys = listOf(com.obdreader.app.obd.DashRange.KEY, "zrv_fillups", "zrv_fill_revisions", "zrv_last_fill_anchor", "zrv_fuel_price", "zrv_fuel_level_base", "zrv_fuel_level_anchor_est", "zrv_odometer", "active_car")
             fun capture() = keys.associateWith { prefs.getString(it, null) }
             val before = capture()
             save()
@@ -444,13 +447,52 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
 }
 
 
+internal fun MainActivity.zrvRangeDialog() {
+    val saved = ZrvStore.dashRange(prefs)
+    val range = zrvField(zt("المدى الحالي على التابلوه (كم)","Current dashboard range (km)"), decimal=false)
+    val avg = zrvField(zt("متوسط التابلوه (لتر/100 كم)","Dashboard average (L/100 km)"))
+    val trip = zrvField(zt("مسافة الرحلة لنفس المتوسط (كم، اختياري)","Matching trip distance (km, optional)"))
+    val intro = TextView(this).apply {
+        setTextColor(themeColor(R.attr.obdTextSecondary))
+        val last = saved?.let {
+            val date = SimpleDateFormat("d MMM HH:mm",Locale.getDefault()).format(Date(it.atMs))
+            zt("آخر إدخال","Last entry") + "  " + date + "\n\u2066" + it.km + " km  ·  " + fmt(it.l100) + " L/100 km\u2069\n\n"
+        }.orEmpty()
+        text = last + zt("المدى والمتوسط بيتحدثوا من القيادة المسجلة. اكتب مسافة Trip A لو المتوسط لنفس الرحلة، وإلا بنفترض 100 كم كبداية. حدّث الأرقام بعد التفويل أو تصفير الرحلة أو القيادة من غير اتصال.",
+            "Both estimates update with recorded driving. Enter Trip A distance only if its average matches. Otherwise we use a 100 km starting weight. Refresh after refuelling, trip reset or unrecorded driving.")
+    }
+    fun caption(field: EditText) = TextView(this).apply {
+        text = field.hint
+        field.hint = null
+        field.id = View.generateViewId()
+        labelFor = field.id
+        setTextColor(themeColor(R.attr.obdTextPrimary))
+        setPadding(0,dp(14f).toInt(),0,0)
+    }
+    val builder = MaterialAlertDialogBuilder(this).setTitle(zt("ضبط مدى التابلوه","Dashboard range"))
+        .setView(zrvForm(intro,caption(range),range,caption(avg),avg,caption(trip),trip))
+    if (saved != null) builder.setNeutralButton(zt("مسح","Clear")) { _,_ ->
+        prefs.edit().remove(com.obdreader.app.obd.DashRange.KEY).apply()
+        showZrvV2Cards()
+    }
+    saveForm(builder, {
+        range.validNumber(3000.0,required=true,whole=true) && avg.validNumber(100.0,true,true) && trip.validNumber(999999.0,positive=true) &&
+            (trip.text.isBlank() || trip.num()!! >= 0.1 || run { trip.error = getString(R.string.vehicle_invalid); false }) &&
+            (avg.num()!! >= 0.1 || run { avg.error = getString(R.string.vehicle_invalid); false })
+    }) {
+        ZrvStore.setDashRange(prefs,range.num()!!.toInt(),avg.num()!!,trip.num())
+        showZrvV2Cards()
+    }
+}
+
 internal fun MainActivity.zrvReserveDialog() {
     val labels = (0..com.obdreader.app.obd.FuelReserve.MAX_BARS).map { b ->
         zt("$b شرطة (${fmt(com.obdreader.app.obd.FuelLevel.litresForBars(b))} لتر)" + if (b == ZrvStore.reserveBars(prefs)) " ✓" else "",
            "$b bars (${fmt(com.obdreader.app.obd.FuelLevel.litresForBars(b))} L)" + if (b == ZrvStore.reserveBars(prefs)) " ✓" else "")
     }.toTypedArray()
     com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-        .setTitle(zt("احتياطي البنزين اللي ما نلمسوش", "Fuel reserve to keep untouched"))
+        .setTitle(zt("احتياطي التنبيه فقط", "Warning reserve only"))
+        .setNeutralButton(zt("ضبط مدى التابلوه","Set dashboard range")) { _,_ -> zrvRangeDialog() }
         .setItems(labels) { _, which ->
             ZrvStore.setReserveBars(prefs, which)
             showZrvV2Cards()

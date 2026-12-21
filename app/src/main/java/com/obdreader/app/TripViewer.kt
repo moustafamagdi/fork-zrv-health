@@ -380,11 +380,14 @@ internal class TripViewer(private val a: MainActivity) {
         val used = metric(t("وقود تقديري","Estimated fuel"))
         val flow = metric(t("معدل الوقود","Fuel flow"))
         val instant = metric(t("استهلاك لحظي","Instant economy"))
+        val heatData = TripHeat(trip)
+        val chart = TripHeatChart(a,heatData)
         var elapsed = 0.0
         var rate = 1
         var last = -1
         fun seekTo(seconds: Double) {
             elapsed = seconds.coerceIn(0.0,trip.duration)
+            chart.seconds = elapsed
             seek.progress = (elapsed / maxOf(0.001,trip.duration)*seek.max).roundToInt()
             val i = trip.indexAt(elapsed)
             val f = trip.frames[i]
@@ -436,6 +439,54 @@ internal class TripViewer(private val a: MainActivity) {
         lateinit var speed: TextView
         speed = player.action("1×") { rate = if (rate == 16) 1 else rate*2; speed.text = a.getString(R.string.trip_rate,rate.toString()) }
         seekTo(0.0)
+        body.label(t("حرارة الرحلة","Trip temperatures") + "  ·  " + ltr("°C"),19,true)
+        val hasData = heatData.data.values.any { it != null }
+        if (hasData) {
+            val hint = t("اضغط على الرسم لاختيار الوقت. الفراغات فترات بلا قراءات.",
+                "Tap to seek. Gaps indicate missing readings.")
+            chart.contentDescription = hint
+            chart.select = { pause(); seekTo(it) }
+            body.addView(chart,-1,dp(202))
+            val current = body.label("",14,true).apply { gravity = Gravity.CENTER }
+            val sensors = heatData.data.filterValues { it != null }.keys
+            chart.update = { seconds ->
+                val frame = trip.frames[trip.indexAt(seconds)]
+                current.text = ltr(clock(seconds)) + "   ·   " + sensors.joinToString("   ·   ") {
+                    val name = when(it) {
+                        Temperature.COOLANT -> t("مياه","Coolant")
+                        Temperature.CVT -> "CVT"
+                        Temperature.OIL -> t("زيت المحرك","Oil")
+                    }
+                    val v = it.read(frame)?.takeIf { seconds+trip.start-frame.time <= 2 }
+                    name + " " + ltr(v?.let { temp -> format(temp) + "°" } ?: "—")
+                }
+            }
+            chart.update(0.0)
+            body.label(hint,13)
+            val grid = column().apply { setBackgroundColor(0xff13212c.toInt()) }
+            body.addView(grid,-1,-2)
+            fun tableRow(name: String, shade: Int, cells: List<String>) {
+                val line = grid.row()
+                line.label(name,14,true,1.55f).setTextColor(shade)
+                for (cell in cells) line.label(cell,14,true,1f).apply {
+                    gravity = Gravity.CENTER
+                    setTextColor(0xffe5eef5.toInt())
+                }
+            }
+            tableRow(t("الحساس","Sensor"),0xffc7d6df.toInt(),listOf(t("أقل","Min"),t("متوسط","Mean"),t("أعلى","Max")))
+            for ((sensor,stats) in heatData.data) {
+                val name = when (sensor) {
+                    Temperature.COOLANT -> t("مياه التبريد","Coolant")
+                    Temperature.CVT -> t("زيت CVT","CVT fluid")
+                    Temperature.OIL -> t("زيت المحرك","Engine oil")
+                }
+                if (stats == null) grid.label(name + t(" · غير مسجلة"," · Not recorded"),14).setTextColor(0xffb6c2cd.toInt())
+                else tableRow("● " + name,chart.shade(sensor),listOf(sensor.read(trip.frames[stats.low]),
+                    stats.mean,sensor.read(trip.frames[stats.high])).map { ltr(format(it,1)) })
+            }
+            body.label(t("المتوسط محسوب من العينات المسجلة لكل حساس فقط.",
+                "Means include only recorded samples for each sensor."),13)
+        } else body.label(t("مفيش درجات حرارة مسجلة في الرحلة دي.","No temperature samples on this trip."))
         body.label(t("ملخص الرحلة","Trip summary"),19,true)
         editing.action(t("تقسيم عند الوقت الحالي","Split at current time"),primary=true) {
             pause()

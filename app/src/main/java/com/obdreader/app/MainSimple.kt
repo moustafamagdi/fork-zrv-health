@@ -208,7 +208,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 consumption ?: st("الاستهلاك —", "Consumption —"),
                 oilPct?.let { st("عمر زيت المحرك $it%", "Oil life $it%") } ?: st("عمر زيت المحرك —", "Oil life —"),
             )
-            val distance = fuel?.ranges?.usableRangeKm?.toInt()?.toString() ?: "—"
+            val distance = fuel?.ranges?.usableRangeKm?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
             fun temp(value: Double?) = value?.let { String.format(Locale.US,"\u2066%.0f °C\u2069",it) }
                 ?: if (state.isConnected) st("غير متاحة","Unavailable") else "—"
             val temperatures = listOf(
@@ -218,7 +218,10 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             ).joinToString("\n") { (label, value) -> label + "    " + temp(value) }
             val line = temperatures + "\n" + parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
                 (if (fuel?.fallback == true) " · " + getString(R.string.vehicle_fallback) else "")
-            val details = line + "\n" + st("تفاصيل السيارة والسجلات", "Vehicle details and records")
+            val dash = ZrvStore.dashEstimate(prefs)?.let {
+                st("تقدير من التابلوه","Dash estimate") + String.format(Locale.US,"  \u2066%.0f km · %.1f L/100 km\u2069\n",it.km,it.l100)
+            }.orEmpty()
+            val details = dash + line + "\n" + st("تفاصيل السيارة والسجلات", "Vehicle details and records")
             if (summary.text != details) summary.text = details
             delay(2000)
         }

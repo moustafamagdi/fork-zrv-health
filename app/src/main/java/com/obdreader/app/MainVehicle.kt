@@ -72,6 +72,7 @@ internal fun MainActivity.vehicleTools() {
         }
         sheetNote(body, report)
         action(t("فحص حرارة زيت المحرك · هوندا", "Honda engine oil temperature test")) { oilTemperatureTest() }
+        action(t("ضبط مدى التابلوه بالكيلومتر","Set dashboard range in km")) { zrvRangeDialog() }
         action(t("سجل الوقود", "Fuel journal")) { fuelJournal() }
         val odo = ZrvStore.odometer(prefs)
         val due = Maintenance.nextDue(ZrvStore.maintItems(prefs), System.currentTimeMillis(), odo?.currentKm)
