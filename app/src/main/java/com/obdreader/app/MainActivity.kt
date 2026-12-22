@@ -757,7 +757,6 @@ open class MainActivity : AppCompatActivity() {
                         val trip = latest ?: savedTrip()
                         if (trip == null || trip.endedAt <= prefs.getLong(PREF_LAST_TRIP_SHOWN, 0L)) return@collect
                         prefs.edit().putString(PREF_LAST_TRIP, trip.encode()).putLong(PREF_LAST_TRIP_SHOWN, trip.endedAt).apply()
-                        com.obdreader.app.session.ZrvTelemetry.recordTrip(this@MainActivity, trip)
                         lastTripButton?.visibility = View.VISIBLE
                         historyButton?.visibility = View.VISIBLE
                         showTripSummary(trip, justEnded = true)
@@ -1087,9 +1086,6 @@ open class MainActivity : AppCompatActivity() {
         } else setStatus(status, s.title, s.detail)
         if (pageDiagnostics.visibility == View.VISIBLE) { showZrvHealth(s); showZrvV2Cards() } // ZR-V Health cards
         com.obdreader.app.session.GpsSpeed.observeObd(if (s.isConnected) s.readings[SPEED_KEY] else null)
-        com.obdreader.app.session.ZrvTelemetry.observeLive(this, s,
-            try { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" } catch (e: Exception) { "unknown" },
-            com.obdreader.app.session.AppPrefs.savedCar(prefs)?.label) // ZR-V telemetry live sessions (opt-in)
         updateButtons(connected = s.isConnected, busy = s.phase == ObdSession.Phase.CONNECTING || s.phase == ObdSession.Phase.WAITING)
         if (pageGraphs.visibility == View.VISIBLE) graphRate.setIfChanged(when {
             s.isConnected && s.rate > 0 -> String.format(Locale.US, lt("%.0f قراءة في الثانية من %s", "%.0f readings a second from %s"), s.rate, s.adapterName ?: lt("العربية", "the car"))

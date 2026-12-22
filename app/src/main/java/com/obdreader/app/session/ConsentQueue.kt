@@ -28,7 +28,7 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
         val tmp = File.createTempFile("event", ".tmp", directory)
         try {
             tmp.writeText(data)
-            if (!tmp.renameTo(File(directory, token + "-" + UUID.randomUUID() + ".json"))) return
+            if (!tmp.renameTo(File(directory, token + "-" + UUID.randomUUID() + ".json"))) throw java.io.IOException("Cannot persist event")
         } finally { tmp.delete() }
     }
 

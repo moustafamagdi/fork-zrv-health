@@ -1219,6 +1219,7 @@ object ObdSession {
      * aren't read every cycle: the ones in [focus] (graphed, or in a Dashboard readout) are, and the
      * rest take turns, a request's worth on every slow turn, so they don't slow the Dashboard down.
      */
+    val replies = com.obdreader.app.obd.ReplyWindow()
     private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid> = emptyList()) {
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
@@ -1228,6 +1229,7 @@ object ObdSession {
         val rateWindow = ArrayDeque<Long>()
         // Trouble codes are checked shortly after connecting and then every 30 seconds, so a code
         // that appears mid-drive shows up (and can raise an alert) without tapping Read codes.
+        replies.reset()
         var nextCodeCheck = SystemClock.elapsedRealtime() + FIRST_CODE_CHECK_MS
 
         while (currentCoroutineContext().isActive) {
@@ -1245,15 +1247,24 @@ object ObdSession {
                 val n = minOf(if (reads.multi) ElmClient.MAX_MULTI_PIDS else 1, extras.size)
                 (0 until n).map { extras[(nextExtra + it) % extras.size] }.also { nextExtra = (nextExtra + n) % extras.size }
             }
+            val priority = setOf("0D","0C","10","66")
             val wanted = pids.filter { p ->
                 when {
+                    p.hex in priority -> true
                     focused.isNotEmpty() -> p.hex in focused || cycle % 10 == 0
                     else -> p.fast || slowTurn
                 }
-            } + extras.filter { it.hex in focused } + turnTaking.filter { it.hex !in focused }
+            }.sortedByDescending { it.hex in priority } + extras.filter { it.hex in focused } + turnTaking.filter { it.hex !in focused }
             var answered = 0
             val now = { SystemClock.elapsedRealtime() }
-            val values = mutableMapOf<String, Double?>()
+            // Capture the reply instant, before slower requests finish this poll cycle.
+            val received = mutableMapOf<String, Long>()
+            val values = object : LinkedHashMap<String,Double?>() {
+                override fun put(key: String, value: Double?): Double? {
+                    if (value != null) received[key] = now()
+                    return super.put(key,value)
+                }
+            }
             try {
                 reads.read(c, wanted, values)
                 timeouts = 0
@@ -1262,12 +1273,16 @@ object ObdSession {
             }
 
             // Counted before missed replies are held back, so the ignition-off check sees every request.
+            replies.add(now()-roundStart,wanted.size,wanted.count { values[it.hex]!=null })
             val asked = values.size
             // Maker readings on screen (Gearbox temp), every couple of seconds. They're
             // left out of the ignition-off check, like the extra readings: a car may never answer them.
             values.putAll(readMakerLive(focused))
             // Stand-in readings take the place of the dashboard reading they stand in for.
-            standInFor.forEach { (from, to) -> if (from in values) values[to] = values.remove(from) }
+            standInFor.forEach { (from, to) -> if (from in values) {
+                values[to] = values.remove(from)
+                received[from]?.let { received[to] = it }
+            } }
             // A reading the car didn't answer keeps its last value for a couple of tries (one missed
             // reply is common); after that it's cleared, so the app says N/A instead of an old number.
             for (k in values.keys.toList()) {
@@ -1285,16 +1300,16 @@ object ObdSession {
             values.remove(Boost.BAROMETRIC.hex)?.let { lastBaro = it }
             if ("0B" in values) values[Boost.KEY] = values["0B"]?.let { Boost.from(it, lastBaro) }
             val t = now()
-            for ((k, v) in values) {
+            for ((k, v) in values.entries.sortedBy { received[it.key] ?: t }) {
                 if (v != null) {
                     answered++
-                    _samples.tryEmit(Sample(k, v, t))
+                    _samples.tryEmit(Sample(k, v, received[k] ?: t))
                     rateWindow.addLast(t)
                 }
             }
             while (rateWindow.isNotEmpty() && t - rateWindow.first() > 3000) rateWindow.removeFirst()
             val rate = rateWindow.size / 3.0
-            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { t }, rate = rate) }
+            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { received[it] ?: t }, rate = rate) }
 
             // A cycle that only asked for extra readings doesn't count: a car can list one it then
             // never answers, and that mustn't look like the ignition going off.

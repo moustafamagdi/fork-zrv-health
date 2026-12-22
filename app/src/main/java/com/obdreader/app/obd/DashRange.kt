@@ -4,7 +4,7 @@ package com.obdreader.app.obd
  * of gauge bars, tank capacity and the owner's low-fuel warning threshold. */
 data class DashRange(val km: Int, val l100: Double, val raw: Double, val atMs: Long,
                      val distanceStart: Double = 0.0, val tripKm: Double? = null,
-                     val gain: Double = 1.0, val observations: Int = 0) {
+                     val gain: Double = 1.0, val observations: Int = 0, val blocked: Boolean = false) {
     init {
         require(gain in 0.8..1.2 && observations in 0..10000)
         require(km in 0..3000 && l100 in 0.1..100.0 && raw in 0.0..1e8 && atMs > 0)
@@ -27,6 +27,7 @@ data class DashRange(val km: Int, val l100: Double, val raw: Double, val atMs: L
         if (previous == null || atMs <= previous.atMs || raw < previous.raw ||
             distanceStart < previous.distanceStart) return this
         val keep = copy(gain=previous.gain, observations=previous.observations)
+        if (previous.blocked) return keep
         val distance = distanceStart - previous.distanceStart
         val used = (raw-previous.raw)*FuelMath.clampFactor(correction)
         val observed = (previous.km*previous.l100 - km*l100)/100
@@ -40,15 +41,15 @@ data class DashRange(val km: Int, val l100: Double, val raw: Double, val atMs: L
             observations=(previous.observations+1).coerceAtMost(10000))
     }
 
-    fun encode() = listOf(km,l100,raw,atMs,distanceStart,tripKm ?: "",gain,observations).joinToString("|")
+    fun encode() = listOf(km,l100,raw,atMs,distanceStart,tripKm ?: "",gain,observations).joinToString("|") + if (blocked) "|1" else ""
     companion object {
         const val DISTANCE = "zrv_fuel_paired_km"
         const val KEY = "zrv_dashboard_range"
         fun parse(text: String?): DashRange? {
             val v = text?.split('|') ?: return null
-            if (v.size != 6 && v.size != 8) return null
+            if (v.size != 6 && v.size != 8 && !(v.size == 9 && v.last()=="1")) return null
             return runCatching { DashRange(v[0].toInt(),v[1].toDouble(),v[2].toDouble(),v[3].toLong(),v[4].toDouble(),v[5].takeIf { it.isNotEmpty() }?.toDouble(),
-                v.getOrNull(6)?.toDouble() ?: 1.0, v.getOrNull(7)?.toInt() ?: 0) }.getOrNull()
+                v.getOrNull(6)?.toDouble() ?: 1.0, v.getOrNull(7)?.toInt() ?: 0, v.size==9) }.getOrNull()
         }
     }
 }

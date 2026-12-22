@@ -199,6 +199,8 @@ class TripMap(context: Context, private val trip: TripReplay) : View(context) {
         paint.color = color
         c.drawCircle(px(i),py(i),size*d,paint)
     }
+    var layer = 0
+        set(value) { field = value; invalidate() }
     private fun drawPath(c: Canvas) {
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = 0xff9099a5.toInt()
@@ -214,7 +216,13 @@ class TripMap(context: Context, private val trip: TripReplay) : View(context) {
                 var last = part.first()
                 for (i in part) {
                     if (i != part.last() && abs(px(i)-px(last))+abs(py(i)-py(last)) < 1.5f) continue
-                    val v = trip.frames[i].speed
+                    val f = trip.frames[i]
+                    val v = when(layer) {
+                        1 -> f.flow?.times(20)
+                        2 -> f.coolant?.minus(40)?.times(4.0/3.0)
+                        3 -> f.cvt?.minus(20)?.times(2)
+                        else -> f.speed
+                    }
                     paint.color = if (outline) 0xff10202c.toInt() else when {
                         v == null -> Color.LTGRAY
                         v < 40 -> 0xff21d6bd.toInt()

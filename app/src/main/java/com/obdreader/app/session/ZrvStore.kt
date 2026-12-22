@@ -68,7 +68,7 @@ object ZrvStore {
     fun setDashRange(prefs: SharedPreferences, km: Int, l100: Double, tripKm: Double?) {
         val total = estTotalRaw(prefs)
         val reference = DashRange(km,l100,total,System.currentTimeMillis(),pairedKm(prefs),tripKm)
-            .learn(dashRange(prefs),correction(prefs))
+            .learn(dashRange(prefs)?.let { if (drive!=null && !DriveScorer.learningReady()) it.copy(blocked=true) else it },correction(prefs))
         prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL,total.toString())
             .putString(DashRange.DISTANCE,reference.distanceStart.toString())
             .putString(DashRange.KEY,reference.encode()).apply()
@@ -181,12 +181,13 @@ object ZrvStore {
      * A finished real trip: advance the estimated odometer by its distance and add its raw
      * estimated litres to the calibration total. Demo/replay trips never reach here.
      */
-    fun recordTrip(prefs: SharedPreferences, distanceKm: Double, litresRaw: Double) {
+    fun recordTrip(prefs: SharedPreferences, distanceKm: Double, litresRaw: Double, reliable: Boolean = true) {
         val counter = drive ?: return
         drive = null
         if (counter.vehicle != prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)) return
         val total = counter.finish(litresRaw) ?: return
         val e = prefs.edit()
+        if (!reliable) dashRange(prefs)?.let { e.putString(DashRange.KEY,it.copy(blocked=true).encode()) }
         odometer(prefs)?.let { e.putString(AppPrefs.ZRV_ODOMETER, it.advanced(distanceKm).encode()) }
         e.putString(AppPrefs.ZRV_FUEL_EST_TOTAL, total.toString())
         e.putString(DashRange.DISTANCE,counter.pairedKm.toString())

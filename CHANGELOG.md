@@ -1,5 +1,24 @@
 # ZR-V Health changelog
 
+## 2.16.19
+
+### Recording and fuel
+- Measure connected time with a monotonic clock across connected intervals. Keep it separate from speed coverage, movement and idling. Reset integration at disconnects and ignition pauses.
+- Prioritize speed, RPM and air flow even with a focused panel. Timestamp standard responses at receipt. Integrate speed and MAF-based fuel independently over intervals up to five seconds. Longer gaps stay uncounted. Use recent GPS speed when available on delayed speed replies. No new location permission.
+- Log sensor age in milliseconds before the optional route columns. Expire old values, avoid filling an intentionally blank fuel estimate from stale air flow and distinguish unknown speed from stopped fuel.
+- Skip adaptive dashboard learning over intervals with less than 90% speed or paired fuel coverage. Preserve the manual range reference, prior learned adjustment and reserve setting.
+
+### Trip review
+- Open My trips and select a recording. Review coverage, gap counts and missing seconds per recorded sensor, including missing readings and intervals over two seconds. Old files can contain repeated values without sensor timestamps.
+- Recalculate saved CSV files on open without changing source files, drive history, maintenance mileage or the original fuel ledger. Compare recorded speed distance and filtered GPS distance against a locally entered dashboard trip distance. GPS can be partial.
+- Separate estimated moving, stopped (below 3 km/h) and unclassified fuel. Jump from first recorded coolant and CVT temperature milestones to the synchronized charts. These milestones are descriptive, not safety limits.
+- Switch map colors between speed, fuel flow in L/h, coolant and CVT. Grey marks unavailable values. Automatically compare duration and consumption with up to five earlier recordings among the last 30 for the same car with nearby endpoints, similar distance and at least 90% coverage. Matching endpoints do not guarantee an identical route.
+- Vehicle details now shows a live adapter health panel with recent polling round times, slow rounds, response rate, sensor ages and upload queue counts.
+
+### Background sync
+- Capture opted-in snapshots from the connection session even when the dashboard is hidden. Queue minute batches and flush on disconnect. Retry unacknowledged batches using Android's network-constrained job, including on restart. The in-memory unfinished minute may be lost if the process is killed.
+- Queue eligible drive summaries on completion under the existing optional records consent. Send trip start/end separately from the time of summary creation. Keep local receipt states for recent original trips. A summary acknowledgement does not certify every live sample. No retroactive upload or GPS coordinates in telemetry.
+
 ## 2.16.18
 
 - Compare two saved recordings in My trips. Original trips whose start and finish are each within 500 metres of the current endpoints appear first when GPS is available. Compare duration, distance, estimated fuel, fuel coverage, consumption and mean temperatures. Nearby endpoints do not guarantee identical routes.

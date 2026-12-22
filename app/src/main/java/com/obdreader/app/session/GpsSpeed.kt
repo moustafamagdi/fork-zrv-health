@@ -44,6 +44,10 @@ object GpsSpeed {
     private val recentObd = ArrayDeque<Pair<Long, Double>>()
     @Volatile private var lastGpsMs = 0L
 
+    internal fun reliableSpeed(): Double? = _reading.value.takeIf {
+        it.running && SystemClock.elapsedRealtime()-lastGpsMs in 0..2000L
+    }?.gpsKmh?.takeIf { it in 0.0..300.0 }
+
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             val measuredAt = l.elapsedRealtimeNanos / 1_000_000
@@ -52,7 +56,7 @@ object GpsSpeed {
             if (l.hasSpeedAccuracy() && l.speedAccuracyMetersPerSecond > 3f) return
             // Speed only; latitude/longitude are deliberately never read here.
             val kmh = l.speed * 3.6
-            lastGpsMs = SystemClock.elapsedRealtime()
+            lastGpsMs = measuredAt
             val obd = _reading.value.obdKmh
             if (obd != null) maybeSample(obd, kmh)
             _reading.value = _reading.value.copy(gpsKmh = kmh, permitted = true, running = true)
@@ -150,7 +154,10 @@ object GpsSpeed {
 
     /** Snapshot for trip/telemetry rows: speed values only, never coordinates. */
     fun snapshotRows(): List<ZrvTelemetry.Row> {
-        val r = _reading.value
+        val s = ObdSession.state.value
+        val freshObd = s.readings["0D"]?.takeIf { s.isConnected &&
+            s.sampledAt["0D"]?.let { SystemClock.elapsedRealtime()-it in 0..5000L }==true }
+        val r = _reading.value.copy(gpsKmh=reliableSpeed(),obdKmh=freshObd)
         val rows = mutableListOf<ZrvTelemetry.Row>()
         r.gpsKmh?.let { rows += ZrvTelemetry.Row("gps_speed", "gps_speed", "GPS speed", it, "km/h") }
         r.obdKmh?.let { rows += ZrvTelemetry.Row("obd_speed_cmp", "gps_speed", "OBD speed (comparison)", it, "km/h") }

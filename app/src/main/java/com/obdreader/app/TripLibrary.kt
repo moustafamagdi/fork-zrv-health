@@ -57,6 +57,6 @@ internal class TripLibrary(private val a: MainActivity) {
         val owner = prefs.getString("car:" + file.name, null) ?: history.filter {
             it.startedAt <= last && it.endedAt >= first
         }.map { it.carId }.distinct().singleOrNull()
-        return TripPlan.Edge(owner,first,last,rows.frames.first().fix,rows.frames.last().fix)
+        return TripPlan.Edge(owner,first,last,rows.frames.firstOrNull { it.fix!=null }?.fix,rows.frames.lastOrNull { it.fix!=null }?.fix)
     }
 }

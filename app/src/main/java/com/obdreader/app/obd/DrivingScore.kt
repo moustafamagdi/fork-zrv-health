@@ -109,7 +109,9 @@ class DrivingScore(redline: Float = 6500f) {
      * Adds one moment of the drive: the latest readings at [timeMs]. Call it regularly (every
      * reading or every few hundred milliseconds); readings the car doesn't report can be null.
      */
-    fun update(timeMs: Long, speed: Double?, rpm: Double?, throttle: Double?, load: Double?, coolant: Double?, oil: Double? = null) {
+    fun interruptSamples() { lastMs = -1L; lastSpeed = null; accel = 0.0; runStartMs = null }
+
+    fun update(timeMs: Long, speed: Double?, rpm: Double?, throttle: Double?, load: Double?, coolant: Double?, oil: Double? = null, limitMs: Long = 2000L) {
         if (speed != null && lastSpeed != null) {
             val held = minOf(speed, lastSpeed!!)
             if (held > (topSpeed ?: 0.0)) topSpeed = held
@@ -119,7 +121,7 @@ class DrivingScore(redline: Float = 6500f) {
         if (dt <= 0) return
         lastMs = timeMs
         // A long gap (ignition off, lost link) isn't driving time.
-        if (dt > 2000) { lastSpeed = speed; accel = 0.0; return }
+        if (dt > limitMs) { lastSpeed = speed; accel = 0.0; return }
         if (speed != null && lastSpeed != null) {
             // Distance: the average of the two speeds over the time between them.
             distanceKm += (speed + lastSpeed!!) / 2.0 * (dt / 3_600_000.0)

@@ -31,7 +31,7 @@ object ZrvTelemetry {
     const val BASE = "https://zrv-health-telemetry.moustafa-magdi.workers.dev"
     private const val QUEUE = "zrv_telemetry_queue.jsonl"
     private const val LIVE_SNAPSHOT_MS = 10_000L
-    private const val LIVE_CHUNK_MS = 5 * 60_000L
+    private const val LIVE_CHUNK_MS = 60_000L
     private const val BATCH = 400
 
     private const val GRANT = "sharing_grant_v2"
@@ -56,9 +56,30 @@ object ZrvTelemetry {
         val q = queue(ctx)
         live = null
         q.change(null)
+        val receipts = AppPrefs.route(ctx)
+        receipts.edit().apply { receipts.all.keys.filter { it.startsWith("sync19:") }.forEach { remove(it) } }.apply()
         TelemetryJob.cancel(ctx)
         if (AppPrefs.route(ctx).edit().putString(GRANT, next).putBoolean(RECORDS, on && includeRecords).commit())
             q.change(next)
+    }
+
+    // Only local receipt intervals. Never include a filename, car name or route in a receipt.
+    @Synchronized private fun receipt(ctx: Context, grant: String, start: Long, end: Long, status: String) {
+        if (queue(ctx).current() != grant) return
+        val p = AppPrefs.route(ctx)
+        val keys = p.all.keys.filter { it.startsWith("sync19:") }.sortedDescending()
+        val editor = p.edit().putString("sync19:$start","$end|$status")
+        keys.drop(250).forEach { editor.remove(it) }
+        editor.apply()
+    }
+    fun summaryStatus(ctx: Context, from: Long, until: Long): String {
+        if (!records(ctx)) return "off"
+        return AppPrefs.route(ctx).all.mapNotNull { (key,v) ->
+            if (!key.startsWith("sync19:")) return@mapNotNull null
+            val start = key.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+            val end = v.toString().substringBefore('|').toLongOrNull() ?: return@mapNotNull null
+            if (start < until && end > from) v.toString().substringAfter('|') else null
+        }.singleOrNull() ?: "unknown"
     }
 
     fun rejectedCount(ctx: Context) = queue(ctx).rejected()
@@ -170,8 +191,11 @@ object ZrvTelemetry {
         try {
             queue(ctx).append(install, JSONObject().apply {
                 put("session", sessionJson); put("readings", readingsJson)
+                if (kind=="trip") { put("localStart",startedMs); put("localEnd",endedMs) }
             }.toString())
+            if (kind=="trip") receipt(ctx,install,startedMs,endedMs,"pending")
         } catch (_: java.io.IOException) {
+            if (kind=="trip") receipt(ctx,install,startedMs,endedMs,"failed")
             android.util.Log.w("ZrvTelemetry", "Could not queue session")
         }
     }
@@ -251,7 +275,7 @@ object ZrvTelemetry {
 
     /**
      * Called from the UI render loop with each connection state. Throttled internally:
-     * snapshots all readings every 10 s, queues a chunk every 5 min and on disconnect,
+     * snapshots all readings every 10 s, queues a chunk every minute and on disconnect,
      * then tries an upload off the caller's thread via [uploadAsync].
      */
     @Synchronized fun observeLive(ctx: Context, s: ObdSession.State, appVersion: String, carProfile: String?) {
@@ -312,14 +336,14 @@ object ZrvTelemetry {
      * anonymous install ID, then upload. VIN/location/name are never included by callers
      * and are rejected server-side.
      */
-    @Synchronized fun recordEvent(ctx: Context, kind: String, rows: List<Row>, state: ObdSession.State? = null) {
+    @Synchronized fun recordEvent(ctx: Context, kind: String, rows: List<Row>, state: ObdSession.State? = null, trip: com.obdreader.app.obd.TripSummary? = null) {
         if (state?.isDemo == true || rows.isEmpty() || !ZrvTelemetryLogic.permitted(kind, enabled(ctx), records(ctx))) return
         val now = System.currentTimeMillis()
         val readings = JSONArray()
         rows.forEach { readings.put(reading(now, 0.0, it.pid, it.kind, it.label, it.value, it.unit, it.raw, it.decoded)) }
         val prefs = AppPrefs.of(ctx)
         val live = state?.readings ?: emptyMap()
-        val context = contextJson(kind, live, live, state, 0.0).apply {
+        val context = contextJson(kind, live, live, state, trip?.let { (it.endedAt-it.startedAt)/1000.0 } ?: 0.0).apply {
             put("settings", JSONObject().apply {
                 put("language", AppLanguage.current(ctx))
                 put("mph", AppPrefs.mph(prefs)); put("fahrenheit", AppPrefs.fahrenheit(prefs))
@@ -329,7 +353,7 @@ object ZrvTelemetry {
             })
         }
         val version = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "unknown" } catch (e: Exception) { "unknown" }
-        queueSession(ctx, kind, now, now, readings, null,
+        queueSession(ctx, kind, trip?.startedAt ?: now, trip?.endedAt ?: now, readings, null,
             live["46"] ?: live["68"], live["05"] ?: live["67"], version,
             AppPrefs.savedCar(prefs)?.label, state?.adapterName, JSONObject(), context)
         uploadAsync(ctx)
@@ -387,7 +411,7 @@ object ZrvTelemetry {
             Row("harsh_accels", "gforce", "Harsh starts", m.harshAccels.toDouble(), "count"),
             Row("harsh_corners", "gforce", "Harsh corners", m.harshCorners.toDouble(), "count")) }
         rows += GpsSpeed.snapshotRows()
-        recordEvent(ctx, "trip", rows, ObdSession.state.value)
+        recordEvent(ctx, "trip", rows, ObdSession.state.value, t)
     }
 
     private fun uploadAsync(ctx: Context) {
@@ -398,31 +422,40 @@ object ZrvTelemetry {
         val q = queue(ctx)
         val result = q.drain { token, line ->
             val obj = try { JSONObject(line) } catch (_: org.json.JSONException) { throw ConsentQueue.Rejected() }
-            val readings = obj.getJSONObject("readings")
-            val all = readings.getJSONArray("readings")
-            if (post(q, token, "/v1/sessions", obj.getJSONObject("session")) == null) return@drain false
-            var i = 0
-            while (i < all.length()) {
-                val batch = JSONArray()
-                var bytes = 0
-                while (batch.length() < BATCH && i < all.length()) {
-                    val row = all.get(i)
-                    val size = row.toString().toByteArray(Charsets.UTF_8).size + 1
-                    if (batch.length() > 0 && bytes + size > 250_000) break
-                    bytes += size
-                    batch.put(row)
-                    i++
-                }
-                val body = JSONObject().apply {
-                    put("install_id", token)
-                    put("session_id", readings.getString("session_id"))
-                    put("readings", batch)
-                    put("replace", i == batch.length())
-                }
-                if (post(q, token, "/v1/readings", body)?.optInt("inserted", -1) != batch.length())
-                    return@drain false
+            fun mark(state: String) {
+                if (obj.has("localStart")) receipt(ctx,token,obj.getLong("localStart"),obj.getLong("localEnd"),state)
             }
-            true
+            try {
+                val readings = obj.getJSONObject("readings")
+                val all = readings.getJSONArray("readings")
+                if (post(q, token, "/v1/sessions", obj.getJSONObject("session")) == null) return@drain false
+                var i = 0
+                while (i < all.length()) {
+                    val batch = JSONArray()
+                    var bytes = 0
+                    while (batch.length() < BATCH && i < all.length()) {
+                        val row = all.get(i)
+                        val size = row.toString().toByteArray(Charsets.UTF_8).size + 1
+                        if (batch.length() > 0 && bytes + size > 250_000) break
+                        bytes += size
+                        batch.put(row)
+                        i++
+                    }
+                    val body = JSONObject().apply {
+                        put("install_id", token)
+                        put("session_id", readings.getString("session_id"))
+                        put("readings", batch)
+                        put("replace", i == batch.length())
+                    }
+                    if (post(q, token, "/v1/readings", body)?.optInt("inserted", -1) != batch.length())
+                        return@drain false
+                }
+                mark("sent")
+                true
+            } catch (e: ConsentQueue.Rejected) {
+                mark("failed")
+                throw e
+            }
         }
         if (result.first > 0 && enabled(ctx))
             AppPrefs.route(ctx).edit().putLong("sharing_last_sent", System.currentTimeMillis()).apply()

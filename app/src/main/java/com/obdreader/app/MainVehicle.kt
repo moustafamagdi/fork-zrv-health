@@ -80,6 +80,39 @@ internal fun MainActivity.vehicleTools() {
                 value(v.volts,"V") + "   ·   " + value(v.speed,"km/h") + "   ·   " + value(v.rpm,"RPM")
             ).joinToString("\n"))
         }
+        action(t("صحة اتصال الأدابتر","Adapter connection health")) {
+            val info = android.widget.TextView(this).apply { textSize=16f; setPadding(48,24,48,24) }
+            val dialog = MaterialAlertDialogBuilder(this).setTitle(t("اتصال الأدابتر","Adapter connection"))
+                .setView(info).setPositiveButton(android.R.string.ok,null).show()
+            val job = lifecycleScope.launch {
+                while (dialog.isShowing) {
+                    val s = ObdSession.state.value
+                    val stats = ObdSession.replies.stats()
+                    info.text = buildString {
+                        appendLine(if(s.isConnected) s.adapterName ?: t("متصل","Connected") else t("غير متصل","Disconnected"))
+                        if (s.isConnected) {
+                            appendLine(t("قراءات في الثانية  ","Readings/s  ")+number(s.rate))
+                            if (stats!=null) {
+                                appendLine(t("دورات القراءة الأخيرة  ","Recent rounds  ")+stats.count)
+                                appendLine(t("متوسط الدورة  ","Mean round  ")+number(stats.average)+" ms")
+                                appendLine(t("الردود المتاحة  ","Requests answered  ")+number(stats.percent)+"%")
+                                appendLine(t("دورات أطول من ثانيتين  ","Rounds over 2 s  ")+stats.slow)
+                            }
+                            appendLine()
+                            appendLine(t("منذ آخر قراءة","Time since last reading"))
+                            for ((pid,name) in listOf("0D" to t("سرعة","Speed"),"0C" to "RPM","10" to "MAF","05" to t("مياه","Coolant"),"5C" to t("زيت المحرك","Oil"))) {
+                                val last = s.sampledAt[pid]?.takeIf { s.readings[pid]!=null }
+                                appendLine(name+"   "+(last?.let { number((android.os.SystemClock.elapsedRealtime()-it)/1000.0)+" s" } ?: "—"))
+                            }
+                        }
+                        appendLine(t("دفعات في الانتظار  ","Pending uploads  ")+ZrvTelemetry.pendingCount(this@vehicleTools))
+                        append(t("دفعات مرفوضة  ","Rejected uploads  ")+ZrvTelemetry.rejectedCount(this@vehicleTools))
+                    }
+                    kotlinx.coroutines.delay(1000)
+                }
+            }
+            dialog.setOnDismissListener { job.cancel() }
+        }
         sheetNote(body, report)
         action(t("التقرير الأسبوعي","Weekly report")) { weeklyReport() }
         action(t("فحص حرارة زيت المحرك · هوندا", "Honda engine oil temperature test")) { oilTemperatureTest() }

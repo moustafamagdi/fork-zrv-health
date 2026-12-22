@@ -74,6 +74,9 @@ class FuelTripTracker {
     private var lastSpeed: Double? = null
     private var litres = 0.0
     private var idleLitres = 0.0
+    var pairedMs = 0L
+        private set
+    fun interruptSamples() { lastMs = -1L; lastFlow = null; lastSpeed = null }
     var pairedKm = 0.0
         private set
     private var distanceKm = 0.0
@@ -90,14 +93,14 @@ class FuelTripTracker {
 
     fun reset() {
         lastMs = -1; lastFlow = null; lastSpeed = null
-        litres = 0.0; idleLitres = 0.0; distanceKm = 0.0; pairedKm = 0.0
+        litres = 0.0; idleLitres = 0.0; distanceKm = 0.0; pairedKm = 0.0; pairedMs = 0
         engineMs = 0; idleMs = 0; highLoadMs = 0; hotMs = 0; cvtMs = 0; cvtHotMs = 0; cvtVeryHotMs = 0
         lambdaMissingMs = 0; mafMissingMs = 0; firstCoolant = null
     }
 
     fun update(
         timeMs: Long, mafGps: Double?, lambda: Double?, speedKmh: Double?, rpm: Double?,
-        loadPct: Double? = null, boostKpa: Double? = null, coolantC: Double? = null, cvtTempC: Double? = null,
+        loadPct: Double? = null, boostKpa: Double? = null, coolantC: Double? = null, cvtTempC: Double? = null, limitMs: Long = 2000L,
     ) {
         if (firstCoolant == null && coolantC != null && coolantC.isFinite()) firstCoolant = coolantC
         val flow = FuelMath.flowLph(mafGps, lambda)
@@ -105,7 +108,7 @@ class FuelTripTracker {
         val dt = timeMs - lastMs
         if (dt <= 0) return
         lastMs = timeMs
-        if (dt > 2000) { lastFlow = flow; lastSpeed = speedKmh; return }
+        if (dt > limitMs) { lastFlow = flow; lastSpeed = speedKmh; return }
         val running = (rpm ?: 0.0) > 400.0
         if (running) {
             engineMs += dt
@@ -113,12 +116,14 @@ class FuelTripTracker {
             if (flow == null || lastFlow == null) mafMissingMs += dt
             else {
                 val used = (flow + lastFlow!!) / 2.0 * (dt / 3_600_000.0)
-                if (speedKmh != null && lastSpeed != null)
+                if (speedKmh != null && lastSpeed != null) {
+                    pairedMs += dt
                     pairedKm += (speedKmh+lastSpeed!!)/2.0 * (dt/3_600_000.0)
+                }
                 litres += used
-                if ((speedKmh ?: 0.0) < 3.0) idleLitres += used
+                if (speedKmh != null && speedKmh < 3.0) idleLitres += used
             }
-            if ((speedKmh ?: 0.0) < 3.0) idleMs += dt
+            if (speedKmh != null && speedKmh < 3.0) idleMs += dt
             if ((loadPct ?: 0.0) >= 70.0 || (boostKpa ?: 0.0) >= 130.0) highLoadMs += dt
             if ((coolantC ?: 0.0) >= 100.0) hotMs += dt
             if (cvtTempC != null && cvtTempC.isFinite() && cvtTempC in -40.0..160.0) {

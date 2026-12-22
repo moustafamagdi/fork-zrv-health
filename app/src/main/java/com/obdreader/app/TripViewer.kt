@@ -332,8 +332,8 @@ internal class TripViewer(private val a: MainActivity) {
                 a.toast(t("محتاج رحلة تانية للمقارنة","Save another trip to compare"))
                 return@launch
             }
-            val start = trip.frames.first().fix
-            val end = trip.frames.last().fix
+            val start = trip.frames.firstOrNull { it.fix!=null }?.fix
+            val end = trip.frames.lastOrNull { it.fix!=null }?.fix
             val nearby = withContext(Dispatchers.IO) {
                 options.filter { p ->
                     if (!p.original || start == null || end == null) return@filter false
@@ -386,6 +386,107 @@ internal class TripViewer(private val a: MainActivity) {
         }
     }
 
+    private fun commute(body: LinearLayout, file: File, trip: TripReplay) {
+        val start = trip.frames.firstOrNull { it.fix!=null }?.fix ?: return
+        val finish = trip.frames.lastOrNull { it.fix!=null }?.fix ?: return
+        val info = body.label(t("جاري البحث عن رحلات سابقة…","Checking previous drives…"),14)
+        a.lifecycleScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                val whenMs = library.start(file)
+                val owner = library.prefs.getString("car:"+file.name,null)
+                library.files().values.asSequence().filter { it != file && it != LogRecorder.active.value?.file &&
+                    library.start(it)<whenMs && library.prefs.getString("car:"+it.name,null)==owner }
+                    .sortedByDescending { library.start(it) }.take(30).mapNotNull { previous ->
+                        val edge = runCatching { library.edge(previous) }.getOrNull() ?: return@mapNotNull null
+                        if (edge.start==null || edge.end==null || Route.metres(start,edge.start)>500 ||
+                            Route.metres(finish,edge.end)>500) return@mapNotNull null
+                        val data = runCatching { library.read(TripPlan.original(previous.name)) }.getOrNull()
+                            ?: return@mapNotNull null
+                        if (trip.distanceKm<1 || data.distanceKm/trip.distanceKm !in .8..1.2 ||
+                            TripQuality(data).quality<.9) return@mapNotNull null
+                        data.recorded to data.consumption
+                    }.take(5).toList()
+            }
+            if (!body.isAttachedToWindow) return@launch
+            val avg = results.mapNotNull { it.second }.average().takeIf { it.isFinite() }
+            info.text = if (results.isEmpty()) t("لا توجد رحلات سابقة مماثلة بتغطية كافية","No comparable earlier drives with sufficient coverage")
+            else t("متوسط رحلات بنفس اتجاه المسار تقريبًا","Previous drives with similar endpoints")+
+                " ("+results.size+")\n"+ltr(clock(results.map { it.first }.average())+"   ·   "+format(avg,1)+" L/100 km")+
+                "\n"+t("الحالية  ","Current  ")+ltr(clock(trip.recorded)+"   ·   "+format(trip.consumption,1)+" L/100 km")
+        }
+    }
+
+    private fun review(body: LinearLayout, trip: TripReplay, plan: TripPlan, file: File) {
+        val q = TripQuality(trip)
+        val status = if (!plan.original) t("عرض محلي معدل","Edited local view") else
+            when (ZrvTelemetry.summaryStatus(a,library.start(file),library.start(file)+(trip.duration*1000).toLong())) {
+                "off" -> t("مشاركة السجلات متوقفة","Record sharing off")
+                "pending" -> t("في انتظار الرفع","Queued")
+                "sent" -> t("تم استلام الملخص","Summary received")
+                "failed" -> t("فشل حفظ أو إرسال الملخص","Save or upload failed")
+                else -> t("لا يوجد تأكيد محفوظ","No saved receipt")
+            }
+        body.label(t("مزامنة الملخص · ","Summary sync · ")+status,14)
+        if (trip.frames.last().litres!=null) {
+            body.label(t("وقود الحركة   ","Moving fuel   ")+ltr(format(q.moving,3)+" L")+
+                t("   ·   الوقوف   ","   ·   Stopped   ")+ltr(format(q.stopped,3)+" L"),15,true)
+            if(q.unknown>0) body.label(t("بدون سرعة  ","No speed  ")+ltr(format(q.unknown,3)+" L"))
+            body.label(t("الوقوف أقل من 3 كم/س · الوقود تقديري","Stopped below 3 km/h · estimated fuel"),13)
+        }
+        val coverage = ltr(format(q.quality*100,1)+"%")
+        body.label(t("تغطية السرعة والدوران والوقود  ","Speed, RPM and fuel coverage  ")+coverage,16,true)
+        val sensors = buildList {
+            add(t("السرعة","Speed") to q.speed)
+            add("RPM" to q.rpm)
+            add(t("تدفق الوقود","Fuel flow") to q.flow)
+            add(t("مياه التبريد","Coolant") to q.coverage { it.coolant })
+            add("CVT" to q.coverage { it.cvt })
+            add(t("زيت المحرك","Engine oil") to q.coverage { it.oil })
+            val names = trip.frames.first().sensors
+            if (trip.frames.all { it.sensors == names }) names.forEachIndexed { i,name ->
+                add(name to q.coverage { if (it.available and (1L shl i)!=0L) 1.0 else null })
+            }
+        }
+        body.row().action(t("تفاصيل الفجوات وإعادة الحساب","Review gaps and recalculate"),primary=true) {
+            pause()
+            val box = column().apply { setPadding(dp(18),dp(8),dp(18),dp(10)) }
+            box.label(t("تقدير من الملف الأصلي. السجل والعداد مش هيتغيروا.","Estimate from the file. History and odometer remain unchanged."))
+            box.label("OBD   "+ltr(format(trip.distanceKm.takeIf { q.speed.present },2)+" km")+
+                "   GPS   "+ltr(format(q.gpsKm,2)+" km"),16,true)
+            box.label(t("مسافة GPS تقريبية للأجزاء المتاحة فقط.","GPS estimates cover usable segments only."),13)
+            box.label(t("الوقود التقديري  ","Estimated fuel  ")+ltr(format(trip.frames.last().litres,2)+" L"))
+            val id = "meter:"+plan.encode()
+            val entry = EditText(a).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                hint=t("مسافة الرحلة من التابلوه (كم)","Dashboard trip distance (km)")
+                setText(library.prefs.getString(id,""))
+            }
+            box.addView(entry)
+            val diff = box.label("")
+            fun refresh() {
+                val km = entry.text.toString().replace('٫','.').replace(',','.').toDoubleOrNull()?.takeIf { it in 0.01..99999.0 }
+                diff.text = if (km==null) "" else t("فرق المسافة عن التابلوه","Difference vs dashboard")+
+                    "   OBD "+ltr(format(if(q.speed.present) trip.distanceKm-km else null,2)+" km")+
+                    "   GPS "+ltr(format(q.gpsKm?.minus(km),2)+" km")
+            }
+            refresh()
+            box.row().action(t("حفظ ومقارنة","Save and compare")) {
+                refresh()
+                if (entry.text.isBlank() || diff.text.isNotBlank()) library.prefs.edit().putString(id,entry.text.toString()).apply()
+                else entry.error=t("راجع المسافة","Check distance")
+            }
+            box.label(t("تغطية الحساسات","Sensor coverage"),17,true)
+            box.label(t("النسبة · عدد الفجوات · الوقت المفقود. الفاصل الأكبر من ثانيتين والقيم الغائبة محسوبة. الملفات القديمة قد تكرر آخر قيمة.","Coverage · gaps · missing time. Includes intervals over 2 s and absent values. Older files may repeat readings."),13)
+            for ((name,c) in sensors) {
+                box.label(name,14,true)
+                box.label(if (!c.present) t("غير مسجل","Not recorded") else
+                    ltr(format(c.fraction*100,1)+"%   ·   "+c.gaps+"   ·   "+format(c.missing,1)+" s"),14)
+            }
+            MaterialAlertDialogBuilder(a).setTitle(t("مراجعة الرحلة","Trip review"))
+                .setView(ScrollView(a).apply { addView(box) }).setPositiveButton(android.R.string.ok,null).show()
+        }
+    }
+
     private fun render(body: LinearLayout, trip: TripReplay, file: File, plan: TripPlan) {
         val map = if (trip.segments.isNotEmpty()) TripMap(a,trip) else null
         val controls = body.row()
@@ -415,8 +516,21 @@ internal class TripViewer(private val a: MainActivity) {
             }
             map.onFailure = { attribution.setText(R.string.trip_map_error) }
             val legend = body.row().apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
-            for ((name,shade) in listOf("● 0–39" to "#21D6BD","● 40–79" to "#FFBC42","● 80+ km/h" to "#FF5858"))
-                legend.label(ltr(name),13,true,1f).apply { setTextColor(shade.toColorInt()); gravity = Gravity.CENTER }
+            val layers = listOf(t("السرعة","Speed"), t("تدفق الوقود","Fuel flow"),t("المياه","Coolant"),"CVT")
+            val ranges = listOf(listOf("<40","40–79","80+ km/h"),listOf("<2","2–<4","4+ L/h"),
+                listOf("<70","70–<100","100+ °C"),listOf("<40","40–<60","60+ °C"))
+            val buttons = body.row()
+            val captions = mutableListOf<TextView>()
+            fun selectLayer(index: Int) {
+                map.layer=index
+                legend.removeAllViews()
+                for ((j,shade) in listOf("#21D6BD","#FFBC42","#FF5858").withIndex())
+                    legend.label(ltr("● "+ranges[index][j]),13,true,1f).apply { setTextColor(shade.toColorInt()); gravity = Gravity.CENTER }
+                captions.forEachIndexed { j,v -> v.text = (if(index==j) "✓ " else "")+layers[j] }
+            }
+            layers.forEachIndexed { j,name -> captions.add(buttons.action(name) { selectLayer(j) }) }
+            selectLayer(0)
+            body.label(t("الألوان للمقارنة فقط · الرمادي بدون قراءة","Comparison bands only · grey means no data"),12)
             legend.setBackgroundColor(0xff17242d.toInt())
             body.label(t("A البداية   ·   B النهاية   ·   اضغط على المسار لاختيار الوقت","A Start   ·   B End   ·   Tap the route to seek"),13).gravity = Gravity.CENTER
             if (trip.segments.size > 1) body.label(t("الخط المتقطع فجوة في التسجيل، مش مسار فعلي","Dashed lines indicate missing GPS, not measured travel"),13)
@@ -512,6 +626,19 @@ internal class TripViewer(private val a: MainActivity) {
             chart.contentDescription = hint
             chart.select = { pause(); seekTo(it) }
             body.addView(chart,-1,dp(202))
+            body.label(t("أول وصول للحرارة · اضغط للانتقال","First recorded temperature milestones · tap to seek"),13)
+            val milestones = TripQuality(trip)
+            for ((sensor,levels) in listOf(Temperature.COOLANT to listOf(60,80), Temperature.CVT to listOf(40,50))) {
+                if (heatData.data[sensor]==null) continue
+                val line = body.row()
+                val name = if(sensor==Temperature.CVT) "CVT" else t("مياه","Coolant")
+                levels.forEach { level ->
+                    val at = milestones.reached(sensor,level)
+                    line.action(name+" "+level+"°\n"+(at?.let { clock(it) } ?: "—")) {
+                        if (at!=null) { pause(); seekTo(at) }
+                    }
+                }
+            }
             val current = body.label("",14,true).apply { gravity = Gravity.CENTER }
             val sensors = heatData.data.filterValues { it != null }.keys
             chart.update = { seconds ->
@@ -562,6 +689,8 @@ internal class TripViewer(private val a: MainActivity) {
             compare(body,plan,trip)
         }
         body.label(t("ملخص الرحلة","Trip summary"),19,true)
+        review(body,trip,plan,file)
+        if(plan.original) commute(body,file,trip)
         editing.action(t("تقسيم عند الوقت الحالي","Split at current time"),primary=true) {
             pause()
             val at = last

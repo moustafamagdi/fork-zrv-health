@@ -6,7 +6,8 @@ import kotlin.math.*
 class TripReplay private constructor(val frames: List<Frame>) {
     data class Frame(val time: Double, val speed: Double?, val rpm: Double?, val coolant: Double?,
                      val cvt: Double?, val flow: Double?, val fix: Pair<Double, Double>?, val litres: Double?,
-                     val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time)
+                     val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time,
+                     val sensors: List<String> = emptyList(), val available: Long = 0L)
     enum class Kind { BRAKE, ACCEL, STOP }
     data class Event(val index: Int, val kind: Kind)
     val start = frames.first().time
@@ -172,6 +173,23 @@ class TripReplay private constructor(val frames: List<Frame>) {
             fun col(name: String) = titles.indexOfFirst { it.startsWith(name) }
             val seconds = col("Seconds")
             if (seconds < 0) return null
+            // Raw logs include milliseconds. Use them only while they agree with
+            // the elapsed column (the phone's wall clock can change mid-drive).
+            var origin: Long? = null
+            fun precise(cell: String, elapsed: Double): Double {
+                if (titles.firstOrNull()!="Time" || cell.length!=23) return elapsed
+                val stamp = runCatching {
+                    val h = cell.substring(11,13).toLong()
+                    val m = cell.substring(14,16).toLong()
+                    val s = cell.substring(17,19).toLong()
+                    ((h*60+m)*60+s)*1000 + cell.substring(20).toLong()
+                }.getOrNull() ?: return elapsed
+                val base = origin ?: (stamp-(elapsed*1000).roundToLong()).also { origin=it }
+                val delta = stamp-base
+                val days = ((elapsed*1000-delta)/86400000).roundToLong()
+                val actual = (delta+days*86400000)/1000.0
+                return if (abs(actual-elapsed)<=.105) actual else elapsed
+            }
             val rpm = col("Engine RPM")
             val speed = col("Speed")
             val coolant = col("Coolant")
@@ -182,6 +200,13 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val estimated = col("Estimated fuel")
             val maf = col("MAF airflow")
             val lambda = titles.indexOfFirst { it.contains("lambda") }
+            val fields = titles.indices.filter { j ->
+                j !in listOf(0,seconds,speed,rpm,coolant,cvt,oil,estimated,section) &&
+                    !titles[j].startsWith("Age ms ") && !titles[j].startsWith("Lat") &&
+                    !titles[j].startsWith("Long") && !titles[j].startsWith("Location")
+            }.take(63)
+            val sensors = fields.map { titles[it].take(52) }
+            val measured = "Age ms FLOW" in titles
             val rows = ArrayList<Frame>()
             var total: Double? = null
             // Bound intermediate CSV storage even on multi-hour recordings.
@@ -190,16 +215,19 @@ class TripReplay private constructor(val frames: List<Frame>) {
                 for ((i, line) in block.withIndex()) {
                     val cells = if ('"' in line) DriveTrack.splitCsv(line) else line.split(',')
                     fun num(j: Int) = cells.getOrNull(j)?.toDoubleOrNull()?.takeIf { it.isFinite() }
-                    val time = num(seconds) ?: continue
+                    val coarse = num(seconds)?.takeIf { it in 0.0..604800.0 } ?: continue
+                    val time = precise(cells.first(),coarse)
                     val prev = rows.lastOrNull()
                     val part = (num(section)?.toInt() ?: 1) - 1
                     if (time !in 0.0..604800.0 || (prev != null &&
                         (time < prev.time || (time == prev.time && part == prev.part)))) continue
-                    val flow = (num(estimated) ?: num(rate) ?: FuelMath.flowLph(num(maf), num(lambda)))?.takeIf { it in 0.0..500.0 }
+                    val flow = (if (estimated >= 0 && measured) num(estimated) else num(estimated) ?: num(rate) ?: FuelMath.flowLph(num(maf), num(lambda)))?.takeIf { it in 0.0..500.0 }
                     if (prev?.flow != null && prev.part == part && flow != null && time - prev.time <= 2)
                         total = (total ?: 0.0) + (prev.flow + flow) * (time - prev.time) / 7200
+                    var mask = 0L
+                    fields.forEachIndexed { bit,j -> if (num(j)!=null) mask = mask or (1L shl bit) }
                     rows.add(Frame(time, num(speed)?.takeIf { it in 0.0..400.0 }, num(rpm), num(coolant), num(cvt),
-                        flow, fixes.getOrNull(i), total, num(oil), part, rows.size))
+                        flow, fixes.getOrNull(i), total, num(oil), part, rows.size, sensors=sensors,available=mask))
                 }
             }
             return if (rows.isEmpty()) null else TripReplay(rows)

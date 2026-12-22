@@ -39,6 +39,7 @@ class ObdConnectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DriveScorer.start(applicationContext)
         CrashCatcher.install(this)
         createChannel()
         // Started with startForegroundService, this service must call startForeground: if it stops
