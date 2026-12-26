@@ -20,7 +20,11 @@ object CarCoverage {
         StandIn("11", Pid(0x49, "Accelerator pedal", "%", 0, 1, true, 0.0, 100.0, null) { it[0] * 100.0 / 255.0 }, "accelerator pedal position, in place of throttle"),
         StandIn("05", Pid(0x67, "Coolant (sensor)", "°C", 0, 3, false, 40.0, 120.0, 108.0) { b ->
             // Byte A says which sensors are fitted; B is sensor 1, C sensor 2.
-            if (b[0] and 1 != 0) b[1] - 40.0 else b[2] - 40.0
+            when {
+                b[0] and 1 != 0 -> b[1] - 40.0
+                b[0] and 2 != 0 -> b[2] - 40.0
+                else -> Double.NaN
+            }
         }, "the newer coolant sensor reading, in place of coolant temperature"),
         // ZR-V Health: the petrol Honda ZR-V reports neither 0F nor 10, but reports the newer
         // multi-sensor readings 68 and 66 (verified on the car, 2026-12-18). Layouts and scaling

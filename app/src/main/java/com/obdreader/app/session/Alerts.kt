@@ -91,7 +91,7 @@ object Alerts {
                     rules.reset(); lastCodes = null
                 }
                 last = s.phase
-                if (!s.isConnected) return@collect
+                if (!s.isConnected || s.isDemo || ObdSession.sensorsPaused) { rules.reset(); return@collect }
                 val codes = s.codes
                 if (codes != null && codes != lastCodes) {
                     lastCodes = codes
@@ -105,7 +105,12 @@ object Alerts {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastCheck < 1000) return@collect
                 lastCheck = now
-                rules.readings(now, s.readings["0C"], s.readings["05"] ?: s.readings["67"], s.readings["5C"], ObdSession.trustedVoltage(s.readings)).forEach { notify(app, it) }
+                val fresh = s.readings.filterKeys { key -> s.sampledAt[key]?.let { now - it in 0..15_000L } == true }
+                    .filterValues { it?.isFinite() == true }
+                val coolantKey = if (fresh["05"] != null) "05" else "67"
+                val voltageKey = if (fresh["42"]?.let { it in 8.0..16.0 } == true) "42" else ObdSession.VOLTAGE_KEY
+                rules.readings(now, fresh["0C"], fresh[coolantKey], fresh["5C"], ObdSession.trustedVoltage(fresh),
+                    s.sampledAt["0C"], s.sampledAt[coolantKey], s.sampledAt["5C"], s.sampledAt[voltageKey]).forEach { notify(app, it) }
                 if (!s.isDemo) checkFuelReserve(app)
             }
         }

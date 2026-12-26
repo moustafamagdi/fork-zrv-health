@@ -17,6 +17,7 @@ object ReadyToDrive {
         rpmStable: Boolean? = null,
         oilC: Double? = null,
         warning: AlertRules.Kind? = null,
+        speedKmh: Double? = null,
     ): Result {
         val active = when {
             coolantC != null && coolantC >= AlertRules.COOLANT_HOT -> AlertRules.Kind.COOLANT_HOT
@@ -26,21 +27,22 @@ object ReadyToDrive {
         if (active != null) return when (active) {
             AlertRules.Kind.COOLANT_HOT -> Result(State.WARNING, "حرارة سائل التبريد مرتفعة", "High coolant temperature")
             AlertRules.Kind.OIL_HOT -> Result(State.WARNING, "حرارة زيت المحرك مرتفعة", "High engine oil temperature")
+            AlertRules.Kind.NOT_CHARGING -> Result(State.WARNING, "جهد البطارية منخفض لفترة أثناء التشغيل", "Sustained low system voltage while running")
+            AlertRules.Kind.BATTERY_LOW -> Result(State.WARNING, "جهد البطارية منخفض", "Low battery voltage")
+            AlertRules.Kind.OVERCHARGING -> Result(State.WARNING, "جهد الشحن مرتفع لفترة", "Sustained high charging voltage")
             else -> Result(State.WARNING, "راجع تنبيه السيارة", "Check the active vehicle alert")
         }
         if (rpm == null || !rpm.isFinite()) return Result(State.UNKNOWN, "في انتظار قراءة المحرك", "Waiting for engine data")
-        if (rpm < 300.0) return Result(State.ENGINE_OFF, "المحرك متوقف", "Engine stopped")
-        if (voltage != null && (voltage < AlertRules.NOT_CHARGING || voltage > AlertRules.OVERCHARGING))
-            return Result(State.CAUTION, "جهد الشحن خارج النطاق", "Charging voltage outside expected range")
-        if (listOfNotNull(shortTrimPct, longTrimPct).any { kotlin.math.abs(it) > 20.0 } ||
-            (lambda != null && lambda !in 0.85..1.15))
-            return Result(State.CAUTION, "خليط الوقود خارج النطاق", "Fuel mixture outside expected range")
+        if (rpm in 0.0..100.0) return Result(State.ENGINE_OFF, "المحرك متوقف", "Engine stopped")
+        if (rpm <= 500.0) return Result(State.UNKNOWN, "في انتظار قراءة مستقرة للمحرك", "Waiting for stable engine data")
+        // Instant trims, equivalence ratio and voltage are not warm-up gates. They vary with
+        // load and control mode; sustained faults are evaluated separately via Alerts/DTCs.
         if (coolantC == null || !coolantC.isFinite()) return Result(State.UNKNOWN, "قراءة التبريد غير متاحة", "Coolant reading unavailable")
         if (cvtC == null || !cvtC.isFinite()) return Result(State.UNKNOWN, "قراءة الفتيس غير متاحة", "CVT reading unavailable")
         if (coolantC >= 75.0 && cvtC >= 45.0)
-            return Result(State.FULLY_WARM, "المحرك والفتيس دافئين", "Engine and CVT warmed up")
-        if (rpm > 1250.0 || rpmStable == false && rpm > 1100.0)
-            return Result(State.WAIT, "سرعة دوران المحرك مرتفعة أثناء التسخين", "Elevated RPM during warm-up")
+            return Result(State.FULLY_WARM, "حرارة التبريد والفتيس ضمن النطاق الدافئ (تقديري)", "Coolant and CVT in warm range (est.)")
+        if (speedKmh != null && speedKmh in 0.0..1.0 && coolantC < 75.0 && (rpm > 1250.0 || rpmStable == false && rpm > 1100.0))
+            return Result(State.READY_GENTLE, "المحرك بارد وسرعة الخمول مرتفعة؛ تحرك بهدوء عندما يكون ذلك آمناً", "Cold fast idle; drive gently when safe")
         return Result(State.READY_GENTLE, "المحرك أو الفتيس لسه بيسخن", "Engine or CVT still warming up")
     }
 }

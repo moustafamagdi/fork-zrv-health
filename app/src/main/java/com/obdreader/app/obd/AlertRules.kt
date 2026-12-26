@@ -17,8 +17,14 @@ class AlertRules {
     private class Watch(val holdMs: Long) {
         var since: Long? = null
         var fired = false
+        private var lastSample: Long? = null
+        fun missing() { since = null; lastSample = null }
         /** True the moment the problem has lasted [holdMs]. */
         fun check(now: Long, bad: Boolean, recovered: Boolean): Boolean {
+            val previous = lastSample
+            if (previous != null && now <= previous) return false
+            if (previous != null && now - previous > 15_000) since = null
+            lastSample = now
             if (fired) { if (recovered) { fired = false; since = null }; return false }
             if (!bad) { since = null; return false }
             val start = since ?: now.also { since = it }
@@ -29,7 +35,7 @@ class AlertRules {
 
     private val coolant = Watch(5_000)
     private val oil = Watch(5_000)
-    private val notCharging = Watch(20_000)
+    private val notCharging = Watch(60_000)
     private val low = Watch(20_000)
     private val high = Watch(10_000)
     private var knownCodes: Set<String>? = null
@@ -46,31 +52,54 @@ class AlertRules {
         }
 
     fun reset() {
-        listOf(coolant, oil, notCharging, low, high).forEach { it.since = null; it.fired = false }
+        listOf(coolant, oil, notCharging, low, high).forEach { it.missing(); it.fired = false }
         knownCodes = null
     }
 
     /** Checks the latest readings at [nowMs]. Values the car doesn't report are null. */
-    fun readings(nowMs: Long, rpm: Double?, coolantC: Double?, oilC: Double?, volts: Double?): List<Alert> {
+    fun readings(nowMs: Long, rpm: Double?, coolantC: Double?, oilC: Double?, volts: Double?,
+        rpmSample: Long? = nowMs, coolantSample: Long? = nowMs, oilSample: Long? = nowMs,
+        voltageSample: Long? = nowMs,
+    ): List<Alert> {
         val out = mutableListOf<Alert>()
-        if (coolantC != null && coolant.check(nowMs, coolantC >= COOLANT_HOT, coolantC < COOLANT_HOT - 6)) {
+        if (coolantC == null || coolantSample == null || nowMs - coolantSample !in 0..15_000L) coolant.missing()
+        if (coolantC != null && coolantSample != null && nowMs - coolantSample in 0..15_000L && coolant.check(coolantSample, coolantC >= COOLANT_HOT, coolantC < COOLANT_HOT - 6)) {
             out += Alert(Kind.COOLANT_HOT, "Engine running hot", "Coolant is at ${Units.temperatureText(coolantC)}. Pull over safely, let the engine idle or switch it off, and check the coolant once it's cool.")
         }
-        if (oilC != null && oil.check(nowMs, oilC >= OIL_HOT, oilC < OIL_HOT - 8)) {
+        if (oilC == null || oilSample == null || nowMs - oilSample !in 0..15_000L) oil.missing()
+        if (oilC != null && oilSample != null && nowMs - oilSample in 0..15_000L && oil.check(oilSample, oilC >= OIL_HOT, oilC < OIL_HOT - 8)) {
             out += Alert(Kind.OIL_HOT, "Oil running hot", "Oil is at ${Units.temperatureText(oilC)}. Ease off and let it cool down.")
         }
-        val running = (rpm ?: 0.0) > 500
-        // Implausible adapter voltage (uncalibrated ELM327 clones report 17.2 V on a
-        // healthy car): never alert on it. Trusted sources are PID 42 / battery sensor.
-        if (volts != null && volts <= IMPLAUSIBLE_VOLTS) {
-            if (notCharging.check(nowMs, running && volts < NOT_CHARGING, !running || volts > NOT_CHARGING + 0.4)) {
-                out += Alert(Kind.NOT_CHARGING, "Battery not charging", "Only ${fmt(volts)} V with the engine running (normally 13.5–14.7 V). The alternator or its belt may be failing; get it checked soon.")
+        val running = rpm?.takeIf { it.isFinite() }?.let { it > 500 }
+        val stopped = rpm != null && rpm in 0.0..100.0
+        // Voltage alone cannot establish alternator current. A smart system may rest near
+        // battery voltage while driving. Warn only on sustained materially low voltage.
+        val electricalSample = if (rpmSample != null && voltageSample != null)
+            minOf(rpmSample, voltageSample) else null
+        if (volts == null || volts !in 8.0..16.0 || electricalSample == null || nowMs - electricalSample !in 0..15_000L || running == null) {
+            notCharging.missing(); low.missing(); high.missing()
+        } else {
+            if (notCharging.check(electricalSample, running && volts < NOT_CHARGING,
+                    stopped || volts >= 12.2)) {
+                out += Alert(Kind.NOT_CHARGING,
+                    com.obdreader.app.session.AppLanguage.t("جهد البطارية منخفض أثناء التشغيل", "Low system voltage while running"),
+                    com.obdreader.app.session.AppLanguage.t(
+                        "الجهد مستمر عند ${fmt(volts)} فولت. افحص نظام الشحن، ولا تتجاهل لمبة البطارية في تابلوه السيارة.",
+                        "Voltage remains at ${fmt(volts)} V. Have the charging system checked; do not ignore the vehicle's battery warning light."))
             }
-            if (low.check(nowMs, !running && volts < BATTERY_LOW, running || volts > BATTERY_LOW + 0.4)) {
-                out += Alert(Kind.BATTERY_LOW, "Battery low", "Only ${fmt(volts)} V with the engine off. The car may not start; charge the battery or start the engine.")
+            if (low.check(electricalSample, stopped && volts < BATTERY_LOW, running || volts >= BATTERY_LOW + 0.4)) {
+                out += Alert(Kind.BATTERY_LOW,
+                    com.obdreader.app.session.AppLanguage.t("جهد البطارية منخفض", "Battery voltage low"),
+                    com.obdreader.app.session.AppLanguage.t(
+                        "الجهد ${fmt(volts)} فولت والمحرك متوقف. افحص البطارية قبل الاعتماد عليها.",
+                        "Only ${fmt(volts)} V with the engine stopped. Have the battery checked."))
             }
-            if (high.check(nowMs, volts > OVERCHARGING, volts < OVERCHARGING - 0.4)) {
-                out += Alert(Kind.OVERCHARGING, "Charging voltage high", "${fmt(volts)} V is more than a battery should get (normally up to 14.7 V). The voltage regulator may be faulty; get it checked.")
+            if (high.check(electricalSample, running && volts > OVERCHARGING, stopped || volts < OVERCHARGING - 0.4)) {
+                out += Alert(Kind.OVERCHARGING,
+                    com.obdreader.app.session.AppLanguage.t("جهد الشحن مرتفع", "High charging voltage"),
+                    com.obdreader.app.session.AppLanguage.t(
+                        "الجهد مستمر عند ${fmt(volts)} فولت. افحص نظام الشحن.",
+                        "Voltage remains at ${fmt(volts)} V. Have the charging system checked."))
             }
         }
         return out
@@ -92,7 +121,8 @@ class AlertRules {
     companion object {
         const val COOLANT_HOT = 110.0
         const val OIL_HOT = 130.0
-        const val NOT_CHARGING = 12.8
+        // Provisional app screening threshold, not a Honda diagnostic specification.
+        const val NOT_CHARGING = 11.8
         const val BATTERY_LOW = 11.8
         const val OVERCHARGING = 15.2
         const val IMPLAUSIBLE_VOLTS = 15.5

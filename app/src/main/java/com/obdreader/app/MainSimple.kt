@@ -245,6 +245,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 longTrimPct = r["07"],
                 lambda = r["24"] ?: r["44"],
                 rpmStable = rpmStable,
+                speedKmh = r["0D"],
                 oilC = r["5C"],
                 warning = if (ObdSession.state.value.isConnected) com.obdreader.app.session.Alerts.activeWarning else null,
             )

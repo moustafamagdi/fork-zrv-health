@@ -1317,7 +1317,13 @@ object ObdSession {
 
             // Charging status from the latest voltage and engine speed (held steady by the watch).
             _state.value.let { st ->
-                val charging = chargingWatch.update(now(), trustedVoltage(st.readings), st.readings["0C"])
+                val checkedAt = now()
+                val fresh = st.readings.filterKeys { key -> st.sampledAt[key]?.let { checkedAt - it in 0..15_000L } == true }
+                val voltageKey = if (fresh["42"]?.let { it in 8.0..16.0 } == true) "42" else VOLTAGE_KEY
+                val rpmAt = st.sampledAt["0C"]
+                val voltsAt = st.sampledAt[voltageKey]
+                val pairAt = if (rpmAt != null && voltsAt != null) minOf(rpmAt, voltsAt) else null
+                val charging = chargingWatch.update(checkedAt, trustedVoltage(fresh), fresh["0C"], pairAt)
                 if (charging != st.charging) _state.update { it.copy(charging = charging) }
             }
 
