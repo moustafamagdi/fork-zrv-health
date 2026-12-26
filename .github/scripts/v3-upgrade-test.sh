@@ -31,12 +31,12 @@ for input_output in "$OLD_IN|$OLD" "$NEW_IN|$NEW" "$TEST_IN|$TEST"; do
   "$APKSIGNER" sign --ks "$KEY" --ks-key-alias upgrade --ks-pass pass:disposable --key-pass pass:disposable --out "$output" "$input"
   "$APKSIGNER" verify --print-certs "$output" | tee "$RESULT/$(basename "$output").certificate.txt"
 done
-cert() { sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' "$RESULT/$(basename "$1").certificate.txt"; }
+cert() { sed -En 's/^([Vv][0-9.]+ )?Signer( #[0-9]+|:)? certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\3/p' "$RESULT/$(basename "$1").certificate.txt" | sort -u; }
 OLD_CERT=$(cert "$OLD")
 NEW_CERT=$(cert "$NEW")
 TEST_CERT=$(cert "$TEST")
 echo "Signer digests: baseline=$OLD_CERT V3=$NEW_CERT instrumentation=$TEST_CERT"
-[[ -n "$OLD_CERT" && "$OLD_CERT" == "$NEW_CERT" && "$NEW_CERT" == "$TEST_CERT" ]]
+[[ "$OLD_CERT" =~ ^[[:xdigit:]]{64}$ && "$OLD_CERT" == "$NEW_CERT" && "$NEW_CERT" == "$TEST_CERT" ]]
 printf 'Verified matching disposable debug signer: %s\n' "$NEW_CERT" | tee "$RESULT/signer.txt"
 sha256sum "$OLD" "$NEW" "$TEST" | tee "$RESULT/apk-digests.txt"
 echo 'Step: install baseline, seed private sandbox history, upgrade and execute instrumentation'
@@ -50,6 +50,8 @@ adb shell "run-as $PKG sh -c 'cat > shared_prefs/obd_reader.xml'" <<'XML'
   <string name="v3_upgrade_fixture">baseline</string>
   <string name="trip_history">start=1000;end=2000;km=25.0;drive=900;conn=1000;idle=60</string>
   <string name="zrv_fillups">at=1000;l=32.3;odo=32473.0;full=1;price=2.33;est=15.0;pred=15.0</string>
+  <string name="zrv_maint_items">id=OIL;km=12345;mo=7;at=500;odo=32000.0</string>
+  <string name="zrv_maint_history">id=OIL;at=500;odo=32000.0;cost=90.0;note=baseline</string>
 </map>
 XML
 adb install -r "$NEW" | tee "$RESULT/install-new.txt"
