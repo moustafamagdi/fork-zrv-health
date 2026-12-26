@@ -43,6 +43,19 @@ object GpsSpeed {
     private val ratios = ArrayDeque<Double>()
     private val recentObd = ArrayDeque<Pair<Long, Double>>()
     @Volatile private var lastGpsMs = 0L
+    private var lastObdMs = -1L
+    private var lastAcceptedGpsMs = -1L
+    private var vehicle: String? = null
+
+    private fun useVehicle(ctx: Context) {
+        val id = AppPrefs.of(ctx).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)
+        if (id == vehicle) return
+        vehicle = id
+        ratios.clear(); recentObd.clear(); lastObdMs = -1L; lastAcceptedGpsMs = -1L
+        val p = AppPrefs.of(ctx)
+        val factor = id?.let { p.getFloat("zrv_gps_speed_factor_v3:$it", 0f).toDouble().takeIf { f -> f in 0.7..1.3 } }
+        _reading.value = _reading.value.copy(factor = factor, samples = id?.let { p.getInt("zrv_gps_speed_samples_v3:$it", 0) } ?: 0)
+    }
 
     internal fun reliableSpeed(): Double? = _reading.value.takeIf {
         it.running && SystemClock.elapsedRealtime()-lastGpsMs in 0..2000L
@@ -51,14 +64,15 @@ object GpsSpeed {
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             val measuredAt = l.elapsedRealtimeNanos / 1_000_000
-            if (SystemClock.elapsedRealtime() - measuredAt > 5_000) return
+            if (SystemClock.elapsedRealtime() - measuredAt !in 0L..2_000L || measuredAt <= lastGpsMs) return
             if (!l.hasSpeed()) return
-            if (l.hasSpeedAccuracy() && l.speedAccuracyMetersPerSecond > 3f) return
+            if (!l.hasSpeedAccuracy() || !l.speedAccuracyMetersPerSecond.isFinite() || l.speedAccuracyMetersPerSecond !in 0f..3f) return
             // Speed only; latitude/longitude are deliberately never read here.
             val kmh = l.speed * 3.6
+            if (kmh !in 0.0..300.0) return
             lastGpsMs = measuredAt
             val obd = _reading.value.obdKmh
-            if (obd != null) maybeSample(obd, kmh)
+            if (obd != null) maybeSample(obd, kmh, measuredAt)
             _reading.value = _reading.value.copy(gpsKmh = kmh, permitted = true, running = true)
         }
         @Deprecated("Needed on Android 9 and older") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
@@ -84,50 +98,61 @@ object GpsSpeed {
     fun isSteady(recent: List<Double>): Boolean =
         recent.size >= 3 && recent.all { it > 40.0 } && (recent.max() - recent.min()) < 3.0
 
-    private fun maybeSample(obd: Double, gps: Double) {
+    private fun maybeSample(obd: Double, gps: Double, gpsAt: Long) {
         val now = SystemClock.elapsedRealtime()
         while (recentObd.isNotEmpty() && now - recentObd.first().first > 5_000) recentObd.removeFirst()
-        if (!isSteady(recentObd.map { it.second } + obd) || gps <= 40.0) return
+        if (vehicle == null || gpsAt <= lastAcceptedGpsMs || lastObdMs < 0L ||
+            abs(gpsAt - lastObdMs) > 1500L || recentObd.size < 3 ||
+            recentObd.last().first - recentObd.first().first < 2000L ||
+            !isSteady(recentObd.map { it.second }) || gps <= 40.0) return
         val ratio = gps / obd
         if (ratio !in 0.7..1.3) return
+        lastAcceptedGpsMs = gpsAt
         ratios.addLast(ratio)
         while (ratios.size > 120) ratios.removeFirst()
         val factor = medianRatio(ratios.toList()) ?: return
         _reading.value = _reading.value.copy(factor = factor, samples = ratios.size)
         appContext?.let { ctx ->
-            AppPrefs.of(ctx).edit().putFloat("zrv_gps_speed_factor", factor.toFloat())
-                .putInt("zrv_gps_speed_samples", ratios.size).apply()
+            val id = vehicle ?: return@let
+            AppPrefs.of(ctx).edit().putFloat("zrv_gps_speed_factor_v3:$id", factor.toFloat())
+                .putInt("zrv_gps_speed_samples_v3:$id", ratios.size).apply()
         }
     }
 
     /** Called from the render loop with the car's speed (km/h, raw OBD value). */
     fun observeObd(kmh: Double?) {
-        if (kmh != null) {
-            val now = SystemClock.elapsedRealtime()
-            recentObd.addLast(now to kmh)
+        appContext?.let { useVehicle(it) }
+        val state = ObdSession.state.value
+        val stamp = state.sampledAt["0D"]
+        val now = SystemClock.elapsedRealtime()
+        val value = kmh?.takeIf { state.isConnected && !state.isDemo && it in 0.0..300.0 &&
+            stamp != null && now - stamp in 0L..1500L }
+        // Rendering the same sample repeatedly is NOT new calibration evidence.
+        if (value != null && stamp != null && stamp > lastObdMs) {
+            lastObdMs = stamp
+            recentObd.addLast(stamp to value)
             while (recentObd.isNotEmpty() && now - recentObd.first().first > 5_000) recentObd.removeFirst()
-            val gps = _reading.value.gpsKmh
-            if (gps != null && now - lastGpsMs <= 3_000) maybeSample(kmh, gps)
+            val gps = reliableSpeed()
+            if (gps != null) maybeSample(value, gps, lastGpsMs)
         }
-        if (_reading.value.obdKmh != kmh) _reading.value = _reading.value.copy(obdKmh = kmh)
+        if (value == null) { recentObd.clear(); lastObdMs = -1L }
+        if (_reading.value.obdKmh != value) _reading.value = _reading.value.copy(obdKmh = value)
     }
 
     @SuppressLint("MissingPermission") // checked just below
     fun start(context: Context): Boolean {
         val ctx = context.applicationContext
         appContext = ctx
-        val savedFactor = AppPrefs.of(ctx).getFloat("zrv_gps_speed_factor", 0f).takeIf { it > 0f }?.toDouble()
-        val savedSamples = AppPrefs.of(ctx).getInt("zrv_gps_speed_samples", 0)
+        useVehicle(ctx)
+        lastGpsMs = 0L
         if (!permitted(ctx)) {
-            _reading.value = _reading.value.copy(permitted = false, running = false, gpsKmh = null,
-                factor = savedFactor ?: _reading.value.factor, samples = maxOf(savedSamples, _reading.value.samples))
+            _reading.value = _reading.value.copy(permitted = false, running = false, gpsKmh = null)
             return false
         }
         if (manager != null) return true
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return false
         manager = lm
-        _reading.value = _reading.value.copy(permitted = true, running = true,
-            factor = savedFactor ?: _reading.value.factor, samples = maxOf(savedSamples, _reading.value.samples))
+        _reading.value = _reading.value.copy(permitted = true, running = true)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.hasProvider(LocationManager.FUSED_PROVIDER) &&
                 lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
@@ -149,7 +174,8 @@ object GpsSpeed {
     fun stop() {
         try { manager?.removeUpdates(listener) } catch (ignored: Exception) {}
         manager = null
-        _reading.value = _reading.value.copy(running = false, gpsKmh = null)
+        recentObd.clear(); lastObdMs = -1L; lastGpsMs = 0L; lastAcceptedGpsMs = -1L
+        _reading.value = _reading.value.copy(running = false, gpsKmh = null, obdKmh = null)
     }
 
     /** Snapshot for trip/telemetry rows: speed values only, never coordinates. */
