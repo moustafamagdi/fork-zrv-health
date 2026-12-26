@@ -104,15 +104,17 @@ object LogRecorder {
     /** Starts recording; [withLocation] also saves the route (Latitude, Longitude) in this drive's file only. */
     fun start(context: Context, withLocation: Boolean = false) {
         if (_active.value != null) return
+        // Reserve before activating route/service, so disk/full-name failure cannot leave either running.
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
+        val file = try {
+            com.obdreader.app.obd.DriveFileImport.reserve(folder(context), "OBD2Reader_$stamp")
+        } catch (_: java.io.IOException) { null } ?: return
         policy.resume()
         val chosen = withLocation && AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false)
         val located = policy.saveRoute(chosen, LocationFeed.permitted(context)) && LocationFeed.start(context)
-        // The background service needs to say it uses location while this drive records the route.
         if (located) ObdConnectionService.start(context)
-        // Seconds in the name, so two drives recorded in the same minute don't overwrite each other.
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
-        val file = File(folder(context), "OBD2Reader_$stamp.csv")
         val started = System.currentTimeMillis()
+        val startedMono = SystemClock.elapsedRealtime()
         context.getSharedPreferences("trip_edits", 0).edit().putString("car:" + file.name,
             AppPrefs.of(context).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)).apply()
         _active.value = Recording(file, started, 0, located)
@@ -155,7 +157,7 @@ object LogRecorder {
                         } }
                     } ?: continue
                     val now = System.currentTimeMillis()
-                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (now - started) / 1000.0) + "," +
+                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (SystemClock.elapsedRealtime() - startedMono) / 1000.0) + "," +
                         row.joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
                     // Keep location last so route-free backups retain sensor columns.
                     for (reading in listOf(ObdSession.freshCvt(), DriveScorer.freshFlow())) {

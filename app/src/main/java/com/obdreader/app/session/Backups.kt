@@ -5,6 +5,7 @@ import android.net.Uri
 import com.obdreader.app.obd.BackupFile
 import com.obdreader.app.obd.VinPrivacy
 import java.io.File
+import com.obdreader.app.obd.DriveFileImport
 
 /**
  * Back up and restore on the phone: gathers the settings and recorded drives into a backup file
@@ -127,10 +128,19 @@ object Backups {
         val folder = LogRecorder.folder(context)
         for (f in contents.drives) {
             val same = File(folder, f.name)
-            if (same.exists() && same.length() == f.length()) { there++; f.delete(); continue }
-            val target = if (!same.exists()) same else (2..999).asSequence()
-                .map { File(folder, f.name.removeSuffix(".csv") + "_$it.csv") }.firstOrNull { !it.exists() } ?: continue
-            if (!f.renameTo(target)) { f.copyTo(target); f.delete() }
+            if (same.exists() && DriveFileImport.sameContent(same, f)) { there++; f.delete(); continue }
+            // Restoring the same backup twice must not generate _2, _3... copies. Compare bytes,
+            // not lengths, including the alternate names from an earlier collision.
+            val stem = f.name.removeSuffix(".csv").replace(Regex("(_[0-9]{1,3})$"), "")
+            val alternatives = ((1..999).map { n -> File(folder, stem + (if (n == 1) "" else "_$n") + ".csv") })
+                .filter { it != same }
+            if (alternatives.any { it.exists() && DriveFileImport.sameContent(it, f) }) {
+                there++; f.delete(); continue
+            }
+            val target = if (!same.exists()) same else alternatives.firstOrNull { !it.exists() }
+                ?: throw java.io.IOException("No free recording name for restore")
+            DriveFileImport.copyVerified(f, target)
+            f.delete()
             // Keep the drive's own date, so the list stays in the order the drives happened.
             target.setLastModified(dateOf(target.name) ?: System.currentTimeMillis())
             added++
