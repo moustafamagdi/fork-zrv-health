@@ -114,8 +114,7 @@ object ZrvStore {
         if (rows.lastOrNull() != old || !litres.isFinite() || litres <= 0 || litres >= 200) return false
         val revisions = FillUp.parse(prefs.getString("zrv_fill_revisions", null))
         val edit = prefs.edit().putString(AppPrefs.ZRV_FILLUPS,
-            FillUp.encodeAll(rows.dropLast(1) + old.copy(litres = litres, paidSar = old.paidSar?.takeIf { paid ->
-                old.pricePerLitre?.let { price -> kotlin.math.abs(paid / price - litres) <= 0.05 } == true })))
+            FillUp.encodeAll(rows.dropLast(1) + old.copy(litres = litres, litresSource = "pump")))
             .putString("zrv_fill_revisions", FillUp.encodeAll(revisions + old))
         if (prefs.getString("zrv_last_fill_anchor", null) == old.atMs.toString()) {
             val previous = old.predictedLitres?.let { com.obdreader.app.obd.FuelLevel.TANK_LITRES - it }

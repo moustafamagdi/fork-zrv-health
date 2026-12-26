@@ -169,6 +169,8 @@ data class FillUp(
     val coverageEpoch: String? = null,
     /** Actual payment if the user entered it; not a computed display value. */
     val paidSar: Double? = null,
+    /** "pump" = entered pump litres; "amount" = computed from fuel-only payment. Legacy is null. */
+    val litresSource: String? = null,
 ) {
     fun encode(): String = buildList {
         add("at=$atMs"); add("l=$litres"); odometerKm?.let { add("odo=$it") }
@@ -177,6 +179,7 @@ data class FillUp(
         pairedKm?.let { add("paired=$it") }
         coverageEpoch?.let { add("epoch=$it") }
         paidSar?.let { add("paid=$it") }
+        litresSource?.let { add("source=$it") }
     }.joinToString(";")
 
     companion object {
@@ -190,6 +193,7 @@ data class FillUp(
                     m["paired"]?.toDoubleOrNull()?.takeIf { it in 0.0..1e8 },
                     m["epoch"]?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) },
                     m["paid"]?.toDoubleOrNull()?.takeIf { it in 0.01..99999.0 },
+                    m["source"]?.takeIf { it in setOf("pump","amount") },
                 ).takeIf { it.litres > 0 && it.litres < 200 }
             } catch (e: Exception) { null }
         }
@@ -201,22 +205,23 @@ data class FillUp(
 
 object FuelReceipt {
     /** Input pump litres directly, or actual amount and the station's price per litre.
-     * If both are provided, refuse a contradictory receipt rather than silently changing it. */
+     * Pump litres are authoritative when explicitly provided. A conflicting amount is retained
+     * separately and flagged for review; never replace or fabricate a measured receipt. */
     fun litres(pump: Double?, paid: Double?, unitPrice: Double?): Double? {
         val direct = pump?.takeIf { it.isFinite() && it in 0.01..199.99 }
         if (pump != null && direct == null) return null
-        if (paid == null) return direct
-        if (paid !in 0.01..99999.0 || unitPrice == null || unitPrice !in 0.01..9999.0) return null
-        val derived = paid / unitPrice
-        if (derived !in 0.01..199.99) return null
-        if (direct != null && kotlin.math.abs(direct - derived) > 0.05) return null
-        return direct ?: derived
+        if (direct != null) return direct
+        if (paid == null || paid !in 0.01..99999.0 || unitPrice == null || unitPrice !in 0.01..9999.0) return null
+        return (paid / unitPrice).takeIf { it in 0.01..199.99 }
     }
+    fun inconsistent(pump: Double?, paid: Double?, unitPrice: Double?): Boolean =
+        pump != null && paid != null && unitPrice != null && unitPrice > 0 &&
+            kotlin.math.abs(pump - paid / unitPrice) > 0.05
 }
 
 object FuelCalibration {
     data class Result(val factor: Double, val rawFactor: Double, val actualLitres: Double, val estimatedLitres: Double)
-    enum class State { NEED_FULLS, NEED_ACTUAL_ODOMETER, INSUFFICIENT_DATA, INCOMPLETE_COVERAGE, OUT_OF_RANGE, ACCEPTED }
+    enum class State { NEED_FULLS, NEED_ACTUAL_ODOMETER, NEED_PUMP_LITRES, INSUFFICIENT_DATA, INCOMPLETE_COVERAGE, OUT_OF_RANGE, ACCEPTED }
     data class Assessment(val state: State, val result: Result? = null, val distanceCoverage: Double? = null)
     // Strict coverage gate, not a claim of measured accuracy. Missing idle fuel is still possible.
     fun assess(fillUps: List<FillUp>, requireEpoch: Boolean = false): Assessment {
@@ -236,6 +241,8 @@ object FuelCalibration {
         val drivenKm = endOdo - startOdo
         val paired = endPaired - startPaired
         val interval = fillUps.filter { it.atMs > prev.atMs && it.atMs <= last.atMs }
+        if (requireEpoch && interval.any { it.litresSource != "pump" })
+            return Assessment(State.NEED_PUMP_LITRES)
         val actual = interval.sumOf { it.litres }
         val estimated = last.estTotalRaw - prev.estTotalRaw
         if (drivenKm < 20.0 || !estimated.isFinite() || estimated < 5.0 ||
