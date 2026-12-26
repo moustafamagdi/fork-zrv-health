@@ -103,13 +103,13 @@ class FuelTripTracker {
         loadPct: Double? = null, boostKpa: Double? = null, coolantC: Double? = null, cvtTempC: Double? = null, limitMs: Long = 2000L,
     ) {
         if (firstCoolant == null && coolantC != null && coolantC.isFinite()) firstCoolant = coolantC
-        val flow = FuelMath.flowLph(mafGps, lambda)
+        val running = SampleFreshness.running(rpm)
+        val flow = if (running) FuelMath.flowLph(mafGps, lambda) else null
         if (lastMs < 0) { lastMs = timeMs; lastFlow = flow; lastSpeed = speedKmh; return }
         val dt = timeMs - lastMs
         if (dt <= 0) return
         lastMs = timeMs
         if (dt > limitMs) { lastFlow = flow; lastSpeed = speedKmh; return }
-        val running = (rpm ?: 0.0) > 400.0
         if (running) {
             engineMs += dt
             if (lambda == null || !lambda.isFinite() || lambda !in 0.5..1.5) lambdaMissingMs += dt

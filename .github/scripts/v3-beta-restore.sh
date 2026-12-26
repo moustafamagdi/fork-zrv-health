@@ -5,7 +5,7 @@ mkdir -p "$RESULT"
 trap 'rc=$?; echo "Beta restore gate failed at line $LINENO (exit $rc)" | tee -a "$RESULT/errors.txt" >&2; exit "$rc"' ERR
 exec > >(tee "$RESULT/gate.log") 2>&1
 OLD=com.moustafamagdi.zrvhealth
-BETA=com.moustafamagdi.zrvhealth.v3beta
+BETA=com.moustafamagdi.zrvhealth.v3beta2
 TOOLS=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)")
 APKSIGNER="$TOOLS/apksigner"
 TMP=$(mktemp -d)
@@ -28,7 +28,7 @@ C=$(cert beta.apk)
 echo "Verified matching test-only signer: $C"
 "$TOOLS/aapt" dump badging "$TMP/beta.apk" | tee "$RESULT/beta-badging.txt"
 grep -F "package: name='$BETA'" "$RESULT/beta-badging.txt"
-grep -F 'ZR-V Health V3 Beta' "$RESULT/beta-badging.txt"
+grep -F 'ZR-V Health V3 Beta 2' "$RESULT/beta-badging.txt"
 ! grep -E 'android.permission.(REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES_WITHOUT_USER_ACTION|RECEIVE_BOOT_COMPLETED)' "$RESULT/beta-badging.txt"
 install() {
     adb install "$@" | tee "$RESULT/$(basename "${@: -1}").install.txt"
@@ -67,5 +67,5 @@ adb exec-out run-as "$OLD" cat files/v3-legacy.zip > "$TMP/legacy-after.zip"
 [[ "$(sha256sum "$TMP/legacy-after.zip" | cut -d' ' -f1)" == "$OLD_HASH" ]]
 echo 'Baseline sandbox export unchanged; beta restored independently and survived process relaunch.'
 mkdir -p beta-delivery
-cp "$TMP/beta.apk" beta-delivery/ZR-V-Health-V3-Beta.apk
-sha256sum beta-delivery/ZR-V-Health-V3-Beta.apk | tee "$RESULT/beta-apk-sha256.txt"
+cp "$TMP/beta.apk" beta-delivery/ZR-V-Health-V3-Beta2.apk
+sha256sum beta-delivery/ZR-V-Health-V3-Beta2.apk | tee "$RESULT/beta-apk-sha256.txt"

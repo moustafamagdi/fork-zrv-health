@@ -15,6 +15,7 @@ import com.obdreader.app.R
 import com.obdreader.app.obd.AlertRules
 import com.obdreader.app.obd.SignalWatch
 import com.obdreader.app.obd.VehicleSnapshot
+import com.obdreader.app.obd.SampleFreshness
 import com.obdreader.app.obd.DtcLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,11 +60,10 @@ object Alerts {
                 val now = SystemClock.elapsedRealtime()
                 fun fresh(pid: String): Double? {
                     val ts = state.sampledAt[pid] ?: return null
-                    return state.readings[pid]?.takeIf { it.isFinite() && now-ts in 0..15000L }
+                    return state.readings[pid]?.takeIf { it.isFinite() && now-ts in 0..SampleFreshness.maxAge(pid) }
                 }
                 val v = VehicleSnapshot(System.currentTimeMillis(),fresh("05") ?: fresh("67"),
-                    ObdSession.freshCvt(),fresh("5C"),ObdSession.trustedVoltage(mapOf(
-                        "42" to fresh("42"),ObdSession.VOLTAGE_KEY to fresh(ObdSession.VOLTAGE_KEY))),
+                    ObdSession.freshCvt(),fresh("5C"),state.voltageAt(now)?.value,
                     fresh("0D"),fresh("0C"))
                 val signals = listOf("RPM" to v.rpm,"km/h" to v.speed,
                     AppLanguage.t("مياه التبريد","Coolant") to v.coolant,"CVT" to v.cvt,
@@ -105,12 +105,12 @@ object Alerts {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastCheck < 1000) return@collect
                 lastCheck = now
-                val fresh = s.readings.filterKeys { key -> s.sampledAt[key]?.let { now - it in 0..15_000L } == true }
+                val fresh = s.readings.filterKeys { key -> s.sampledAt[key]?.let { now - it in 0..SampleFreshness.maxAge(key) } == true }
                     .filterValues { it?.isFinite() == true }
                 val coolantKey = if (fresh["05"] != null) "05" else "67"
-                val voltageKey = if (fresh["42"]?.let { it in 8.0..16.0 } == true) "42" else ObdSession.VOLTAGE_KEY
-                rules.readings(now, fresh["0C"], fresh[coolantKey], fresh["5C"], ObdSession.trustedVoltage(fresh),
-                    s.sampledAt["0C"], s.sampledAt[coolantKey], s.sampledAt["5C"], s.sampledAt[voltageKey]).forEach { notify(app, it) }
+                val voltage = s.voltageAt(now)
+                rules.readings(now, fresh["0C"], fresh[coolantKey], fresh["5C"], voltage?.value,
+                    s.sampledAt["0C"], s.sampledAt[coolantKey], s.sampledAt["5C"], voltage?.sampledAt).forEach { notify(app, it) }
                 if (!s.isDemo) checkFuelReserve(app)
             }
         }

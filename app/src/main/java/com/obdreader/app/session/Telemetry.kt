@@ -1,6 +1,7 @@
 package com.obdreader.app.session
 
 import com.obdreader.app.obd.DriveClock
+import com.obdreader.app.obd.SampleFreshness
 import android.os.SystemClock
 import android.content.ClipData
 import android.content.Context
@@ -148,33 +149,38 @@ object LogRecorder {
                 var rows = 0
                 while (isActive) {
                     delay(ROW_MS)
-                    val ages = mutableListOf<Long?>()
-                    val sources = mutableListOf<String?>()
+                    val mono = SystemClock.elapsedRealtime()
                     val row = synchronized(latest) {
-                        val mono = SystemClock.elapsedRealtime()
-                        for (key in keys) ages += (when (key) {
-                            "CVT" -> ObdSession.dashboardCvt.value?.time
-                            "FLOW" -> ticks["10"]
-                            else -> ticks[key]
-                        })?.let { (mono-it).takeIf { age -> age >= 0L } }
-                        keys.forEach { key -> sources += when (key) {
-                            "CVT" -> if (ObdSession.freshCvt() != null) "HONDA_UDS:222301_INFERRED" else null
-                            "FLOW" -> if (DriveScorer.freshFlow() != null) "ESTIMATED:MAF" else null
-                            else -> origins[key]?.takeIf { ticks[key]?.let { DriveClock.usable(mono-it) } == true }
-                        } }
-                        if (!fresh || !ObdSession.state.value.isConnected) null else { fresh = false; columns.map { (key, _) ->
-                            if (key == "05" || key == "5C") ObdSession.freshTemperature(key) else latest[key]?.takeIf { ticks[key]?.let { t -> DriveClock.usable(mono-t) } == true }
-                        } }
+                        val state = ObdSession.state.value
+                        if (!fresh || !state.isConnected) null else {
+                            fresh = false
+                            fun sample(key:String) = SampleFreshness.reading(key,latest[key],ticks[key],origins[key],mono)
+                            val rpm = sample("0C")?.value
+                            keys.map { key -> when (key) {
+                                "CVT" -> ObdSession.freshCvtSample(mono)?.let {
+                                    SampleFreshness.reading(key,it.degrees,it.time,"HONDA_UDS:222301_INFERRED",mono)
+                                }
+                                "FLOW" -> if (SampleFreshness.running(rpm)) DriveScorer.freshFlowSample(mono) else null
+                                ObdSession.VOLTAGE_KEY -> {
+                                    val v = sample(key)
+                                    if (state.supported?.contains(0x42) == true)
+                                        v?.takeIf { it.source != "ADAPTER:ATRV" && it.value in 8.0..16.0 }
+                                    else v
+                                }
+                                else -> sample(key)
+                            } }
+                        }
                     } ?: continue
                     val now = System.currentTimeMillis()
-                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (SystemClock.elapsedRealtime() - startedMono) / 1000.0) + "," +
-                        row.joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
-                    // Keep location last so route-free backups retain sensor columns.
-                    for (reading in listOf(ObdSession.freshCvt(), DriveScorer.freshFlow())) {
-                        out.write("," + (reading?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.4f", it) } ?: ""))
+                    val values = row.map { it?.value }
+                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (mono - startedMono) / 1000.0) + "," +
+                        values.take(columns.size).joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
+                    // Keep value, source, and timestamp from one snapshot; no second asynchronous read.
+                    for (reading in values.drop(columns.size)) {
+                        out.write("," + (reading?.let { String.format(Locale.US, "%.4f", it) } ?: ""))
                     }
-                    out.write("," + ages.joinToString(",") { it?.toString() ?: "" })
-                    out.write("," + sources.joinToString(",") { it?.let { csv(it) } ?: "" })
+                    out.write("," + row.joinToString(",") { it?.age(mono)?.toString() ?: "" })
+                    out.write("," + row.joinToString(",") { it?.source?.let { csv(it) } ?: "" })
                     if (located) {
                         // Blank when there's no recent fix, never an old position.
                         val fix = if (AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false))
@@ -395,14 +401,19 @@ object DriveScorer {
     private var connected = DriveClock()
     private val times = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun fresh(key: String, at: Long) = latest[key]?.takeIf {
-        times[key]?.let { t -> DriveClock.usable(at-t) } == true
+        times[key]?.let { t -> at-t in 0L..SampleFreshness.maxAge(key) } == true
     }
-    fun freshFlow(): Double? = _liveFuel.value?.flowLph?.takeIf {
-        fresh("10", SystemClock.elapsedRealtime()) != null
+    fun freshFlowSample(now:Long): SampleFreshness.Reading? {
+        val state = ObdSession.state.value
+        if (!state.isConnected || !SampleFreshness.running(fresh("0C",now)) ||
+            !SampleFreshness.running(state.freshReading("0C",now))) return null
+        val fuel = _liveFuel.value ?: return null
+        return SampleFreshness.reading("FLOW",fuel.flowLph,fuel.flowAtMs,"ESTIMATED:MAF",now)
     }
+    fun freshFlow(): Double? = freshFlowSample(SystemClock.elapsedRealtime())?.value
 
     data class LiveFuel(val flowLph: Double?, val tripLitres: Double, val tripAvgL100: Double?, val idleLitres: Double,
-                        val coveragePct: Int? = null)
+                        val coveragePct: Int? = null, val flowAtMs:Long? = null)
     private val _liveFuel = MutableStateFlow<LiveFuel?>(null)
     val liveFuel: StateFlow<LiveFuel?> = _liveFuel.asStateFlow()
     private val _results = MutableStateFlow<Map<com.obdreader.app.obd.DrivingScore.Style, com.obdreader.app.obd.DrivingScore.Result>>(emptyMap())
@@ -538,7 +549,7 @@ object DriveScorer {
                 connected.transition(s.isConnected, SystemClock.elapsedRealtime())
                 if (last == ObdSession.Phase.CONNECTED && !s.isConnected) {
                     score.interruptSamples(); fuelTracker.interruptSamples()
-                    latest.clear(); times.clear()
+                    latest.clear(); times.clear(); _liveFuel.value = null
                 }
                 if (s.phase == ObdSession.Phase.WAITING && offSince == null && last == ObdSession.Phase.CONNECTED) {
                     offSince = System.currentTimeMillis()
@@ -568,6 +579,10 @@ object DriveScorer {
                 val at = s.timeMs
                 latest[s.key] = s.value
                 times[s.key] = at
+                if (s.key == "0C" && !SampleFreshness.running(s.value)) {
+                    fuelTracker.interruptSamples()
+                    _liveFuel.value = _liveFuel.value?.copy(flowLph=null,flowAtMs=null)
+                }
                 val gps = if (demoTrip) null else GpsSpeed.reliableSpeed()
                 val fallback = s.key == "10" && gps != null && (times["0D"]?.let { at-it > 2000 } ?: true)
                 if (s.key == "0D" || fallback) {
@@ -590,7 +605,7 @@ object DriveScorer {
                         snap.litresRaw * correction, snap.avgL100(correction), snap.idleLitresRaw * correction,
                         connected.elapsed(at).takeIf { it > 0 }?.let { elapsed ->
                             (100.0 * fuelTracker.pairedMs / elapsed).toInt().coerceIn(0,100)
-                        },
+                        }, at,
                     )
                     _topSpeed.value = score.topSpeed
                     publish()

@@ -27,6 +27,8 @@ import com.obdreader.app.obd.IgnitionOffException
 import com.obdreader.app.obd.IgnitionWait
 import com.obdreader.app.obd.IgnitionWatch
 import com.obdreader.app.obd.LiveReads
+import com.obdreader.app.obd.LivePollPlan
+import com.obdreader.app.obd.SampleFreshness
 import com.obdreader.app.obd.ReconnectLoop
 import com.obdreader.app.obd.ObdException
 import com.obdreader.app.obd.ObdProtocols
@@ -121,8 +123,12 @@ object ObdSession {
         val cleared: com.obdreader.app.obd.ClearedCheck? = null,
     ) {
         val isConnected: Boolean get() = phase == Phase.CONNECTED
-        fun freshReading(key: String, now: Long, maxAgeMs: Long = 5000L): Double? =
+        fun freshReading(key: String, now: Long, maxAgeMs: Long = SampleFreshness.maxAge(key)): Double? =
             readings[key]?.takeIf { it.isFinite() && sampledAt[key]?.let { t -> now - t in 0L..maxAgeMs } == true }
+        fun freshSample(key:String, now:Long) =
+            SampleFreshness.reading(key, readings[key], sampledAt[key], sampleSource[key], now)
+        fun voltageAt(now:Long) = SampleFreshness.voltage(freshSample("42",now),
+            freshSample(VOLTAGE_KEY,now), supported?.contains(0x42) == true)
     }
 
     /** One timestamped reading, for live graphs and the recorder. */
@@ -236,15 +242,13 @@ object ObdSession {
             }
         }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(0, 0), null)
     }
-    fun freshTemperature(key: String): Double? {
-        val s = state.value
-        if (!s.isConnected) return null
-        val time = s.sampledAt[key] ?: return null
-        return s.readings[key]?.takeIf { SystemClock.elapsedRealtime() - time in 0L..15000L }
+    fun freshTemperature(key: String): Double? = state.value.takeIf { it.isConnected }
+        ?.freshSample(key,SystemClock.elapsedRealtime())?.value
+    fun freshCvtSample(now:Long): CvtSample? = dashboardCvt.value?.takeIf {
+        state.value.isConnected && it.source === client && it.connection == generation &&
+            now - it.time in 0L..SampleFreshness.maxAge("CVT")
     }
-    fun freshCvt(): Double? = dashboardCvt.value?.takeIf {
-        state.value.isConnected && it.source === client && it.connection == generation && SystemClock.elapsedRealtime() - it.time in 0L..15000L
-    }?.degrees
+    fun freshCvt(): Double? = freshCvtSample(SystemClock.elapsedRealtime())?.degrees
 
 
     /**
@@ -1246,7 +1250,8 @@ object ObdSession {
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
         var cycle = 0
-        var nextExtra = 0
+        val plan = LivePollPlan(pids, extras, standInFor)
+        val hasModuleVoltage = (pids + extras).any { it.hex == "42" }
         var timeouts = 0
         val rateWindow = ArrayDeque<Long>()
         // Trouble codes are checked shortly after connecting and then every 30 seconds, so a code
@@ -1264,19 +1269,7 @@ object ObdSession {
             // reading takes its usual turn, so the drive's score and alerts still get their readings.
             val focused = if (seen) focus else emptySet()
             val slowTurn = cycle % 5 == 0
-            val extraTurn = if (focused.isNotEmpty()) cycle % 10 == 0 else slowTurn
-            val turnTaking = if (extras.isEmpty() || !extraTurn) emptyList() else {
-                val n = minOf(if (reads.multi) ElmClient.MAX_MULTI_PIDS else 1, extras.size)
-                (0 until n).map { extras[(nextExtra + it) % extras.size] }.also { nextExtra = (nextExtra + n) % extras.size }
-            }
-            val priority = setOf("0D","0C","10","66")
-            val wanted = pids.filter { p ->
-                when {
-                    p.hex in priority -> true
-                    focused.isNotEmpty() -> p.hex in focused || cycle % 10 == 0
-                    else -> p.fast || slowTurn
-                }
-            }.sortedByDescending { it.hex in priority } + extras.filter { it.hex in focused } + turnTaking.filter { it.hex !in focused }
+            val wanted = plan.wanted(roundStart,cycle,focused,reads.multi)
             var answered = 0
             val now = { SystemClock.elapsedRealtime() }
             // Capture the reply instant, before slower requests finish this poll cycle.
@@ -1294,6 +1287,8 @@ object ObdSession {
             } catch (e: AdapterTimeoutException) {
                 if (++timeouts >= 5) throw IOException("The adapter stopped responding.")
             }
+
+            plan.completed(wanted,received,now())
 
             // Counted before missed replies are held back, so the ignition-off check sees every request.
             replies.add(now()-roundStart,wanted.size,wanted.count { values[it.hex]!=null })
@@ -1350,12 +1345,10 @@ object ObdSession {
             // Charging status from the latest voltage and engine speed (held steady by the watch).
             _state.value.let { st ->
                 val checkedAt = now()
-                val fresh = st.readings.filterKeys { key -> st.sampledAt[key]?.let { checkedAt - it in 0..15_000L } == true }
-                val voltageKey = if (fresh["42"]?.let { it in 8.0..16.0 } == true) "42" else VOLTAGE_KEY
-                val rpmAt = st.sampledAt["0C"]
-                val voltsAt = st.sampledAt[voltageKey]
-                val pairAt = if (rpmAt != null && voltsAt != null) minOf(rpmAt, voltsAt) else null
-                val charging = chargingWatch.update(checkedAt, trustedVoltage(fresh), fresh["0C"], pairAt)
+                val voltage = st.voltageAt(checkedAt)
+                val rpm = st.freshSample("0C",checkedAt)
+                val pairAt = if (rpm != null && voltage != null) minOf(rpm.sampledAt,voltage.sampledAt) else null
+                val charging = chargingWatch.update(checkedAt, voltage?.value, rpm?.value, pairAt)
                 if (charging != st.charging) _state.update { it.copy(charging = charging) }
             }
 
@@ -1364,11 +1357,12 @@ object ObdSession {
             val freshRpm = _state.value.freshReading("0C", now(), 3000L)
             val engineOff = freshRpm?.let { it < 300.0 } == true
             var voltNow: Double? = null
-            if (engineOff && !slowTurn) {
+            if (engineOff && !slowTurn && !hasModuleVoltage) {
                 voltNow = try { c.readVoltage() } catch (ignored: AdapterTimeoutException) { null }
                     ?.takeIf { it in 8.0..15.5 } // uncalibrated clone ATRV (17.2 V): ignore
                 voltNow?.let { v -> recordAdapterVoltage(v, now()) }
             }
+            if (hasModuleVoltage) voltNow = values["42"]?.takeIf { it in 8.0..16.0 }
             batteryWatch.update(now(), voltNow, freshRpm)?.copy(atMs = System.currentTimeMillis())?.let { result ->
                 appendLog("= Battery check: ${result.summary()}, ${result.rating.label.lowercase(Locale.US)}")
                 // The demo car's starts are shown but not kept, so they don't fill the real history.
@@ -1393,7 +1387,7 @@ object ObdSession {
                 } catch (ignored: AdapterTimeoutException) {
                 }
             }
-            if (slowTurn) {
+            if (slowTurn && !hasModuleVoltage) {
                 try {
                     c.readVoltage()?.takeIf { it in 8.0..15.5 }?.let { v ->
                         recordAdapterVoltage(v, now())

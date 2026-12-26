@@ -20,7 +20,7 @@ class V3BackupRestoreTest {
     private val csv get()=File(LogRecorder.folder(ctx),"OBD2Reader_2026-12-26_070000.csv")
 
     private fun verifyIsolation() {
-        assertEquals("com.moustafamagdi.zrvhealth.v3beta",ctx.packageName)
+        assertEquals("com.moustafamagdi.zrvhealth.v3beta2",ctx.packageName)
         assertNotNull(ctx.packageManager.resolveContentProvider(ctx.packageName+".files",0))
         assertTrue(Updater.isPrivateBeta(ctx))
         assertFalse(ZrvTelemetry.networkAvailable)

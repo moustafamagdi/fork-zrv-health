@@ -102,4 +102,30 @@ class LiveReadsTest {
         }
         assertTrue(car.asked.containsAll(listOf("0111", "0104", "010B", "010E")))
     }
+    @Test fun aSilentSingleIsNotRetriedAgainInTheSameRoundAfterMultiFallsBack() = runBlocking {
+        val car = object : ObdTransport {
+            override val name = "fake"
+            val asked = mutableListOf<String>()
+            private val demo = DemoTransport().also { it.open() }
+            override fun open() {}
+            override fun close() = demo.close()
+            override fun exchange(command: String, timeoutMs: Long): String {
+                asked += command
+                return when {
+                    command.startsWith("01") && command.length > 4 -> "410C0BB8\r\r"
+                    command == "0105" -> "NO DATA\r\r"
+                    else -> demo.exchange(command,timeoutMs)
+                }
+            }
+        }
+        val reads=LiveReads(startMulti=true)
+        val values=reads.read(ElmClient(car),wanted+wanted.first())
+        assertFalse(reads.multi)
+        assertEquals(1,car.asked.count{it=="0105"})
+        assertNullValue(values["05"])
+        assertNotNull(values["0C"])
+        assertNotNull(values["0D"])
+    }
+
+    private fun assertNullValue(value:Double?) = org.junit.Assert.assertNull(value)
 }

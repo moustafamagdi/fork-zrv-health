@@ -231,7 +231,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val current = ObdSession.state.value
             val now = android.os.SystemClock.elapsedRealtime()
             val r = current.readings.filterKeys { key ->
-                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..15000L } == true
+                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..com.obdreader.app.obd.SampleFreshness.maxAge(key) } == true
             }
             val rpm = r["0C"]
             val rpmStable = if (rpm != null && lastRpm != null) kotlin.math.abs(rpm - lastRpm!!) < 150.0 else null
@@ -240,7 +240,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 rpm = rpm,
                 coolantC = r["05"] ?: r["67"],
                 cvtC = ObdSession.freshCvt(),
-                voltage = ObdSession.trustedVoltage(r),
+                voltage = current.voltageAt(now)?.value,
                 shortTrimPct = r["06"],
                 longTrimPct = r["07"],
                 lambda = r["24"] ?: r["44"],
