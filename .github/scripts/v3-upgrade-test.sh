@@ -31,8 +31,8 @@ adb shell "run-as $PKG sh -c 'cat > shared_prefs/obd_reader.xml'" <<'XML'
 XML
 adb install -r "$NEW" | tee "$RESULT/install-new.txt"
 grep -Fxq Success "$RESULT/install-new.txt"
-adb shell "run-as $PKG test -f shared_prefs/obd_reader.xml"
-adb install "$TEST" | tee "$RESULT/install-test.txt"
+adb shell "run-as $PKG sh -c 'test -f shared_prefs/obd_reader.xml'"
+adb install -t "$TEST" | tee "$RESULT/install-test.txt"
 grep -Fxq Success "$RESULT/install-test.txt"
 # ADB itself can exit zero for failed instrumentation; require the actual successful test and
 # completion result, not a green Gradle task or an empty report.
