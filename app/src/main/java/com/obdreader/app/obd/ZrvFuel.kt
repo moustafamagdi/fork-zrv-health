@@ -165,12 +165,18 @@ data class FillUp(
     val predictedLitres: Double? = null,
     /** Cumulative distance paired with valid fuel samples, captured only on new records. */
     val pairedKm: Double? = null,
+    /** Persisted gap-generation. Old receipts without it cannot attest uninterrupted V3 tracking. */
+    val coverageEpoch: String? = null,
+    /** Actual payment if the user entered it; not a computed display value. */
+    val paidSar: Double? = null,
 ) {
     fun encode(): String = buildList {
         add("at=$atMs"); add("l=$litres"); odometerKm?.let { add("odo=$it") }
         add("full=${if (fullTank) 1 else 0}"); pricePerLitre?.let { add("price=$it") }; add("est=$estTotalRaw")
         predictedLitres?.let { add("pred=$it") }
         pairedKm?.let { add("paired=$it") }
+        coverageEpoch?.let { add("epoch=$it") }
+        paidSar?.let { add("paid=$it") }
     }.joinToString(";")
 
     companion object {
@@ -182,6 +188,8 @@ data class FillUp(
                     m["full"] == "1", m["price"]?.toDoubleOrNull(), m.getValue("est").toDouble(),
                     m["pred"]?.toDoubleOrNull()?.takeIf { it in 0.0..200.0 },
                     m["paired"]?.toDoubleOrNull()?.takeIf { it in 0.0..1e8 },
+                    m["epoch"]?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) },
+                    m["paid"]?.toDoubleOrNull()?.takeIf { it in 0.01..99999.0 },
                 ).takeIf { it.litres > 0 && it.litres < 200 }
             } catch (e: Exception) { null }
         }
@@ -191,15 +199,33 @@ data class FillUp(
     }
 }
 
+object FuelReceipt {
+    /** Input pump litres directly, or actual amount and the station's price per litre.
+     * If both are provided, refuse a contradictory receipt rather than silently changing it. */
+    fun litres(pump: Double?, paid: Double?, unitPrice: Double?): Double? {
+        val direct = pump?.takeIf { it.isFinite() && it in 0.01..199.99 }
+        if (pump != null && direct == null) return null
+        if (paid == null) return direct
+        if (paid !in 0.01..99999.0 || unitPrice == null || unitPrice !in 0.01..9999.0) return null
+        val derived = paid / unitPrice
+        if (derived !in 0.01..199.99) return null
+        if (direct != null && kotlin.math.abs(direct - derived) > 0.05) return null
+        return direct ?: derived
+    }
+}
+
 object FuelCalibration {
     data class Result(val factor: Double, val rawFactor: Double, val actualLitres: Double, val estimatedLitres: Double)
     enum class State { NEED_FULLS, NEED_ACTUAL_ODOMETER, INSUFFICIENT_DATA, INCOMPLETE_COVERAGE, OUT_OF_RANGE, ACCEPTED }
     data class Assessment(val state: State, val result: Result? = null, val distanceCoverage: Double? = null)
     // Strict coverage gate, not a claim of measured accuracy. Missing idle fuel is still possible.
-    fun assess(fillUps: List<FillUp>): Assessment {
+    fun assess(fillUps: List<FillUp>, requireEpoch: Boolean = false): Assessment {
         val fulls = fillUps.filter { it.fullTank }.sortedBy { it.atMs }
         if (fulls.size < 2) return Assessment(State.NEED_FULLS)
         val prev = fulls[fulls.size - 2]; val last = fulls.last()
+        if ((requireEpoch || prev.coverageEpoch != null || last.coverageEpoch != null) &&
+            (prev.coverageEpoch == null || prev.coverageEpoch != last.coverageEpoch))
+            return Assessment(State.INCOMPLETE_COVERAGE)
         val startOdo = prev.odometerKm
         val endOdo = last.odometerKm
         val startPaired = prev.pairedKm

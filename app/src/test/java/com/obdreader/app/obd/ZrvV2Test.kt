@@ -64,6 +64,23 @@ class ZrvFuelTest {
         assertTrue(s.litresRaw < 0.01)
     }
 
+    @Test fun receiptFromActualPaymentAndPrice() {
+        assertEquals(76.47 / 2.33, FuelReceipt.litres(null, 76.47, 2.33)!!, 0.0001)
+        assertNull(FuelReceipt.litres(32.3, 76.47, 2.33))
+        assertNull(FuelReceipt.litres(null, 76.47, null))
+        assertEquals(32.82, FuelReceipt.litres(32.82, 76.47, 2.33)!!, 0.001)
+    }
+
+    @Test fun v3CalibrationRequiresSameUninterruptedTrackingEpoch() {
+        val epoch = "11111111-1111-1111-1111-111111111111"
+        val a = FillUp(1, 40.0, 50000.0, true, 2.33, 100.0, pairedKm=0.0, coverageEpoch=epoch)
+        val b = a.copy(atMs=2, odometerKm=50400.0, estTotalRaw=140.0, pairedKm=400.0)
+        assertEquals(FuelCalibration.State.ACCEPTED, FuelCalibration.assess(listOf(a,b), true).state)
+        assertEquals(FuelCalibration.State.INCOMPLETE_COVERAGE, FuelCalibration.assess(listOf(a,b.copy(coverageEpoch=null)), true).state)
+        assertEquals(FuelCalibration.State.INCOMPLETE_COVERAGE, FuelCalibration.assess(listOf(a,b.copy(coverageEpoch=java.util.UUID.randomUUID().toString())), true).state)
+        assertEquals(b, FillUp.decode(b.encode()))
+    }
+
     @Test fun calibrationFromFullFillUps() {
         val fills = listOf(
             FillUp(1, 40.0, 50_000.0, true, 2.18, 100.0, pairedKm = 0.0),

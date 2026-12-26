@@ -445,15 +445,16 @@ object DriveScorer {
         val fuel = fuelTracker.snapshot()
         val correction = prefs?.let { ZrvStore.correction(it) } ?: 1.0
         val connectedMs = connected.elapsed(SystemClock.elapsedRealtime())
+        val reliableFuel = DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)
         val trip = baseTrip.copy(
             connectedSeconds = (connectedMs/1000).toInt(),
-            fuelLitres = fuel.litresRaw.takeIf { it > 0 }?.times(correction),
-            fuelIdleLitres = fuel.idleLitresRaw.takeIf { it > 0 }?.times(correction),
+            fuelLitres = fuel.litresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
+            fuelIdleLitres = fuel.idleLitresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
             coldStart = fuel.coldStart, highLoadSeconds = fuel.highLoadSeconds, hotSeconds = fuel.hotSeconds,
             cvtSeconds = fuel.cvtSeconds, cvtHotSeconds = fuel.cvtHotSeconds, cvtVeryHotSeconds = fuel.cvtVeryHotSeconds,
         )
         prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw,
-            DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)) }
+            reliableFuel) }
         if (!trip.isDrive) return
         appContext?.let { ctx ->
             if (TripRepository.add(ctx, trip)) AppPrefs.of(ctx).edit().putString(PREF_LAST_TRIP, trip.encode()).apply()

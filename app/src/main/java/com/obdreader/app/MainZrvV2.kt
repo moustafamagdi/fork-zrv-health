@@ -58,7 +58,7 @@ internal fun MainActivity.showZrvV2Cards() {
     findViewById<View>(R.id.maintCard)?.background = panelBackground()
     val price = ZrvStore.fuelPrice(prefs)
     val calibration = ZrvStore.calibration(prefs)
-    val assessment = com.obdreader.app.obd.FuelCalibration.assess(ZrvStore.fillUps(prefs))
+    val assessment = ZrvStore.assessment(prefs)
     val live = DriveScorer.liveFuel.value
     val speed = ObdSession.state.value.readings["0D"]
     val lines = mutableListOf<String>()
@@ -93,6 +93,8 @@ internal fun MainActivity.showZrvV2Cards() {
     lines += zt("المستوى والمدى تقدير من الرحلات المسجلة فقط؛ راجع تابلوه العربية", "Fuel level and range are estimates from recorded driving only; check the car dashboard.")
     // Prediction validation: litres a full fill should take now vs what the pump delivers.
     val level = ZrvStore.fuelLevel(prefs, FuelAverages.recentL100(ZrvStore.trips(prefs)))
+    if (level == null && ZrvStore.needsFuelAnchor(prefs))
+        lines += zt("بيانات البنزين السابقة محفوظة؛ سجّل تفويلة كاملة أو مستوى العداد لإعادة تحديد المستوى.", "Previous fuel records are preserved; enter a full fill or dashboard level to re-anchor the estimate.")
     if (level != null) {
         val toFull = com.obdreader.app.obd.FuelPrediction.litresToFull(level.litres)
         lines += zt("البنزين: ${fmt(level.litres)} لتر · التفويلة الجاية ≈ ${fmt(toFull)} لتر","Fuel: ${fmt(level.litres)} L · next fill ≈ ${fmt(toFull)} L")
@@ -231,20 +233,25 @@ private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: ()
 
 internal fun MainActivity.zrvFillUpDialog() {
     val predicted = ZrvStore.fuelLevel(prefs, null)?.let { com.obdreader.app.obd.FuelPrediction.litresToFull(it.litres) }
-    val litres = zrvField(zt("اللترات اللي فوّلتها","Litres filled"))
+    val litres = zrvField(zt("لترات الطلمبة (أو المبلغ أدناه)","Pump litres (or amount below)"))
+    val amount = zrvField(zt("المبلغ الفعلي المدفوع (ريال)","Actual amount paid (SAR)"))
     val odo = zrvField(zt("العداد الفعلي من التابلوه (كم)","Actual dashboard odometer (km)"))
     val price = zrvField(zt("سعر اللتر (ريال، اختياري)","Fuel price (SAR/L, optional)"), ZrvStore.fuelPrice(prefs)?.toString() ?: "")
     val full = CheckBox(this).apply { minimumHeight = dp(48f).toInt(); text = zt("التنك اتملى على الآخر","Tank filled completely"); setTextColor(themeColor(R.attr.obdTextPrimary)) }
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("تسجيل تفويلة","Record fill-up"))
-        .setMessage(zt("اكتب لترات الطلمبة والعداد الفعلي، مش العداد التقديري. المعايرة تحتاج تفويلتين كاملتين وتسجيل معظم المسافة بينهم.","Enter pump litres and actual dashboard odometer, not the app estimate. Calibration requires two full fills and nearly complete recorded distance between them.") +
+        .setMessage(zt("اكتب لترات الطلمبة أو المبلغ المدفوع وسعر اللتر، والعداد الفعلي مش التقديري. المعايرة تحتاج تفويلتين كاملتين وتسجيل معظم المسافة بينهم.","Enter pump litres or actual amount and station price, and the actual dashboard odometer, not the app estimate. Calibration requires two full fills and nearly complete recorded distance between them.") +
             (predicted?.let { zt("\nالتوقع الحالي: التفويلة على الآخر تاخد حوالي ${fmt(it)} لتر — هيتسجل التوقع ده ويتقارن بالفعلي.","\nCurrent prediction: a full fill should take about ${fmt(it)} L — this prediction is recorded and compared with the actual.") } ?: ""))
-        .setView(zrvForm(litres, odo, price, full))
-    saveForm(builder, { litres.validNumber(199.99, true, true) && price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) }, { com.obdreader.app.obd.VehicleInput.needsReview(litres.num(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
-            val l = requireNotNull(litres.num())
+        .setView(zrvForm(litres, amount, odo, price, full))
+    fun selectedLitres() = com.obdreader.app.obd.FuelReceipt.litres(litres.num(), amount.num(), price.num())
+    saveForm(builder, {
+        litres.validNumber(199.99, positive = true) && amount.validNumber(99999.0, positive = true) &&
+            price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) && selectedLitres() != null
+    }, { com.obdreader.app.obd.VehicleInput.needsReview(selectedLitres(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
+            val l = requireNotNull(selectedLitres())
             val p = price.num()?.takeIf { it > 0 }
             if (p != null) ZrvStore.setFuelPrice(prefs, p)
-            ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs)))
+            ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs), paidSar = amount.num()))
             // A fill-up odometer is also a good moment to rebase the estimated odometer.
             odo.num()?.takeIf { it > 0 }?.let { ZrvStore.setOdometer(prefs, OdometerEstimate(it, System.currentTimeMillis())) }
             val cal = ZrvStore.calibration(prefs)

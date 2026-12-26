@@ -117,6 +117,9 @@ object BackupFile {
                 CarProfiles.encode(listOf(record)) == raw
         },
         "zrv_ownership_version" to int(1..1),
+        "zrv_fuel_coverage_epoch" to text(36) { it.matches(Regex("[a-f0-9-]{36}")) },
+        "zrv_fuel_coverage_anchor" to text(10) { it in setOf("anchored","blocked") },
+        "zrv_fuel_coverage_active" to text(10) { it == "running" },
         "zrv_fuel_price" to text(32) { v -> v.toDoubleOrNull()?.let { it > 0 && it.isFinite() } == true },
         "zrv_fuel_est_total" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
         "zrv_fuel_level_base" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..FuelLevel.TANK_LITRES } == true },
