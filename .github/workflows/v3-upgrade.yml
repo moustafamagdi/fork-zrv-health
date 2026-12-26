@@ -34,7 +34,9 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Prewarm Android platform tools and ADB on the disposable CI host
         run: |
-          sdkmanager --install platform-tools emulator 'system-images;android-35;google_apis;x86_64'
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -1)
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install platform-tools emulator 'system-images;android-35;google_apis;x86_64'
           "$ANDROID_HOME/platform-tools/adb" kill-server || true
           "$ANDROID_HOME/platform-tools/adb" start-server
           "$ANDROID_HOME/platform-tools/adb" version
