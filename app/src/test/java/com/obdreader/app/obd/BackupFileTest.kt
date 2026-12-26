@@ -170,6 +170,18 @@ class BackupFileTest {
         assertEquals(ok, c.drives.single().readText())
     }
 
+    @Test fun v3SourceColumnsBackupRoundTripWithoutAllowingTextOrFormulas() {
+        val head="Time,Seconds,RPM,Age ms 0C,Source 0C,Source VOLT,Source FLOW,Source CVT,Source GLON,Source BOOST\n"
+        val line="2026-11-13 08:00:00.000,0.2,800,200,ECU:18DAF110:0C,ECU_UNIDENTIFIED:42,ESTIMATED:MAF,HONDA_UDS:222301_INFERRED,PHONE:GLON,ESTIMATED:MAP-BARO\n"
+        val c=BackupFile.read(ByteArrayInputStream(withDrive(head+line)),tmp())
+        assertEquals(head+line,c.drives.single().readText())
+        assertTrue(BackupFile.looksLikeDrive((head+line+"2026-11-13 08:00:00.200,0.4,800,200,ECU_UNIDENTIFIED:0").byteInputStream()))
+        rejects(withDrive(head+line.replace("ECU:18DAF110:0C","=1+1")), "isn't a recorded drive")
+        rejects(withDrive(head+line.replace("ECU:18DAF110:0C","free text")), "isn't a recorded drive")
+        rejects(withDrive(head+line.replace(",800,",",ECU_UNIDENTIFIED:0C,")), "isn't a recorded drive")
+        rejects(withDrive(head+"2026-11-13 08:00:00.200,0.4,800,200,@SUM"), "isn't a recorded drive")
+    }
+
     @Test fun aRefusedDriveLeavesNothingBehind() {
         // A good drive, then a broken one: both go, so a restore is all or nothing.
         val bytes = zip(

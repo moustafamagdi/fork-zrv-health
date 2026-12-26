@@ -17,6 +17,8 @@ class V3BackupRestoreTest {
     private val prefs get()=AppPrefs.of(ctx)
     private val db get()=File(ctx.noBackupFilesDir,"zrv-trip-history-v3.sqlite")
     private val archive get()=File(ctx.filesDir,"v3-legacy.zip")
+    private val v3Csv get()=File(LogRecorder.folder(ctx),"OBD2Reader_2026-12-26_080000.csv")
+    private val v3Text = "Time,Seconds,RPM,Age ms 0C,Source 0C,Source VOLT,Source FLOW\n2026-12-26 08:00:00.000,0,800,200,ECU:18DAF110:0C,ECU_UNIDENTIFIED:42,ESTIMATED:MAF\n"
     private val csv get()=File(LogRecorder.folder(ctx),"OBD2Reader_2026-12-26_070000.csv")
 
     private fun verifyIsolation() {
@@ -51,19 +53,29 @@ class V3BackupRestoreTest {
         val again=Backups.restore(ctx,Backups.read(ctx,uri))
         assertEquals(0,again.drivesAdded);assertEquals(1,again.drivesAlreadyThere)
         verifyData()
+        // A representative V3 recorder row (synthetic, no user CSV), including provenance cells.
+        v3Csv.writeText(v3Text)
         val mirror=File(ctx.filesDir,"v3-mirror.zip")
         Backups.write(ctx,Uri.fromFile(mirror),false,false)
         ZipFile(mirror).use { z ->
             assertNotNull(z.getEntry("settings.txt"))
             assertNotNull(z.getEntry("drives/"+csv.name))
+            assertNotNull(z.getEntry("drives/"+v3Csv.name))
             assertFalse(z.entries().asSequence().any { it.name.contains(".sqlite") || it.name.contains("no_backup") })
         }
+        assertTrue(v3Csv.delete())
         val third=Backups.restore(ctx,Backups.read(ctx,Uri.fromFile(mirror)))
-        assertEquals(0,third.drivesAdded);assertEquals(1,third.drivesAlreadyThere)
+        assertEquals(1,third.drivesAdded);assertEquals(1,third.drivesAlreadyThere)
+        assertEquals(v3Text,v3Csv.readText())
+        val fourth=Backups.restore(ctx,Backups.read(ctx,Uri.fromFile(mirror)))
+        assertEquals(0,fourth.drivesAdded);assertEquals(2,fourth.drivesAlreadyThere)
+        assertEquals(1,LogRecorder.saved(ctx).count{it.name.startsWith("OBD2Reader_2026-12-26_080000")})
         verifyData()
     }
     @Test fun verifyAfterRelaunch() {
         verifyIsolation()
         verifyData()
+        assertEquals(v3Text,v3Csv.readText())
+        assertEquals(1,LogRecorder.saved(ctx).count{it.name.startsWith("OBD2Reader_2026-12-26_080000")})
     }
 }

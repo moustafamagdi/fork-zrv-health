@@ -519,14 +519,26 @@ object BackupFile {
     const val MAX_LINE = 4096
     private val TIME_CELL = Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}")
     private val NUMBER_CELL = Regex("-?\\d{1,15}(\\.\\d{1,8})?|NaN|-?Infinity")
+    // V3 records provenance in dedicated source fields. Only these fixed non-formula tokens
+    // are accepted, never arbitrary text or strings in ordinary numeric columns.
+    private val SOURCE_HEADER = Regex("Source (?:[0-9A-F]{2}|BOOST|VOLT|GLON|GLAT|CVT|FLOW)")
+    private val SOURCE_CELL = Regex("ECU_UNIDENTIFIED:[0-9A-F]{2}|ECU:(?:[0-9A-F]{3}|[0-9A-F]{8}):[0-9A-F]{2}|ADAPTER:ATRV|PHONE:(?:GLON|GLAT)|ESTIMATED:(?:MAF|MAP-BARO)|HONDA_UDS:222301_INFERRED")
+    private fun cutSource(value:String):Boolean {
+        if (SOURCE_CELL.matches(value) || value.isEmpty()) return true
+        val prefixes = listOf("ECU_UNIDENTIFIED:", "ECU:", "ADAPTER:ATRV", "PHONE:GLON", "PHONE:GLAT",
+            "ESTIMATED:MAF", "ESTIMATED:MAP-BARO", "HONDA_UDS:222301_INFERRED")
+        return prefixes.any { it.startsWith(value) } ||
+            (value.startsWith("ECU_UNIDENTIFIED:") && value.removePrefix("ECU_UNIDENTIFIED:").matches(Regex("[0-9A-F]{0,2}"))) ||
+            (value.startsWith("ECU:") && value.removePrefix("ECU:").matches(Regex("[0-9A-F]{0,8}|(?:[0-9A-F]{3}|[0-9A-F]{8}):[0-9A-F]{0,2}")))
+    }
     /** What a row cut short by the phone stopping mid-write can end with: digits and time punctuation only. */
     private val CUT_CELL = Regex("[0-9 :.\\-]*")
 
     /**
      * A drive the app recorded, checked line by line: its "Time,Seconds," header (names only: no
      * zero bytes or other control characters), then rows with the same number of cells, each a time
-     * then plain numbers or blanks (the last row may be cut short). So a drive can't hold anything but numbers (no spreadsheet
-     * formulas), and no line is longer than [MAX_LINE], so reading one back never needs much memory.
+     * then plain numbers, blanks, or allowlisted V3 provenance tokens (the last row may be cut short). No spreadsheet
+     * formulas are allowed, and no line is longer than [MAX_LINE], so reading one back never needs much memory.
      */
     fun looksLikeDrive(file: File): Boolean = file.inputStream().use { looksLikeDrive(it) }
 
@@ -552,14 +564,22 @@ object BackupFile {
             if (names.any { it.trimStart().firstOrNull()?.let { c -> c in "=+-@" } == true }) return false
             val columns = names.size
             if (columns < 3) return false
+            val sourceColumns = names.indices.filter { SOURCE_HEADER.matches(names[it]) }.toSet()
+            fun validCell(i:Int, cell:String):Boolean = if (i==0) TIME_CELL.matches(cell) else
+                cell.isEmpty() || if (i in sourceColumns) SOURCE_CELL.matches(cell) else NUMBER_CELL.matches(cell)
             while (true) {
                 val row = next() ?: return true
                 if (row.isEmpty()) continue
                 val cells = row.split(",")
-                // The last row of a drive the phone stopped writing mid-row: shorter, but still only numbers.
-                if (ended && cells.size <= columns && cells.all { CUT_CELL.matches(it) }) return true
-                if (cells.size != columns || !TIME_CELL.matches(cells[0])) return false
-                for (i in 1 until cells.size) if (cells[i].isNotEmpty() && !NUMBER_CELL.matches(cells[i])) return false
+                if (cells.size == columns && cells.indices.all { validCell(it,cells[it]) }) continue
+                // A genuinely truncated last row: completed cells still use their full schema;
+                // only the last partial cell may contain a prefix of its known safe syntax.
+                if (ended && cells.size <= columns && (0 until cells.lastIndex).all { validCell(it,cells[it]) }) {
+                    val i=cells.lastIndex
+                    val value=cells[i]
+                    if (if (i in sourceColumns) cutSource(value) else CUT_CELL.matches(value)) return true
+                }
+                return false
             }
             true
         } catch (e: BadBackup) {
