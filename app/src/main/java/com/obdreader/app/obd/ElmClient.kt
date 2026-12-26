@@ -201,11 +201,10 @@ class ElmClient(
     suspend fun readPid(pid: Pid): Double? {
         val header = "41" + pid.hex
         val lines = live("01" + pid.hex) { got ->
-            if ((ElmParser.extractData(got, header)?.size ?: 0) >= pid.bytes) 1 else 0
+            if (ElmParser.extractLive(got, header, pid.bytes) != null) 1 else 0
         }
-        val bytes = ElmParser.extractData(lines, header) ?: return null
-        if (bytes.size < pid.bytes) return null
-        return pid.decode(bytes).takeIf { !it.isNaN() }
+        val bytes = ElmParser.extractLive(lines, header, pid.bytes) ?: return null
+        return pid.decode(bytes).takeIf { it.isFinite() }
     }
 
     /**
@@ -218,7 +217,7 @@ class ElmClient(
         val lines = live("01" + pids.joinToString("") { it.hex }) { ElmParser.parseMultiPid(it, lengths).size }
         val raw = ElmParser.parseMultiPid(lines, lengths)
         // NaN means the answer says the reading isn't there (an exhaust bank with no sensor fitted).
-        return pids.mapNotNull { p -> raw[p.number]?.let { p to p.decode(it) }?.takeIf { !it.second.isNaN() } }.toMap()
+        return pids.mapNotNull { p -> raw[p.number]?.let { p to p.decode(it) }?.takeIf { it.second.isFinite() } }.toMap()
     }
 
     suspend fun readVoltage(): Double? =

@@ -27,6 +27,31 @@ class ElmParserTest {
     }
 
     @Test
+    fun noEmbeddedHeaderOrOddLength() {
+        assertNull(ElmParser.extractData(listOf("4120410C1AF8"), "410C"))
+        assertNull(ElmParser.extractLive(listOf("410C1AF"), "410C", 2))
+        assertNull(ElmParser.extractLive(listOf("410C1AF800"), "410C", 2))
+        assertNull(ElmParser.extractLive(listOf("410C1AF8", "410C1BF8"), "410C", 2))
+        assertEquals(listOf(0x1A, 0xF8), ElmParser.extractLive(listOf("410C1AF8", "410C1AF8"), "410C", 2)!!.toList())
+    }
+
+    @Test
+    fun numberedFramesMustHaveContinuityAndLength() {
+        assertNull(ElmParser.extractData(listOf("008", "0:410C1AF8", "2:12345678"), "410C"))
+        assertNull(ElmParser.extractData(listOf("008", "0:410C1AF8", "1:00"), "410C"))
+        assertEquals(2, ElmParser.extractAll(listOf("0:410C1AF8", "0:410C1BF8"), "410C").size)
+    }
+
+    @Test
+    fun conflictingAndMalformedMultiPidRepliesAreNotMeasurements() {
+        val lengths = mapOf(0x0C to 2, 0x0D to 1)
+        val reply = ElmParser.parseMultiPid(listOf("410C1AF80D50", "410C1BF80D50"), lengths)
+        assertTrue(0x0C !in reply)
+        assertEquals(listOf(0x50), reply[0x0D]!!.toList())
+        assertTrue(ElmParser.parseMultiPid(listOf("410C1AF80D"), lengths).isEmpty())
+    }
+
+    @Test
     fun noDataReturnsNull() {
         assertNull(ElmParser.extractData(listOf("NO DATA"), "410C"))
         assertEquals("NO DATA", ElmParser.errorIn(listOf("NO DATA")))
