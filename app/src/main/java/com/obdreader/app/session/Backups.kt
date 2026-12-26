@@ -37,6 +37,7 @@ object Backups {
 
     /** Writes a backup to [uri] (a file the user created with Android's file picker). */
     fun write(context: Context, uri: Uri, includeRoutes: Boolean, includeVin: Boolean) {
+        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("Android didn't open the file.")
         out.use {
             BackupFile.write(
@@ -69,6 +70,7 @@ object Backups {
      * Nothing already on the phone is deleted.
      */
     fun restore(context: Context, contents: BackupFile.Contents): Restored {
+        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val prefs = AppPrefs.of(context)
         // The chosen car's settings go into its entry in the list of cars first, so joining the
         // backup's list with the phone's keeps them.
@@ -123,6 +125,7 @@ object Backups {
         }
         CarGarage.afterRestore(prefs, backupHadCars)
         AppPrefs.applyUnits(prefs)
+        TripRepository.synchronize(context)
 
         var added = 0; var there = 0
         val folder = LogRecorder.folder(context)

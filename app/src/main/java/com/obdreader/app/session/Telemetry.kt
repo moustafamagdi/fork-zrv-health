@@ -455,9 +455,9 @@ object DriveScorer {
         prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw,
             DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)) }
         if (!trip.isDrive) return
-        prefs?.let { p ->
-            p.edit().putString(PREF_LAST_TRIP, trip.encode())
-                .putString(PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.add(p.getString(PREF_TRIP_HISTORY, null), trip)).apply()
+        appContext?.let { ctx ->
+            if (TripRepository.add(ctx, trip)) AppPrefs.of(ctx).edit().putString(PREF_LAST_TRIP, trip.encode()).apply()
+            else android.util.Log.w("ZrvTripStore", "Trip history may need recovery from the raw recording")
         }
         appContext?.let { ZrvTelemetry.recordTrip(it, trip) }
         _lastTrip.value = trip

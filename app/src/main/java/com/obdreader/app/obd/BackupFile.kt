@@ -177,7 +177,7 @@ object BackupFile {
         // Custom readings: each one must still pass the same checks as when it's typed in (read-only requests only).
         "custom_readings" to history(64 * 1024) { CustomReading.encodeAll(CustomReading.decodeAll(it).take(100)) },
         // Drives and history.
-        "trip_history" to history(256 * 1024) { TripHistory.encode(TripHistory.parse(it)) },
+        "trip_history" to history(1024 * 1024) { TripHistory.parse(it).distinct().joinToString("\n") { t -> t.encode() } },
         "last_trip" to Rule(Type.TEXT, 2000) { v -> TripSummary.decode(v as String)?.encode() },
         "perf_history" to Rule(Type.TEXT, 8000) { v -> PerformanceTimer.encode(PerformanceTimer.decode(v as String).takeLast(30)).ifEmpty { null } },
         "code_history" to history(256 * 1024) { CodeHistory.encode(CodeHistory.parse(it).take(CodeHistory.MAX_ENTRIES)) },
@@ -227,7 +227,7 @@ object BackupFile {
 
     /** Joins a list setting from the phone with the backup's copy, so restoring never loses what's already on the phone. */
     fun merge(key: String, phone: String?, backup: String): String = when (key) {
-        "trip_history" -> TripHistory.encode((TripHistory.parse(backup) + TripHistory.parse(phone)).distinctBy { it.startedAt })
+        "trip_history" -> (TripHistory.parse(backup) + TripHistory.parse(phone)).distinct().sortedByDescending { it.startedAt }.joinToString("\n") { it.encode() }
         "code_history" -> CodeHistory.encode(
             (CodeHistory.parse(phone) + CodeHistory.parse(backup))
                 .groupBy { Triple(it.car, it.kind, it.code) }.values
@@ -326,7 +326,12 @@ object BackupFile {
             .filter { (k, v) -> v != null && isBackedUp(k) && (includeVin || k !in VIN_KEYS) }
             .mapNotNull { (k, v) -> check(k, v!!)?.let { Setting(k, it) } }
             .sortedBy { it.key }
-        val usable = drives.filter { isDriveName(it.name) }.take(MAX_DRIVES)
+        if ((settings["trip_history"] as? String)?.isNotEmpty() == true && kept.none { it.key == "trip_history" })
+            throw BadBackup("Trip history exceeds backup limits or could not be validated.")
+        val usable = drives.filter { isDriveName(it.name) }
+        if (usable.size > MAX_DRIVES) throw BadBackup("Too many recordings for one backup; export recordings separately.")
+        val settingsBytes = kept.joinToString("") { encodeSetting(it) + "\n" }.toByteArray(Charsets.UTF_8)
+        if (settingsBytes.size > MAX_SETTINGS_BYTES) throw BadBackup("Settings exceed backup size limits.")
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(INFO))
             zip.write(buildString {
@@ -342,7 +347,7 @@ object BackupFile {
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry(SETTINGS))
-            zip.write(kept.joinToString("") { encodeSetting(it) + "\n" }.toByteArray(Charsets.UTF_8))
+            zip.write(settingsBytes)
             zip.closeEntry()
 
             for (d in usable) {

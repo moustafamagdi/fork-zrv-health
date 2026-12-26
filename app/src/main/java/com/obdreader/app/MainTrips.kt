@@ -183,11 +183,7 @@ internal fun MainActivity.renderScore() {
 internal fun MainActivity.savedTrip(): TripSummary? = TripSummary.decode(prefs.getString(PREF_LAST_TRIP, null))
 /** Every drive kept on the phone, newest first. Before drive history, only the last drive was kept. */
 internal fun MainActivity.tripHistory(): List<TripSummary> {
-    val stored = prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null)
-    if (stored == null) savedTrip()?.let { last ->
-        prefs.edit().putString(DriveScorer.PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.add(null, last)).apply()
-    }
-    return com.obdreader.app.obd.TripHistory.parse(prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null))
+    return com.obdreader.app.session.TripRepository.read(this)
 }
 /**
  * Drive history: the drive score's trend, then every drive; tap one for its summary and card. Once
@@ -328,7 +324,10 @@ private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialo
                     .setTitle(R.string.history_delete_title)
                     .setMessage(R.string.history_delete_text)
                     .setPositiveButton(R.string.history_delete) { _, _ ->
-                        prefs.edit().putString(DriveScorer.PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.remove(prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null), trip.startedAt)).apply()
+                        if (!com.obdreader.app.session.TripRepository.remove(this@historyList, trip)) {
+                            android.widget.Toast.makeText(this@historyList, AppLanguage.t("تعذر حذف الرحلة", "Could not delete the trip"), android.widget.Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
                         sheet.dismiss(); if (tripHistory().isNotEmpty()) showHistory() else historyButton?.visibility = View.GONE
                     }
                     .setNegativeButton(android.R.string.cancel, null).show()
