@@ -45,7 +45,7 @@ object ElmParser {
      * Groups response lines into payloads. A CAN multi-frame reply becomes one
      * joined payload; otherwise each line (e.g. one per ECU) is its own payload.
      */
-    private fun payloads(lines: List<String>): List<String> {
+    private fun payloads(lines: List<String>, hondaCvt: Boolean = false): List<String> {
         // ATH0 reports numbered CAN frames without ECU IDs. Never concatenate two modules,
         // or accept a missing/reordered continuation as if it belonged to a valid answer.
         val out = mutableListOf<String>()
@@ -58,7 +58,13 @@ object ElmParser {
             val expected = declared?.times(2)
             if (valid && payload != null && payload.length % 2 == 0 &&
                 (expected == null || expected <= payload.length)) {
-                out += if (expected == null) payload else payload.take(expected)
+                // Honda ZR-V 222301 is a documented adapter quirk: its captured 01B
+                // length is followed by exactly 34 bytes across five ordered frames.
+                // Existing temperature offset r29 can only be decoded from that mode-22
+                // response. Never apply this exception to ordinary mode-01 live PIDs.
+                val knownCvt = hondaCvt && declared == 0x1B && next == 5 &&
+                    payload.length == 68 && payload.startsWith("622301")
+                out += if (expected == null || knownCvt) payload else payload.take(expected)
             }
             frames = null; next = 0; valid = false; declared = null
         }
@@ -122,7 +128,7 @@ object ElmParser {
         payloads(lines).mapNotNull { p -> dataAfter(p, header)?.let { toBytes(it) } }
 
     fun extractData(lines: List<String>, header: String): IntArray? {
-        for (p in payloads(lines)) {
+        for (p in payloads(lines, hondaCvt = header == "622301")) {
             dataAfter(p, header)?.let { return toBytes(it) }
         }
         return null
