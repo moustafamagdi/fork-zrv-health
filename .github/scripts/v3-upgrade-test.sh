@@ -1,22 +1,45 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 PKG=com.moustafamagdi.zrvhealth
-OLD=old/app/build/outputs/apk/debug/app-debug.apk
-NEW=app/build/outputs/apk/debug/app-debug.apk
-TEST=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+OLD_IN=old/app/build/outputs/apk/debug/app-debug.apk
+NEW_IN=app/build/outputs/apk/debug/app-debug.apk
+TEST_IN=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 RESULT=app/build/outputs/androidTest-results
 mkdir -p "$RESULT"
-APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+trap 'rc=$?; echo "Upgrade gate failed at line $LINENO (exit $rc)" | tee -a "$RESULT/gate-errors.txt" >&2; exit "$rc"' ERR
+exec > >(tee "$RESULT/upgrade-gate.log") 2>&1
+echo 'Step: inspect prebuilt APK paths and choose Android apksigner'
+APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+echo "apksigner=$APKSIGNER"
 [[ -x "$APKSIGNER" ]]
-# Check the exact prebuilt APKs, not another Gradle packaging invocation in the emulator.
-# AGP connectedDebugAndroidTest can report BUILD SUCCESSFUL after an APK install error.
-cert() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+ls -l "$OLD_IN" "$NEW_IN" "$TEST_IN"
+sha256sum "$OLD_IN" "$NEW_IN" "$TEST_IN" | tee "$RESULT/original-apk-digests.txt"
+# Sign throwaway copies, never modify build outputs nor use a production or personal key.
+# This makes the previous, candidate and instrumentation APK certificate identical by design.
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+KEY="$TMP/upgrade-only.jks"
+echo 'Step: generate one ephemeral instrumentation-only signer'
+keytool -genkeypair -keystore "$KEY" -storetype JKS -storepass disposable -keypass disposable -alias upgrade -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable CI Upgrade Test'
+OLD="$TMP/old.apk"
+NEW="$TMP/new.apk"
+TEST="$TMP/test.apk"
+for input_output in "$OLD_IN|$OLD" "$NEW_IN|$NEW" "$TEST_IN|$TEST"; do
+  input=${input_output%%|*}
+  output=${input_output#*|}
+  echo "Step: re-sign and verify $input"
+  "$APKSIGNER" sign --ks "$KEY" --ks-key-alias upgrade --ks-pass pass:disposable --key-pass pass:disposable --out "$output" "$input"
+  "$APKSIGNER" verify --print-certs "$output" | tee "$RESULT/$(basename "$output").certificate.txt"
+done
+cert() { sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' "$RESULT/$(basename "$1").certificate.txt"; }
 OLD_CERT=$(cert "$OLD")
 NEW_CERT=$(cert "$NEW")
 TEST_CERT=$(cert "$TEST")
+echo "Signer digests: baseline=$OLD_CERT V3=$NEW_CERT instrumentation=$TEST_CERT"
 [[ -n "$OLD_CERT" && "$OLD_CERT" == "$NEW_CERT" && "$NEW_CERT" == "$TEST_CERT" ]]
 printf 'Verified matching disposable debug signer: %s\n' "$NEW_CERT" | tee "$RESULT/signer.txt"
-sha256sum "$OLD" "$NEW" "$TEST" > "$RESULT/apk-digests.txt"
+sha256sum "$OLD" "$NEW" "$TEST" | tee "$RESULT/apk-digests.txt"
+echo 'Step: install baseline, seed private sandbox history, upgrade and execute instrumentation'
 # Fresh CI emulator only. Never uninstall or overwrite anything on the user's physical phone.
 adb install "$OLD" | tee "$RESULT/install-old.txt"
 grep -Fxq Success "$RESULT/install-old.txt"
