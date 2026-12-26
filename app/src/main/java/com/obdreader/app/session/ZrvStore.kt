@@ -37,7 +37,7 @@ object ZrvStore {
     private var checkpointMs = 0L
     private fun storedKm(prefs: SharedPreferences) =
         prefs.getString(DashRange.DISTANCE,null)?.toDoubleOrNull()?.takeIf { it in 0.0..1e8 } ?: 0.0
-    private fun pairedKm(prefs: SharedPreferences) = drive?.takeIf {
+    fun pairedKm(prefs: SharedPreferences) = drive?.takeIf {
         !it.demo && it.vehicle == prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE,null)
     }?.pairedKm ?: storedKm(prefs)
 
@@ -82,6 +82,7 @@ object ZrvStore {
         val edit = prefs.edit().putString(AppPrefs.ZRV_FILLUPS, FillUp.encodeAll(fillUps(prefs) + fillUp))
             .remove(DashRange.KEY).putString("zrv_last_fill_anchor", fillUp.atMs.toString())
             .putString(AppPrefs.ZRV_FUEL_EST_TOTAL, total.toString())
+            .putString(DashRange.DISTANCE, pairedKm(prefs).toString())
         if (base != null) edit.putString("zrv_fuel_level_base", base.toString())
             .putString("zrv_fuel_level_anchor_est", total.toString())
         edit.apply()

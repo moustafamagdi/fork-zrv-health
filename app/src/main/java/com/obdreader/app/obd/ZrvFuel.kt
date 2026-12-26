@@ -163,11 +163,14 @@ data class FillUp(
     val estTotalRaw: Double,
     /** Litres the app predicted would fill the tank, captured before this fill-up was saved. */
     val predictedLitres: Double? = null,
+    /** Cumulative distance paired with valid fuel samples, captured only on new records. */
+    val pairedKm: Double? = null,
 ) {
     fun encode(): String = buildList {
         add("at=$atMs"); add("l=$litres"); odometerKm?.let { add("odo=$it") }
         add("full=${if (fullTank) 1 else 0}"); pricePerLitre?.let { add("price=$it") }; add("est=$estTotalRaw")
         predictedLitres?.let { add("pred=$it") }
+        pairedKm?.let { add("paired=$it") }
     }.joinToString(";")
 
     companion object {
@@ -178,6 +181,7 @@ data class FillUp(
                     m.getValue("at").toLong(), m.getValue("l").toDouble(), m["odo"]?.toDoubleOrNull(),
                     m["full"] == "1", m["price"]?.toDoubleOrNull(), m.getValue("est").toDouble(),
                     m["pred"]?.toDoubleOrNull()?.takeIf { it in 0.0..200.0 },
+                    m["paired"]?.toDoubleOrNull()?.takeIf { it in 0.0..1e8 },
                 ).takeIf { it.litres > 0 && it.litres < 200 }
             } catch (e: Exception) { null }
         }
@@ -189,23 +193,37 @@ data class FillUp(
 
 object FuelCalibration {
     data class Result(val factor: Double, val rawFactor: Double, val actualLitres: Double, val estimatedLitres: Double)
-
-    /**
-     * Correction factor from the two most recent full-tank fill-ups: litres pumped between them
-     * divided by litres estimated between them, clamped to a sane range. Null until there are two
-     * full fill-ups with at least 5 estimated litres between them. Trips driven without the app
-     * connected make the estimate low and the factor high, which the clamp only partly absorbs.
-     */
-    fun factor(fillUps: List<FillUp>): Result? {
+    enum class State { NEED_FULLS, NEED_ACTUAL_ODOMETER, INSUFFICIENT_DATA, INCOMPLETE_COVERAGE, OUT_OF_RANGE, ACCEPTED }
+    data class Assessment(val state: State, val result: Result? = null, val distanceCoverage: Double? = null)
+    // Strict coverage gate, not a claim of measured accuracy. Missing idle fuel is still possible.
+    fun assess(fillUps: List<FillUp>): Assessment {
         val fulls = fillUps.filter { it.fullTank }.sortedBy { it.atMs }
-        if (fulls.size < 2) return null
+        if (fulls.size < 2) return Assessment(State.NEED_FULLS)
         val prev = fulls[fulls.size - 2]; val last = fulls.last()
-        val actual = fillUps.filter { it.atMs > prev.atMs && it.atMs <= last.atMs }.sumOf { it.litres }
+        val startOdo = prev.odometerKm
+        val endOdo = last.odometerKm
+        val startPaired = prev.pairedKm
+        val endPaired = last.pairedKm
+        if (startOdo == null || endOdo == null || startPaired == null || endPaired == null ||
+            !startOdo.isFinite() || !endOdo.isFinite() || !startPaired.isFinite() || !endPaired.isFinite())
+            return Assessment(State.NEED_ACTUAL_ODOMETER)
+        val drivenKm = endOdo - startOdo
+        val paired = endPaired - startPaired
+        val interval = fillUps.filter { it.atMs > prev.atMs && it.atMs <= last.atMs }
+        val actual = interval.sumOf { it.litres }
         val estimated = last.estTotalRaw - prev.estTotalRaw
-        if (actual <= 0 || estimated < 5.0) return null
+        if (drivenKm < 20.0 || !estimated.isFinite() || estimated < 5.0 ||
+            !actual.isFinite() || actual <= 0 || interval.any { !it.litres.isFinite() || it.litres <= 0 || it.litres > FuelLevel.TANK_LITRES })
+            return Assessment(State.INSUFFICIENT_DATA)
+        val coverage = paired / drivenKm
+        // Odometer rounding and speed integration can differ slightly, but missing trips must
+        // not manifest as a large air/fuel correction.
+        if (coverage !in 0.90..1.10) return Assessment(State.INCOMPLETE_COVERAGE, distanceCoverage = coverage)
         val raw = actual / estimated
-        return Result(FuelMath.clampFactor(raw), raw, actual, estimated)
+        if (raw !in 0.7..1.4) return Assessment(State.OUT_OF_RANGE, distanceCoverage = coverage)
+        return Assessment(State.ACCEPTED, Result(raw, raw, actual, estimated), coverage)
     }
+    fun factor(fillUps: List<FillUp>): Result? = assess(fillUps).result
 }
 
 object FuelAverages {
