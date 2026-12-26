@@ -11,7 +11,8 @@ class LiveReads(startMulti: Boolean) {
         private set
 
     /** Readings that answered neither several-at-a-time nor on their own; not retried every round. */
-    private val silent = mutableSetOf<String>()
+    private val silent = mutableMapOf<String,Long>()
+    private fun now() = System.nanoTime()/1_000_000L
 
     /**
      * Reads [wanted] into [values], each one's value by hex (null for one the car didn't answer).
@@ -19,12 +20,15 @@ class LiveReads(startMulti: Boolean) {
      * readings that came before.
      */
     suspend fun read(c: ElmClient, wanted: List<Pid>, values: MutableMap<String, Double?> = mutableMapOf()): MutableMap<String, Double?> {
+        val attemptedSingle = mutableSetOf<String>()
+        val unique = wanted.distinctBy { it.hex }
         if (multi) {
-            for (chunk in wanted.chunked(ElmClient.MAX_MULTI_PIDS)) {
+            for (chunk in unique.chunked(ElmClient.MAX_MULTI_PIDS)) {
                 val got = c.readPids(chunk)
                 if (got.isEmpty() && chunk.size > 1) {
                     // Either the car is quiet (ignition off) or it doesn't support multi-PID
                     // requests. If a single request works, it's the latter: switch to one at a time.
+                    attemptedSingle += chunk.first().hex
                     val single = c.readPid(chunk.first())
                     if (single != null) {
                         multi = false
@@ -41,17 +45,19 @@ class LiveReads(startMulti: Boolean) {
             // can't be trusted on this adapter, so switch to one at a time for the connection.
             if (multi) {
                 var filled = false
-                for (p in wanted) {
+                for (p in unique) {
                     if (values[p.hex] != null) { silent.remove(p.hex); continue }
-                    if (p.hex in silent) continue
+                    if (p.hex in attemptedSingle) continue
+                    if (silent[p.hex]?.let { now()-it < 30_000L } == true) continue
+                    attemptedSingle += p.hex
                     val single = c.readPid(p)
-                    if (single != null) { values[p.hex] = single; filled = true } else silent += p.hex
+                    if (single != null) { values[p.hex] = single; filled = true } else silent[p.hex] = now()
                 }
                 if (filled) multi = false
             }
         }
         if (!multi) {
-            for (p in wanted) if (p.hex !in values || values[p.hex] == null) values[p.hex] = c.readPid(p)
+            for (p in unique) if (p.hex !in attemptedSingle && (p.hex !in values || values[p.hex] == null)) values[p.hex] = c.readPid(p)
         }
         return values
     }

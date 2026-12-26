@@ -183,11 +183,7 @@ internal fun MainActivity.renderScore() {
 internal fun MainActivity.savedTrip(): TripSummary? = TripSummary.decode(prefs.getString(PREF_LAST_TRIP, null))
 /** Every drive kept on the phone, newest first. Before drive history, only the last drive was kept. */
 internal fun MainActivity.tripHistory(): List<TripSummary> {
-    val stored = prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null)
-    if (stored == null) savedTrip()?.let { last ->
-        prefs.edit().putString(DriveScorer.PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.add(null, last)).apply()
-    }
-    return com.obdreader.app.obd.TripHistory.parse(prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null))
+    return com.obdreader.app.session.TripRepository.read(this)
 }
 /**
  * Drive history: the drive score's trend, then every drive; tap one for its summary and card. Once
@@ -328,7 +324,10 @@ private fun MainActivity.historyList(body: LinearLayout, sheet: BottomSheetDialo
                     .setTitle(R.string.history_delete_title)
                     .setMessage(R.string.history_delete_text)
                     .setPositiveButton(R.string.history_delete) { _, _ ->
-                        prefs.edit().putString(DriveScorer.PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.remove(prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null), trip.startedAt)).apply()
+                        if (!com.obdreader.app.session.TripRepository.remove(this@historyList, trip)) {
+                            android.widget.Toast.makeText(this@historyList, AppLanguage.t("تعذر حذف الرحلة", "Could not delete the trip"), android.widget.Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
                         sheet.dismiss(); if (tripHistory().isNotEmpty()) showHistory() else historyButton?.visibility = View.GONE
                     }
                     .setNegativeButton(android.R.string.cancel, null).show()
@@ -405,11 +404,17 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
                 String.format(Locale.US, AppLanguage.t("%.1f ث", "%.1f s"), it)
         },
         // ZR-V Health v2: estimated fuel for this drive.
+        trip.fuelCoveragePct?.let { pct ->
+            AppLanguage.t("تغطية تقدير الوقود", "Fuel estimate coverage") to "$pct%"
+        },
         trip.fuelLitres?.let { l ->
-            AppLanguage.t("بنزين تقديري", "Estimated fuel") to
+            (if (trip.fuelEstimatorVersion == null) AppLanguage.t("تقدير وقود سابق", "Legacy fuel estimate")
+                else AppLanguage.t("بنزين تقديري", "Estimated fuel")) to
                 (String.format(Locale.US, AppLanguage.t("%.2f لتر", "%.2f L"), l) +
                 if (trip.distanceKm >= 1.0) String.format(Locale.US, AppLanguage.t(" · %.1f لتر/100كم", " · %.1f L/100 km"), l / trip.distanceKm * 100.0) else "")
         },
+        if (trip.fuelEstimatorVersion != null && trip.fuelLitres == null)
+            AppLanguage.t("وقود الرحلة","Trip fuel") to AppLanguage.t("بيانات غير كافية","Insufficient data") else null,
     )
     tiles.chunked(2).forEach { pair ->
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

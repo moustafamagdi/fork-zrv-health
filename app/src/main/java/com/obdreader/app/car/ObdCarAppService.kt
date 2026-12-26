@@ -9,10 +9,12 @@ import androidx.car.app.validation.HostValidator
 /** Entry point Android Auto binds to. */
 class ObdCarAppService : CarAppService() {
 
-    // The Car App Library's published list of Android Auto hosts, as its documentation recommends.
-    // Sideloaded personal app: the library's sample allowlist can reject real head-unit
-    // hosts (session flickers in/out with "unexpected error"), so accept all hosts.
-    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+    // Only debugging builds may accept unknown hosts. Production uses signed Android Auto hosts
+    // or the platform TEMPLATE_RENDERER permission, not arbitrary applications.
+    override fun createHostValidator(): HostValidator =
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        else HostValidator.Builder(this).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
 
     override fun onCreateSession(): Session = object : Session() {
         init {

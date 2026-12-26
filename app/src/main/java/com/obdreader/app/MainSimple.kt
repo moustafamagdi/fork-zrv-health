@@ -186,16 +186,16 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
     lifecycleScope.launch {
         while (true) {
             val cvtC = ObdSession.freshCvt()
-            val live = DriveScorer.liveFuel.value.takeIf { ObdSession.state.value.isConnected }
             val state = ObdSession.state.value
-            val speed = state.readings["0D"]?.takeIf { state.sampledAt["0D"]?.let { android.os.SystemClock.elapsedRealtime() - it in 0L..15000L } == true }
+            val speed = state.freshReading("0D",android.os.SystemClock.elapsedRealtime())
+            val flow = DriveScorer.freshFlow().takeIf { state.isConnected }
             val consumption = when {
-                live?.flowLph == null -> null
-                else -> FuelMath.instantL100(live.flowLph, speed)?.let {
+                flow == null -> null
+                else -> FuelMath.instantL100(flow, speed)?.let {
                     st("الاستهلاك ${String.format(Locale.US, "%.1f", it)} لتر/100كم",
                         "Consumption ${String.format(Locale.US, "%.1f", it)} L/100 km")
-                } ?: st("الاستهلاك ${String.format(Locale.US, "%.2f", live.flowLph)} لتر/ساعة",
-                        "Consumption ${String.format(Locale.US, "%.2f", live.flowLph)} L/h")
+                } ?: st("الاستهلاك ${String.format(Locale.US, "%.2f", flow)} لتر/ساعة",
+                        "Consumption ${String.format(Locale.US, "%.2f", flow)} L/h")
             }
             val odo = ZrvStore.odometer(prefs)
             val oilPct = if (odo == null) null else {
@@ -231,7 +231,7 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val current = ObdSession.state.value
             val now = android.os.SystemClock.elapsedRealtime()
             val r = current.readings.filterKeys { key ->
-                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..15000L } == true
+                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..com.obdreader.app.obd.SampleFreshness.maxAge(key) } == true
             }
             val rpm = r["0C"]
             val rpmStable = if (rpm != null && lastRpm != null) kotlin.math.abs(rpm - lastRpm!!) < 150.0 else null
@@ -240,11 +240,12 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 rpm = rpm,
                 coolantC = r["05"] ?: r["67"],
                 cvtC = ObdSession.freshCvt(),
-                voltage = ObdSession.trustedVoltage(r),
+                voltage = current.voltageAt(now)?.value,
                 shortTrimPct = r["06"],
                 longTrimPct = r["07"],
                 lambda = r["24"] ?: r["44"],
                 rpmStable = rpmStable,
+                speedKmh = r["0D"],
                 oilC = r["5C"],
                 warning = if (ObdSession.state.value.isConnected) com.obdreader.app.session.Alerts.activeWarning else null,
             )

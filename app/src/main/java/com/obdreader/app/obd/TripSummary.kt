@@ -40,6 +40,10 @@ data class TripSummary(
     val cvtSeconds: Int = 0,
     val cvtHotSeconds: Int = 0,
     val cvtVeryHotSeconds: Int = 0,
+    /** V3 measurement provenance; absent for historical trips. */
+    val fuelCoveragePct: Int? = null,
+    val fuelObservedRawLitres: Double? = null,
+    val fuelEstimatorVersion: String? = null,
 ) {
     /**
      * The drive's hardest moments in g, and how many times it braked, pulled away or cornered harshly
@@ -91,6 +95,9 @@ data class TripSummary(
         if (cvtSeconds > 0) add("cvt=$cvtSeconds")
         if (cvtHotSeconds > 0) add("cvthot=$cvtHotSeconds")
         if (cvtVeryHotSeconds > 0) add("cvtvhot=$cvtVeryHotSeconds")
+        fuelCoveragePct?.let { add("fcov=$it") }
+        fuelObservedRawLitres?.let { add(String.format(Locale.US,"fraw=%.5f",it)) }
+        fuelEstimatorVersion?.let { add("falg=$it") }
         carId?.let { add("carid=$it") }
         car?.let { add("car=" + java.net.URLEncoder.encode(it, "UTF-8")) }
     }.joinToString(";")
@@ -140,6 +147,9 @@ data class TripSummary(
                     m["cvt"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
                     m["cvthot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
                     m["cvtvhot"]?.toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: 0,
+                    m["fcov"]?.toIntOrNull()?.takeIf { it in 0..100 },
+                    m["fraw"]?.toDoubleOrNull()?.takeIf { it in 0.0..1000.0 },
+                    m["falg"]?.takeIf { it == "v3-maf" },
                 )
             } catch (e: Exception) {
                 null

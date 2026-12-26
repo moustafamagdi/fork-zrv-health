@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher_hivis_yellow" android:roundIcon="@mipmap/ic_launcher_hivis_yellow" tools:replace="android:allowBackup,android:icon,android:roundIcon">
+        <activity android:name=".HomeActivity" android:taskAffinity="${applicationId}.home" tools:replace="android:taskAffinity" />
+        <activity-alias android:name=".MainActivity" android:icon="@mipmap/ic_launcher_hivis_yellow" android:roundIcon="@mipmap/ic_launcher_hivis_yellow" tools:replace="android:icon,android:roundIcon" />
+        <service android:name=".car.ObdCarAppService" android:icon="@mipmap/ic_launcher_hivis_yellow" tools:replace="android:icon" />
+    </application>
+</manifest>

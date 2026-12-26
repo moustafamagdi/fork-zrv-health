@@ -39,6 +39,7 @@ object AppIcons {
 
     /** Switches the home-screen icon to [icon]: its entry on first, then every other one off. */
     fun choose(context: Context, icon: Icon) {
+        if (com.obdreader.app.session.Updater.isPrivateBeta(context)) return // keep beta visually distinct
         val pm = context.packageManager
         switchingUntil = System.currentTimeMillis() + 5_000
         AppPrefs.of(context).edit().putString(AppPrefs.APP_ICON, icon.id).apply()

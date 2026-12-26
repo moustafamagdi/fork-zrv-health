@@ -45,19 +45,57 @@ object ElmParser {
      * Groups response lines into payloads. A CAN multi-frame reply becomes one
      * joined payload; otherwise each line (e.g. one per ECU) is its own payload.
      */
-    private fun payloads(lines: List<String>): List<String> {
-        val compact = lines.map { it.replace(" ", "") }
-        val framed = compact.filter { FRAME.containsMatchIn(it) }
-        return if (framed.isNotEmpty()) {
-            // Keep any unframed answers too: an adapter can mix a multi-frame reply with
-            // single-frame ones, and dropping those loses readings. The odd-length line
-            // before a multi-frame reply is its byte count, not an answer.
-            listOf(framed.mapNotNull { hexOnly(it) }.joinToString("")) +
-                compact.filterNot { FRAME.containsMatchIn(it) }.mapNotNull { hexOnly(it) }
-                    .filter { it.length % 2 == 0 && it.length >= 4 }
-        } else {
-            compact.mapNotNull { hexOnly(it) }
+    private fun payloads(lines: List<String>, hondaCvt: Boolean = false): List<String> {
+        // ATH0 reports numbered CAN frames without ECU IDs. Never concatenate two modules,
+        // or accept a missing/reordered continuation as if it belonged to a valid answer.
+        val out = mutableListOf<String>()
+        var declared: Int? = null
+        var frames: StringBuilder? = null
+        var next = 0
+        var valid = false
+        fun finish() {
+            val payload = frames?.toString()
+            val expected = declared?.times(2)
+            if (valid && payload != null && payload.length % 2 == 0 &&
+                (expected == null || expected <= payload.length)) {
+                // Honda ZR-V 222301 is a documented adapter quirk: its captured 01B
+                // length is followed by exactly 34 bytes across five ordered frames.
+                // Existing temperature offset r29 can only be decoded from that mode-22
+                // response. Never apply this exception to ordinary mode-01 live PIDs.
+                val knownCvt = hondaCvt && declared == 0x1B && next == 5 &&
+                    payload.length == 68 && payload.startsWith("622301")
+                out += if (expected == null || knownCvt) payload else payload.take(expected)
+            }
+            frames = null; next = 0; valid = false; declared = null
         }
+        for (line in lines) {
+            val compact = line.replace(" ", "").uppercase(Locale.US)
+            if (FRAME.containsMatchIn(compact)) {
+                val index = compact[0].digitToInt(16)
+                val hex = hexOnly(compact)
+                if (index == 0) {
+                    if (frames != null) finish()
+                    frames = StringBuilder()
+                    valid = true
+                    next = 0
+                }
+                if (frames == null || index != next || hex == null || hex.length % 2 != 0) {
+                    valid = false
+                    continue
+                }
+                frames?.append(hex)
+                next = (next + 1) % 16
+            } else {
+                if (frames != null) finish()
+                val hex = hexOnly(compact) ?: continue
+                // ELM's three-digit declared byte count precedes a numbered multi-frame answer.
+                if (hex.length == 3) { declared = hex.toInt(16); continue }
+                declared = null
+                if (hex.length % 2 == 0 && hex.length >= 2) out += hex
+            }
+        }
+        if (frames != null) finish()
+        return out
     }
 
     /**
@@ -78,11 +116,8 @@ object ElmParser {
         FRAME.containsMatchIn(compact) || (hexOnly(compact)?.let { it.length % 2 == 0 } ?: false)
     }
 
-    private fun dataAfter(payload: String, header: String): String? {
-        var idx = payload.indexOf(header)
-        while (idx >= 0 && idx % 2 != 0) idx = payload.indexOf(header, idx + 1)
-        return if (idx >= 0) payload.substring(idx + header.length) else null
-    }
+    private fun dataAfter(payload: String, header: String): String? =
+        if (payload.startsWith(header) && payload.length % 2 == 0) payload.substring(header.length) else null
 
     fun toBytes(hex: String): IntArray =
         hex.chunked(2).filter { it.length == 2 }.map { it.toInt(16) }.toIntArray()
@@ -93,11 +128,22 @@ object ElmParser {
         payloads(lines).mapNotNull { p -> dataAfter(p, header)?.let { toBytes(it) } }
 
     fun extractData(lines: List<String>, header: String): IntArray? {
-        for (p in payloads(lines)) {
+        for (p in payloads(lines, hondaCvt = header == "622301")) {
             dataAfter(p, header)?.let { return toBytes(it) }
         }
         return null
     }
+
+    /** A headerless live reply has no reliable ECU identity. Conflicting answers are unavailable,
+     * not whichever ECU happened to reply first. Identical replies may be used. */
+    fun extractLive(lines: List<String>, header: String, length: Int): IntArray? {
+        if (errorIn(lines) != null) return null
+        return liveCandidates(lines, header, length).singleOrNull()
+    }
+
+    fun liveCandidates(lines: List<String>, header: String, length: Int): List<IntArray> =
+        if (errorIn(lines) != null) emptyList() else extractAll(lines, header).filter { it.size == length }
+            .distinctBy { it.toList() }
 
     /**
      * Parses a reply to a multi-PID request such as "010C0D11" (CAN cars answer up to six PIDs
@@ -105,18 +151,29 @@ object ElmParser {
      * into "PID, data" pairs. Returns the data bytes for every PID found.
      */
     fun parseMultiPid(lines: List<String>, lengths: Map<Int, Int>): Map<Int, IntArray> {
-        val result = mutableMapOf<Int, IntArray>()
+        if (errorIn(lines) != null) return emptyMap()
+        val candidates = mutableMapOf<Int, MutableList<IntArray>>()
         for (p in payloads(lines)) {
             val bytes = toBytes(dataAfter(p, "41") ?: continue)
             var i = 0
+            val decoded = mutableMapOf<Int, IntArray>()
+            var valid = true
             while (i < bytes.size) {
                 val pid = bytes[i]
-                val len = lengths[pid] ?: break
-                if (i + 1 + len > bytes.size) break
-                result[pid] = bytes.copyOfRange(i + 1, i + 1 + len)
+                val len = lengths[pid]
+                if (len == null || i + 1 + len > bytes.size || pid in decoded) {
+                    valid = false; break
+                }
+                decoded[pid] = bytes.copyOfRange(i + 1, i + 1 + len)
                 i += 1 + len
             }
+            if (valid) decoded.forEach { (pid, value) ->
+                candidates.getOrPut(pid) { mutableListOf() }.add(value)
+            }
         }
+        val result = candidates.mapNotNull { (pid, replies) ->
+            replies.distinctBy { it.toList() }.singleOrNull()?.let { pid to it }
+        }.toMap()
         return result
     }
 

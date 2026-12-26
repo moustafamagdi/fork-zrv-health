@@ -74,6 +74,7 @@ class UpdateCheckJob : JobService() {
 
         /** Sets up the daily check, once. Android keeps it through restarts and app updates. */
         fun schedule(context: Context) {
+            if (Updater.isPrivateBeta(context)) return
             val jobs = context.getSystemService(JobScheduler::class.java) ?: return
             if (jobs.getPendingJob(JOB_ID) != null) return
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateCheckJob::class.java))

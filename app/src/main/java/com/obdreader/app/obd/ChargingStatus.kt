@@ -7,14 +7,14 @@ package com.obdreader.app.obd
  * battery alerts never disagree.
  *
  * Cars with "smart" charging lower the charging voltage on purpose while cruising (to about
- * 12.8–13.2 V), which shows as "charging weakly" rather than a fault.
+ * battery voltage), which is not proof of a charging fault.
  */
 object ChargingStatus {
 
     enum class State(val shortAr: String, val shortEn: String) {
         CHARGING("بتشحن", "charging"),
-        WEAK("شحن ضعيف", "charging weakly"),
-        NOT_CHARGING("مش بتشحن", "not charging"),
+        WEAK("جهد قريب من جهد البطارية", "voltage near battery level"),
+        NOT_CHARGING("جهد منخفض أثناء التشغيل", "low voltage while running"),
         OVERCHARGING("شحن زايد", "overcharging"),
         ENGINE_OFF("الموتور مطفي", "engine off"),
         ENGINE_OFF_LOW("الموتور مطفي، منخفضة", "engine off, low");
@@ -31,7 +31,7 @@ object ChargingStatus {
 
     /** The status for one pair of readings, or null without both (no guessing). */
     fun of(volts: Double?, rpm: Double?): State? {
-        if (volts == null || rpm == null) return null
+        if (volts == null || volts !in 8.0..16.0 || rpm == null || !rpm.isFinite() || rpm < 0 || rpm in 100.0..500.0) return null
         return if (rpm > RUNNING_RPM) when {
             volts > OVERCHARGING_V -> State.OVERCHARGING
             volts >= CHARGING_V -> State.CHARGING
@@ -50,7 +50,7 @@ object ChargingStatus {
 
     /**
      * Holds the shown status steady: a new status only shows once it has lasted a few seconds,
-     * and "not charging" or "charging weakly" only after 20 seconds (like the alert), so a
+     * and low running voltage only after 60 seconds, near-battery voltage after 20 seconds, so a
      * moment's dip with the fans or lights coming on doesn't flip it.
      */
     class Watch {
@@ -58,20 +58,27 @@ object ChargingStatus {
             private set
         private var candidate: State? = null
         private var since = 0L
+        private var previousSample: Long? = null
 
-        fun reset() { shown = null; candidate = null; since = 0L }
+        fun reset() { shown = null; candidate = null; since = 0L; previousSample = null }
 
-        fun update(nowMs: Long, volts: Double?, rpm: Double?): State? {
+        fun update(nowMs: Long, volts: Double?, rpm: Double?, sampleAt: Long? = nowMs): State? {
+            if (volts == null || rpm == null || sampleAt == null || nowMs - sampleAt !in 0..15_000L) { reset(); return null }
+            val previous = previousSample
+            if (previous != null && sampleAt <= previous) return shown
+            if (previous != null && sampleAt - previous > 15_000) reset()
+            previousSample = sampleAt
             val now = of(volts, rpm)
             if (now == null) { reset(); return null }
             if (now == shown) { candidate = null; return shown }
-            if (now != candidate) { candidate = now; since = nowMs }
-            if (nowMs - since >= holdMs(now)) { shown = now; candidate = null }
+            if (now != candidate) { candidate = now; since = sampleAt }
+            if (sampleAt - since >= holdMs(now)) { shown = now; candidate = null }
             return shown
         }
 
         private fun holdMs(s: State) = when (s) {
-            State.NOT_CHARGING, State.WEAK -> 20_000L
+            State.NOT_CHARGING -> 60_000L
+            State.WEAK -> 20_000L
             State.OVERCHARGING -> 10_000L
             else -> 5_000L
         }

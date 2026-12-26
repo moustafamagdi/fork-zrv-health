@@ -20,6 +20,11 @@ class ElmClient(
 
     var isCan: Boolean = false
         private set
+    private var canAddressLength = 3
+    /** V3 production session prioritizes complete evidence over ELM early-response counting. */
+    var strictLiveSources = false
+    private val liveOrigins = java.util.concurrent.ConcurrentHashMap<String,String>()
+    fun liveSource(pid: String): String = liveOrigins[pid] ?: "ECU_UNIDENTIFIED:$pid"
 
     /**
      * "Faster live data" (off unless the user turns it on). On CAN cars, live readings then tell the
@@ -173,6 +178,7 @@ class ElmClient(
 
         val code = command("ATDPN").firstOrNull().orEmpty()
         isCan = ElmParser.isCanProtocol(code)
+        canAddressLength = if (code.uppercase(Locale.US).removePrefix("A") in setOf("7","9")) 8 else 3
         val described = ObdProtocols.byCode(code)?.name ?: command("ATDP").firstOrNull().orEmpty()
         return SessionInfo(
             // The same protocol name the Diagnostics tab shows: "ELM327 v1.5 · ISO 15765-4 CAN (11-bit, 500 kbaud)".
@@ -201,11 +207,31 @@ class ElmClient(
     suspend fun readPid(pid: Pid): Double? {
         val header = "41" + pid.hex
         val lines = live("01" + pid.hex) { got ->
-            if ((ElmParser.extractData(got, header)?.size ?: 0) >= pid.bytes) 1 else 0
+            if (ElmParser.extractLive(got, header, pid.bytes) != null) 1 else 0
         }
-        val bytes = ElmParser.extractData(lines, header) ?: return null
-        if (bytes.size < pid.bytes) return null
-        return pid.decode(bytes).takeIf { !it.isNaN() }
+        val candidate = ElmParser.extractLive(lines, header, pid.bytes)
+        if (candidate != null) {
+            liveOrigins[pid.hex] = "ECU_UNIDENTIFIED:${pid.hex}"
+            return pid.decode(candidate).takeIf { it.isFinite() }
+        }
+        // An ordinary missing/unsupported PID stays missing. A genuinely contradictory response
+        // on CAN deserves one header-on retry, locked together with restoration of adapter state.
+        if (!isCan || ElmParser.liveCandidates(lines, header, pid.bytes).size < 2) return null
+        val addressed = mutex.withLock {
+            try {
+                val setup = send("ATH1",1500)
+                if (setup.none { it.equals("OK", ignoreCase=true) }) return@withLock null
+                CanLiveReply.enginePid(send("01"+pid.hex,3000),canAddressLength,pid.number,pid.bytes)
+            } finally {
+                withContext(NonCancellable) {
+                    val restored = send("ATH0",2000)
+                    if (restored.none { it.equals("OK", ignoreCase=true) })
+                        throw java.io.IOException("Adapter header mode could not be restored")
+                }
+            }
+        } ?: return null
+        liveOrigins[pid.hex] = "ECU:${addressed.ecu}:${pid.hex}"
+        return pid.decode(addressed.payload).takeIf { it.isFinite() }
     }
 
     /**
@@ -217,8 +243,9 @@ class ElmClient(
         val lengths = pids.associate { it.number to it.bytes }
         val lines = live("01" + pids.joinToString("") { it.hex }) { ElmParser.parseMultiPid(it, lengths).size }
         val raw = ElmParser.parseMultiPid(lines, lengths)
+        raw.keys.forEach { n -> pids.firstOrNull { it.number == n }?.let { p -> liveOrigins[p.hex] = "ECU_UNIDENTIFIED:${p.hex}" } }
         // NaN means the answer says the reading isn't there (an exhaust bank with no sensor fitted).
-        return pids.mapNotNull { p -> raw[p.number]?.let { p to p.decode(it) }?.takeIf { !it.second.isNaN() } }.toMap()
+        return pids.mapNotNull { p -> raw[p.number]?.let { p to p.decode(it) }?.takeIf { it.second.isFinite() } }.toMap()
     }
 
     suspend fun readVoltage(): Double? =
@@ -278,7 +305,7 @@ class ElmClient(
      * reading is never lost to the count; at worst one request takes twice as long.
      */
     private suspend fun live(request: String, readings: (List<String>) -> Int): List<String> {
-        if (!isCan || countMisses >= MAX_COUNT_MISSES || !fasterLiveData()) return command(request)
+        if (!isCan || strictLiveSources || countMisses >= MAX_COUNT_MISSES || !fasterLiveData()) return command(request)
         val known = learned[request]
         if (known == null) {
             val lines = command(request)

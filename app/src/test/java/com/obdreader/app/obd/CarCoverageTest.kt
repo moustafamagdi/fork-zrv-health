@@ -18,6 +18,11 @@ class CarCoverageTest {
         val s = CarCoverage.STAND_INS.first { it.forHex == "05" }
         assertEquals(90.0, s.pid.decode(intArrayOf(0x01, 130, 0)), 1e-9)
         assertEquals(85.0, s.pid.decode(intArrayOf(0x02, 0, 125)), 1e-9)
+        assertTrue(s.pid.decode(intArrayOf(0, 0x67, 0xff)).isNaN())
+        assertTrue(s.pid.decode(intArrayOf(0, 0, 0)).isNaN())
+        assertEquals(63.0, s.pid.decode(intArrayOf(1, 0x67, 0xff)), 1e-9)
+        assertEquals(63.0, s.pid.decode(intArrayOf(2, 0xff, 0x67)), 1e-9)
+        assertEquals(63.0, s.pid.decode(intArrayOf(3, 0x67, 0x6e)), 1e-9)
     }
 
     // ZR-V Health: the petrol ZR-V reports 66/68 instead of 10/0F (verified 2026-12-18).

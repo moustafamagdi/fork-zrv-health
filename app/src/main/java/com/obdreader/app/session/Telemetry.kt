@@ -1,6 +1,7 @@
 package com.obdreader.app.session
 
 import com.obdreader.app.obd.DriveClock
+import com.obdreader.app.obd.SampleFreshness
 import android.os.SystemClock
 import android.content.ClipData
 import android.content.Context
@@ -104,20 +105,23 @@ object LogRecorder {
     /** Starts recording; [withLocation] also saves the route (Latitude, Longitude) in this drive's file only. */
     fun start(context: Context, withLocation: Boolean = false) {
         if (_active.value != null) return
+        // Reserve before activating route/service, so disk/full-name failure cannot leave either running.
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
+        val file = try {
+            com.obdreader.app.obd.DriveFileImport.reserve(folder(context), "OBD2Reader_$stamp")
+        } catch (_: java.io.IOException) { null } ?: return
         policy.resume()
         val chosen = withLocation && AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false)
         val located = policy.saveRoute(chosen, LocationFeed.permitted(context)) && LocationFeed.start(context)
-        // The background service needs to say it uses location while this drive records the route.
         if (located) ObdConnectionService.start(context)
-        // Seconds in the name, so two drives recorded in the same minute don't overwrite each other.
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
-        val file = File(folder(context), "OBD2Reader_$stamp.csv")
         val started = System.currentTimeMillis()
+        val startedMono = SystemClock.elapsedRealtime()
         context.getSharedPreferences("trip_edits", 0).edit().putString("car:" + file.name,
             AppPrefs.of(context).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)).apply()
         _active.value = Recording(file, started, 0, located)
         val latest = mutableMapOf<String, Double>()
         val ticks = mutableMapOf<String,Long>()
+        val origins = mutableMapOf<String,String>()
         val keys = columns.map { it.first } + listOf("CVT","FLOW")
         var fresh = false
 
@@ -125,16 +129,19 @@ object LogRecorder {
             val out: BufferedWriter = file.bufferedWriter()
             val recording = coroutineContext[Job]
             try {
-                out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)," + keys.joinToString(",") { "Age ms " + it } + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
+                out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)," + keys.joinToString(",") { "Age ms " + it } + "," +
+                    keys.joinToString(",") { "Source " + it } + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
                 val temperature = launch { ObdSession.dashboardCvt.collect { } }
                 val listener = launch {
-                    ObdSession.samples.collect { s -> synchronized(latest) { latest[s.key] = s.value; ticks[s.key] = s.timeMs; fresh = true } }
+                    ObdSession.samples.collect { s -> if (ObdSession.isCurrentSample(s)) synchronized(latest) {
+                        latest[s.key] = s.value; ticks[s.key] = s.timeMs; origins[s.key] = s.source; fresh = true
+                    } }
                 }
                 val stop = launch {
                     // Stop when the user disconnects; carry on through automatic reconnects.
                     ObdSession.state.collect { s ->
-                        if (!s.isConnected) synchronized(latest) { latest.clear(); ticks.clear(); fresh=false }
+                        if (!s.isConnected) synchronized(latest) { latest.clear(); ticks.clear(); origins.clear(); fresh=false }
                         if (s.phase == ObdSession.Phase.IDLE || s.phase == ObdSession.Phase.ERROR) recording?.cancel()
                     }
                 }
@@ -142,26 +149,38 @@ object LogRecorder {
                 var rows = 0
                 while (isActive) {
                     delay(ROW_MS)
-                    val ages = mutableListOf<Long?>()
+                    val mono = SystemClock.elapsedRealtime()
                     val row = synchronized(latest) {
-                        val mono = SystemClock.elapsedRealtime()
-                        for (key in keys) ages += (when (key) {
-                            "CVT" -> ObdSession.dashboardCvt.value?.time
-                            "FLOW" -> ticks["10"]
-                            else -> ticks[key]
-                        })?.let { (mono-it).coerceAtLeast(0L) }
-                        if (!fresh || !ObdSession.state.value.isConnected) null else { fresh = false; columns.map { (key, _) ->
-                            if (key == "05" || key == "5C") ObdSession.freshTemperature(key) else latest[key]?.takeIf { ticks[key]?.let { t -> DriveClock.usable(mono-t) } == true }
-                        } }
+                        val state = ObdSession.state.value
+                        if (!fresh || !state.isConnected) null else {
+                            fresh = false
+                            fun sample(key:String) = SampleFreshness.reading(key,latest[key],ticks[key],origins[key],mono)
+                            val rpm = sample("0C")?.value
+                            keys.map { key -> when (key) {
+                                "CVT" -> ObdSession.freshCvtSample(mono)?.let {
+                                    SampleFreshness.reading(key,it.degrees,it.time,"HONDA_UDS:222301_INFERRED",mono)
+                                }
+                                "FLOW" -> if (SampleFreshness.running(rpm)) DriveScorer.freshFlowSample(mono) else null
+                                ObdSession.VOLTAGE_KEY -> {
+                                    val v = sample(key)
+                                    if (state.supported?.contains(0x42) == true)
+                                        v?.takeIf { it.source != "ADAPTER:ATRV" && it.value in 8.0..16.0 }
+                                    else v
+                                }
+                                else -> sample(key)
+                            } }
+                        }
                     } ?: continue
                     val now = System.currentTimeMillis()
-                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (now - started) / 1000.0) + "," +
-                        row.joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
-                    // Keep location last so route-free backups retain sensor columns.
-                    for (reading in listOf(ObdSession.freshCvt(), DriveScorer.freshFlow())) {
-                        out.write("," + (reading?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.4f", it) } ?: ""))
+                    val values = row.map { it?.value }
+                    out.write(clock.format(Date(now)) + "," + String.format(Locale.US, "%.3f", (mono - startedMono) / 1000.0) + "," +
+                        values.take(columns.size).joinToString(",") { v -> v?.let { String.format(Locale.US, "%.2f", it) } ?: "" })
+                    // Keep value, source, and timestamp from one snapshot; no second asynchronous read.
+                    for (reading in values.drop(columns.size)) {
+                        out.write("," + (reading?.let { String.format(Locale.US, "%.4f", it) } ?: ""))
                     }
-                    out.write("," + ages.joinToString(",") { it?.toString() ?: "" })
+                    out.write("," + row.joinToString(",") { it?.age(mono)?.toString() ?: "" })
+                    out.write("," + row.joinToString(",") { it?.source?.let { csv(it) } ?: "" })
                     if (located) {
                         // Blank when there's no recent fix, never an old position.
                         val fix = if (AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false))
@@ -382,13 +401,19 @@ object DriveScorer {
     private var connected = DriveClock()
     private val times = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun fresh(key: String, at: Long) = latest[key]?.takeIf {
-        times[key]?.let { t -> DriveClock.usable(at-t) } == true
+        times[key]?.let { t -> at-t in 0L..SampleFreshness.maxAge(key) } == true
     }
-    fun freshFlow(): Double? = _liveFuel.value?.flowLph?.takeIf {
-        fresh("10", SystemClock.elapsedRealtime()) != null
+    fun freshFlowSample(now:Long): SampleFreshness.Reading? {
+        val state = ObdSession.state.value
+        if (!state.isConnected || !SampleFreshness.running(fresh("0C",now)) ||
+            !SampleFreshness.running(state.freshReading("0C",now))) return null
+        val fuel = _liveFuel.value ?: return null
+        return SampleFreshness.reading("FLOW",fuel.flowLph,fuel.flowAtMs,"ESTIMATED:MAF",now)
     }
+    fun freshFlow(): Double? = freshFlowSample(SystemClock.elapsedRealtime())?.value
 
-    data class LiveFuel(val flowLph: Double?, val tripLitres: Double, val tripAvgL100: Double?, val idleLitres: Double)
+    data class LiveFuel(val flowLph: Double?, val tripLitres: Double, val tripAvgL100: Double?, val idleLitres: Double,
+                        val coveragePct: Int? = null, val flowAtMs:Long? = null)
     private val _liveFuel = MutableStateFlow<LiveFuel?>(null)
     val liveFuel: StateFlow<LiveFuel?> = _liveFuel.asStateFlow()
     private val _results = MutableStateFlow<Map<com.obdreader.app.obd.DrivingScore.Style, com.obdreader.app.obd.DrivingScore.Result>>(emptyMap())
@@ -402,6 +427,7 @@ object DriveScorer {
     /** The drive that just ended (when the connection closes), for the trip summary. */
     val lastTrip: StateFlow<com.obdreader.app.obd.TripSummary?> = _lastTrip.asStateFlow()
     private var tripStart = 0L
+    private var sampleLossStart = 0L
     private var tripEnded = true
     /** When the ignition went off during this drive with the adapter still connected, while it's off. */
     private var offSince: Long? = null
@@ -410,11 +436,13 @@ object DriveScorer {
     fun learningReady(): Boolean {
         if (tripEnded) return true
         val elapsed = connected.elapsed(SystemClock.elapsedRealtime())
-        return elapsed<10000L || DriveClock.reliable(elapsed, score.result(com.obdreader.app.obd.DrivingScore.Style.values().first()).connectedSeconds*1000L, fuelTracker.pairedMs)
+        return ObdSession.missedSampleCount() == sampleLossStart &&
+            (elapsed<10000L || DriveClock.reliable(elapsed, score.result(com.obdreader.app.obd.DrivingScore.Style.values().first()).connectedSeconds*1000L, fuelTracker.pairedMs))
     }
 
     private fun newTrip(demo: Boolean) {
         demoTrip = demo
+        sampleLossStart = ObdSession.missedSampleCount()
         appContext?.let { ZrvStore.beginDrive(AppPrefs.of(it), demo) }
         connected = DriveClock(); times.clear()
         score.reset(); fuelTracker.reset(); latest.clear(); _topSpeed.value = null; _liveFuel.value = null; publish(force = true)
@@ -443,19 +471,26 @@ object DriveScorer {
         val fuel = fuelTracker.snapshot()
         val correction = prefs?.let { ZrvStore.correction(it) } ?: 1.0
         val connectedMs = connected.elapsed(SystemClock.elapsedRealtime())
+        val reliableFuel = ObdSession.missedSampleCount() == sampleLossStart &&
+            DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)
         val trip = baseTrip.copy(
             connectedSeconds = (connectedMs/1000).toInt(),
-            fuelLitres = fuel.litresRaw.takeIf { it > 0 }?.times(correction),
-            fuelIdleLitres = fuel.idleLitresRaw.takeIf { it > 0 }?.times(correction),
+            fuelLitres = fuel.litresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
+            fuelIdleLitres = fuel.idleLitresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
+            fuelCoveragePct = connectedMs.takeIf { it > 0 }?.let {
+                (100.0 * minOf(baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs) / it).toInt().coerceIn(0,100)
+            },
+            fuelObservedRawLitres = fuel.litresRaw,
+            fuelEstimatorVersion = "v3-maf",
             coldStart = fuel.coldStart, highLoadSeconds = fuel.highLoadSeconds, hotSeconds = fuel.hotSeconds,
             cvtSeconds = fuel.cvtSeconds, cvtHotSeconds = fuel.cvtHotSeconds, cvtVeryHotSeconds = fuel.cvtVeryHotSeconds,
         )
         prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw,
-            DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)) }
+            reliableFuel) }
         if (!trip.isDrive) return
-        prefs?.let { p ->
-            p.edit().putString(PREF_LAST_TRIP, trip.encode())
-                .putString(PREF_TRIP_HISTORY, com.obdreader.app.obd.TripHistory.add(p.getString(PREF_TRIP_HISTORY, null), trip)).apply()
+        appContext?.let { ctx ->
+            if (TripRepository.add(ctx, trip)) AppPrefs.of(ctx).edit().putString(PREF_LAST_TRIP, trip.encode()).apply()
+            else android.util.Log.w("ZrvTripStore", "Trip history may need recovery from the raw recording")
         }
         appContext?.let { ZrvTelemetry.recordTrip(it, trip) }
         _lastTrip.value = trip
@@ -514,7 +549,7 @@ object DriveScorer {
                 connected.transition(s.isConnected, SystemClock.elapsedRealtime())
                 if (last == ObdSession.Phase.CONNECTED && !s.isConnected) {
                     score.interruptSamples(); fuelTracker.interruptSamples()
-                    latest.clear(); times.clear()
+                    latest.clear(); times.clear(); _liveFuel.value = null
                 }
                 if (s.phase == ObdSession.Phase.WAITING && offSince == null && last == ObdSession.Phase.CONNECTED) {
                     offSince = System.currentTimeMillis()
@@ -540,10 +575,14 @@ object DriveScorer {
         }
         scope.launch {
             ObdSession.samples.collect { s ->
-                if (tripEnded || ObdSession.state.value.isDemo != demoTrip) return@collect
+                if (tripEnded || !ObdSession.isCurrentSample(s) || ObdSession.state.value.isDemo != demoTrip) return@collect
                 val at = s.timeMs
                 latest[s.key] = s.value
                 times[s.key] = at
+                if (s.key == "0C" && !SampleFreshness.running(s.value)) {
+                    fuelTracker.interruptSamples()
+                    _liveFuel.value = _liveFuel.value?.copy(flowLph=null,flowAtMs=null)
+                }
                 val gps = if (demoTrip) null else GpsSpeed.reliableSpeed()
                 val fallback = s.key == "10" && gps != null && (times["0D"]?.let { at-it > 2000 } ?: true)
                 if (s.key == "0D" || fallback) {
@@ -564,6 +603,9 @@ object DriveScorer {
                     _liveFuel.value = LiveFuel(
                         if ((fresh("0C",at) ?: 0.0)>400) com.obdreader.app.obd.FuelMath.flowLph(s.value, fresh("24",at), correction) else null,
                         snap.litresRaw * correction, snap.avgL100(correction), snap.idleLitresRaw * correction,
+                        connected.elapsed(at).takeIf { it > 0 }?.let { elapsed ->
+                            (100.0 * fuelTracker.pairedMs / elapsed).toInt().coerceIn(0,100)
+                        }, at,
                     )
                     _topSpeed.value = score.topSpeed
                     publish()

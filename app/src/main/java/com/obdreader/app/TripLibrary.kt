@@ -11,7 +11,7 @@ internal class TripLibrary(private val a: MainActivity) {
     val minutes get() = prefs.getInt("minutes", 30)
     val metres get() = prefs.getInt("metres", 500)
     private val saved get() = prefs.getString("plans", "").orEmpty()
-    private val history get() = TripHistory.parse(a.prefs.getString(DriveScorer.PREF_TRIP_HISTORY, null))
+    private val history get() = TripRepository.read(a)
     fun files() = LogRecorder.saved(a).associateBy { it.name }
     fun start(file: File) = a.fileStart(file) ?: file.lastModified()
     fun plans(files: Map<String,File>) = TripPlan.library(files.keys, saved)

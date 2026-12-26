@@ -58,37 +58,60 @@ internal fun MainActivity.showZrvV2Cards() {
     findViewById<View>(R.id.maintCard)?.background = panelBackground()
     val price = ZrvStore.fuelPrice(prefs)
     val calibration = ZrvStore.calibration(prefs)
+    val assessment = ZrvStore.assessment(prefs)
     val live = DriveScorer.liveFuel.value
-    val speed = ObdSession.state.value.readings["0D"]
+    val state = ObdSession.state.value
+    val speed = state.freshReading("0D", android.os.SystemClock.elapsedRealtime())
+    val flow = DriveScorer.freshFlow().takeIf { state.isConnected }
     val lines = mutableListOf<String>()
-    if (live?.flowLph != null) {
-        val instant = FuelMath.instantL100(live.flowLph, speed)
+    if (live != null && flow != null) {
+        val instant = FuelMath.instantL100(flow, speed)
         lines += if (instant != null) zt("دلوقتي: ${fmt(instant)} لتر/100كم","Now: ${fmt(instant)} L/100 km")
-        else zt("دلوقتي (واقف): ${fmt(live.flowLph, 2)} لتر/ساعة","Now (stationary): ${fmt(live.flowLph, 2)} L/h")
+        else if (speed == null) zt("دلوقتي (السرعة غير متاحة): ${fmt(flow, 2)} لتر/ساعة","Now (speed unavailable): ${fmt(flow, 2)} L/h")
+        else zt("دلوقتي: ${fmt(flow, 2)} لتر/ساعة","Now: ${fmt(flow, 2)} L/h")
         lines += zt("الرحلة دي: ${fmt(live.tripLitres, 2)} لتر","This trip: ${fmt(live.tripLitres, 2)} L") +
             (live.tripAvgL100?.let { zt(" · متوسط ${fmt(it)} لتر/100كم"," · average ${fmt(it)} L/100 km") } ?: "") +
             (price?.let { zt(" · حوالي ${fmt(live.tripLitres * it, 0)} ريال"," · about ${fmt(live.tripLitres * it, 0)} SAR") } ?: "")
+        live.coveragePct?.let { pct -> lines += zt("تغطية قراءات الرحلة: $pct% (تقدير)", "Trip paired-data coverage: $pct% (estimated)") }
+        state.sampleSource["10"]?.let { source -> lines += zt("مصدر حساس الهواء: PID ${source.substringAfterLast(':')}", "Airflow source: PID ${source.substringAfterLast(':')}") }
         if (live.idleLitres >= 0.05) lines += zt("منها وانت واقف والموتور شغال: ${fmt(live.idleLitres, 2)} لتر","Of that, while idling: ${fmt(live.idleLitres, 2)} L")
     } else {
-        lines += zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
+        lines += if (state.isConnected) zt("قراءة الوقود الحالية غير متاحة", "Current fuel reading unavailable")
+        else zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
     }
     ZrvStore.dashEstimate(prefs)?.km?.let {
         lines += zt("مدى تقديري من التابلوه · ${fmt(it,0)} كم","Dash-based estimate · ${fmt(it,0)} km")
     }
-    FuelAverages.recentL100(ZrvStore.trips(prefs))?.let {
-        lines += zt("متوسط آخر رحلات مسجلة: ${fmt(it)} لتر/100كم (تقديري)","Average of recent recorded trips: ${fmt(it)} L/100 km (estimated)")
+    val coveredAverage = ZrvStore.recentCoveredL100(prefs)
+    coveredAverage?.let {
+        lines += zt("متوسط الرحلات ذات التغطية الكافية: ${fmt(it)} لتر/100كم (تقديري)","Average of sufficiently covered trips: ${fmt(it)} L/100 km (estimated)")
+    } ?: run {
+        lines += zt("لا توجد رحلات V3 بتغطية كافية لتقدير المدى بعد","No sufficiently covered V3 trips for a range estimate yet")
     }
-    lines += if (calibration != null)
-        zt("المعايرة: تمام (×${fmt(calibration.factor, 2)})","Calibration: OK (×${fmt(calibration.factor, 2)})")
-    else
-        zt("المعايرة: لسه — سجّل تفويلتين كاملين","Calibration: pending — record two full fill-ups")
+    lines += when (assessment.state) {
+        com.obdreader.app.obd.FuelCalibration.State.ACCEPTED ->
+            zt("معايرة التفويلة: مقبولة (×${fmt(calibration!!.factor, 2)})", "Fill calibration: accepted (×${fmt(calibration!!.factor, 2)})")
+        com.obdreader.app.obd.FuelCalibration.State.INCOMPLETE_COVERAGE ->
+            zt("المعايرة غير معتمدة: تسجيل الرحلات غير مكتمل", "Calibration not applied: incomplete recorded distance")
+        com.obdreader.app.obd.FuelCalibration.State.OUT_OF_RANGE ->
+            zt("المعايرة غير معتمدة: فرق الاستهلاك كبير، راجع اللترات والقراءات", "Calibration not applied: large fuel mismatch; check receipts and readings")
+        com.obdreader.app.obd.FuelCalibration.State.NEED_PUMP_LITRES ->
+            zt("المعايرة تحتاج لترات الطلمبة الفعلية وليس اللترات المحسوبة من المبلغ", "Calibration requires actual pump litres rather than a payment-derived estimate")
+        com.obdreader.app.obd.FuelCalibration.State.NEED_ACTUAL_ODOMETER ->
+            zt("المعايرة غير مؤكدة: سجّل العداد الفعلي عند تفويلتين كاملتين", "Calibration unverified: enter actual odometer at two full fills")
+        else -> zt("المعايرة غير مؤكدة: يلزم تفويلتان كاملتان وبيانات كافية", "Calibration unverified: two full fills and sufficient data required")
+    }
+    lines += zt("المستوى والمدى تقدير من الرحلات المسجلة فقط؛ راجع تابلوه العربية", "Fuel level and range are estimates from recorded driving only; check the car dashboard.")
     // Prediction validation: litres a full fill should take now vs what the pump delivers.
-    val level = ZrvStore.fuelLevel(prefs, FuelAverages.recentL100(ZrvStore.trips(prefs)))
+    val level = ZrvStore.fuelLevel(prefs, ZrvStore.recentCoveredL100(prefs))
+    if (level == null && ZrvStore.needsFuelAnchor(prefs))
+        lines += zt("بيانات البنزين السابقة محفوظة؛ سجّل تفويلة كاملة أو مستوى العداد لإعادة تحديد المستوى.", "Previous fuel records are preserved; enter a full fill or dashboard level to re-anchor the estimate.")
     if (level != null) {
         val toFull = com.obdreader.app.obd.FuelPrediction.litresToFull(level.litres)
         lines += zt("البنزين: ${fmt(level.litres)} لتر · التفويلة الجاية ≈ ${fmt(toFull)} لتر","Fuel: ${fmt(level.litres)} L · next fill ≈ ${fmt(toFull)} L")
-        val avgL100 = FuelAverages.recentL100(ZrvStore.trips(prefs)) ?: 8.0
-        com.obdreader.app.obd.FuelReserve.ranges(level.litres, avgL100, ZrvStore.reserveBars(prefs))?.let { r ->
+        coveredAverage?.let { avgL100 ->
+            com.obdreader.app.obd.FuelReserve.ranges(level.litres, avgL100, ZrvStore.reserveBars(prefs))
+        }?.let { r ->
             lines += zt("المدى الكامل على التنك: حوالي ${fmt(r.fullRangeKm, 0)} كم · المدى قبل الاحتياطي: حوالي ${fmt(r.usableRangeKm, 0)} كم (الاحتياطي ${r.reserveBars} شرطة = ${fmt(r.reserveLitres)} لتر ≈ ${fmt(r.reserveRangeKm, 0)} كم، للتنبيه فقط)",
                 "Estimated range to empty: about ${fmt(r.fullRangeKm, 0)} km · usable before reserve: about ${fmt(r.usableRangeKm, 0)} km (reserve ${r.reserveBars} bars = ${fmt(r.reserveLitres)} L ≈ ${fmt(r.reserveRangeKm, 0)} km, for alerts only)")
             when (r.state) {
@@ -102,11 +125,11 @@ internal fun MainActivity.showZrvV2Cards() {
     }
     val checks = com.obdreader.app.obd.FuelPrediction.history(ZrvStore.fillUps(prefs))
     checks.lastOrNull()?.let { c ->
-        lines += zt("آخر تفويلة: توقعنا ${fmt(c.predicted)} لتر والطلمبة عبّت ${fmt(c.actual)} لتر — الدقة ${fmt(c.accuracyPct, 0)}% (الخطأ ${fmt(c.errorPct)}%)","Last fill: predicted ${fmt(c.predicted)} L, pump delivered ${fmt(c.actual)} L — accuracy ${fmt(c.accuracyPct, 0)}% (error ${fmt(c.errorPct)}%)")
+        lines += zt("آخر تفويلة: توقعنا ${fmt(c.predicted)} لتر والمسجل ${fmt(c.actual)} لتر — توافق التوقع ${fmt(c.accuracyPct, 0)}% (الخطأ ${fmt(c.errorPct)}%)","Last fill: predicted ${fmt(c.predicted)} L, entered ${fmt(c.actual)} L — prediction agreement ${fmt(c.accuracyPct, 0)}% (error ${fmt(c.errorPct)}%)")
     }
     if (checks.size > 1) {
         com.obdreader.app.obd.FuelPrediction.meanAccuracyPct(ZrvStore.fillUps(prefs))?.let { mean ->
-            lines += zt("متوسط دقة توقع التفويلة: ${fmt(mean, 0)}% من ${checks.size} تفويلات كاملة","Mean fill prediction accuracy: ${fmt(mean, 0)}% over ${checks.size} full fills")
+            lines += zt("متوسط توافق تقدير التفويلة: ${fmt(mean, 0)}% من ${checks.size} تفويلات كاملة","Mean fill prediction agreement: ${fmt(mean, 0)}% over ${checks.size} full fills")
         }
         lines += checks.takeLast(3).joinToString(" · ") { c ->
             zt("توقع ${fmt(c.predicted)}/فعلي ${fmt(c.actual)} (${fmt(c.accuracyPct, 0)}%)","pred ${fmt(c.predicted)}/actual ${fmt(c.actual)} (${fmt(c.accuracyPct, 0)}%)")
@@ -222,26 +245,32 @@ private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: ()
 
 internal fun MainActivity.zrvFillUpDialog() {
     val predicted = ZrvStore.fuelLevel(prefs, null)?.let { com.obdreader.app.obd.FuelPrediction.litresToFull(it.litres) }
-    val litres = zrvField(zt("اللترات اللي فوّلتها","Litres filled"))
-    val odo = zrvField(zt("عداد العربية دلوقتي (كم)","Current odometer (km)"), ZrvStore.odometer(prefs)?.currentKm?.roundToInt()?.toString() ?: "")
+    val litres = zrvField(zt("لترات الطلمبة (أو المبلغ أدناه)","Pump litres (or amount below)"))
+    val amount = zrvField(zt("المبلغ المدفوع للبنزين فقط (ريال)","Fuel-only amount paid (SAR)"))
+    val odo = zrvField(zt("العداد الفعلي من التابلوه (كم)","Actual dashboard odometer (km)"))
     val price = zrvField(zt("سعر اللتر (ريال، اختياري)","Fuel price (SAR/L, optional)"), ZrvStore.fuelPrice(prefs)?.toString() ?: "")
     val full = CheckBox(this).apply { minimumHeight = dp(48f).toInt(); text = zt("التنك اتملى على الآخر","Tank filled completely"); setTextColor(themeColor(R.attr.obdTextPrimary)) }
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("تسجيل تفويلة","Record fill-up"))
-        .setMessage(zt("المعايرة بتتحسب من تفويلتين على تنك مليان: اللترات اللي فوّلتها مقابل اللي البرنامج قدّره بينهم.","Calibration is calculated from two full-tank fill-ups: litres you added versus what the app estimated between them.") +
+        .setMessage(zt("اكتب لترات الطلمبة أو المبلغ المدفوع وسعر اللتر، والعداد الفعلي مش التقديري. المعايرة تحتاج تفويلتين كاملتين وتسجيل معظم المسافة بينهم. لو اللترات والمبلغ مختلفين، اللترات اللي مكتوبة في الإيصال هي المعتمدة.","Enter pump litres or the fuel-only amount and station price, plus actual dashboard odometer. Calibration requires two full fills and nearly complete recorded distance. If the amount differs, the receipt's litres are authoritative.") +
             (predicted?.let { zt("\nالتوقع الحالي: التفويلة على الآخر تاخد حوالي ${fmt(it)} لتر — هيتسجل التوقع ده ويتقارن بالفعلي.","\nCurrent prediction: a full fill should take about ${fmt(it)} L — this prediction is recorded and compared with the actual.") } ?: ""))
-        .setView(zrvForm(litres, odo, price, full))
-    saveForm(builder, { litres.validNumber(199.99, true, true) && price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) }, { com.obdreader.app.obd.VehicleInput.needsReview(litres.num(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
-            val l = requireNotNull(litres.num())
+        .setView(zrvForm(litres, amount, odo, price, full))
+    fun selectedLitres() = com.obdreader.app.obd.FuelReceipt.litres(litres.num(), amount.num(), price.num())
+    saveForm(builder, {
+        litres.validNumber(199.99, positive = true) && amount.validNumber(99999.0, positive = true) &&
+            price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) && selectedLitres() != null
+    }, { com.obdreader.app.obd.FuelReceipt.inconsistent(litres.num(), amount.num(), price.num()) ||
+        com.obdreader.app.obd.VehicleInput.needsReview(selectedLitres(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
+            val l = requireNotNull(selectedLitres())
             val p = price.num()?.takeIf { it > 0 }
-            if (p != null) ZrvStore.setFuelPrice(prefs, p)
-            ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted))
-            // A fill-up odometer is also a good moment to rebase the estimated odometer.
-            odo.num()?.takeIf { it > 0 }?.let { ZrvStore.setOdometer(prefs, OdometerEstimate(it, System.currentTimeMillis())) }
+            if (!ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs), paidSar = amount.num(), litresSource = if (litres.num() != null) "pump" else "amount"))) {
+                toast(zt("تعذر حفظ التفويلة؛ تحقق من مساحة الهاتف", "Could not save the refuel; check phone storage"))
+                return@saveForm
+            }
             val cal = ZrvStore.calibration(prefs)
             val check = com.obdreader.app.obd.FuelPrediction.history(ZrvStore.fillUps(prefs)).lastOrNull()
             toast(when {
-                full.isChecked && check != null -> zt("اتسجلت: توقعنا ${fmt(check.predicted)} لتر والفعلي ${fmt(check.actual)} — الدقة ${fmt(check.accuracyPct, 0)}%، والمعايرة اتظبطت من الخطأ","Recorded: predicted ${fmt(check.predicted)} L vs actual ${fmt(check.actual)} L — accuracy ${fmt(check.accuracyPct, 0)}%, calibration adjusted from the error")
+                full.isChecked && check != null -> zt("اتسجلت: توقعنا ${fmt(check.predicted)} لتر والفعلي ${fmt(check.actual)} — خطأ التوقع ${fmt(check.errorPct)}%","Recorded: predicted ${fmt(check.predicted)} L vs entered ${fmt(check.actual)} L — prediction error ${fmt(check.errorPct)}%")
                 cal != null -> zt("اتسجلت، والاستهلاك بقى معاير (معامل ${fmt(cal.factor, 2)})","Recorded, and consumption is now calibrated (factor ${fmt(cal.factor, 2)})")
                 else -> zt("اتسجلت التفويلة","Fill-up recorded")
             })
@@ -320,7 +349,10 @@ internal fun MainActivity.zrvMaintenanceSheet() {
                 text = profile.label
                 isEnabled = profile != ZrvStore.maintProfile(prefs)
                 setOnClickListener {
-                    ZrvStore.setMaintProfile(prefs, profile)
+                    if (!ZrvStore.setMaintProfile(prefs, profile)) {
+                        toast(zt("تعذر حفظ خطة الصيانة","Could not save maintenance profile"))
+                        return@setOnClickListener
+                    }
                     sheet.dismiss(); zrvMaintenanceSheet(); showZrvV2Cards()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f).toInt() })
@@ -405,20 +437,19 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
             lastDoneMs = if (markDone) serviceMs else daysAgo.num()?.let { now - (it * 86_400_000.0).toLong() } ?: item.lastDoneMs,
             lastDoneOdoKm = if (markDone) (lastOdo.num() ?: odoNow) else lastOdo.num() ?: item.lastDoneOdoKm,
         )
-        ZrvStore.setMaintItems(prefs, ZrvStore.maintItems(prefs).map { if (it.id == item.id) updated else it })
-        if (item.id == Maintenance.ItemId.OIL) {
+        val newOil = if (!markDone && item.id == Maintenance.ItemId.OIL) {
             val rem = carRemainingKm?.num()
             val odoNow2 = ZrvStore.odometer(prefs)?.currentKm
-            if (rem != null && rem >= 0 && odoNow2 != null)
-                ZrvStore.setOilCalibration(prefs, com.obdreader.app.obd.OilCalibration(rem, odoNow2, now))
-            if (markDone) ZrvStore.setOilCalibration(prefs, null)
+            if (rem != null && rem >= 0 && odoNow2 != null) com.obdreader.app.obd.OilCalibration(rem, odoNow2, now) else null
+        } else null
+        val changeOil = item.id == Maintenance.ItemId.OIL && (markDone || newOil != null)
+        val entry = if (markDone) Maintenance.HistoryEntry(item.id,serviceMs,updated.lastDoneOdoKm,
+            cost.num()?.takeIf { it > 0 },note.text.toString().trim().ifEmpty { null }) else null
+        if (!ZrvStore.saveMaintenance(prefs,updated,entry,changeOil,newOil)) {
+            toast(zt("تعذر حفظ سجل الصيانة", "Could not save service record"))
+            return
         }
-        if (markDone) {
-            ZrvStore.addMaintHistory(prefs, Maintenance.HistoryEntry(
-                item.id, serviceMs, updated.lastDoneOdoKm, cost.num()?.takeIf { it > 0 },
-                note.text.toString().trim().ifEmpty { null }))
-            toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
-        }
+        if (markDone) toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
         com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
         showZrvV2Cards()
         zrvMaintenanceSheet()

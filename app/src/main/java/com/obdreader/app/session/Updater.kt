@@ -41,6 +41,7 @@ object Updater {
     } catch (e: Exception) { 0L }
 
     /** Test (debug) builds are signed differently, so a release can't install over them. */
+    fun isPrivateBeta(context: Context): Boolean = context.packageName in setOf("com.moustafamagdi.zrvhealth.v3beta","com.moustafamagdi.zrvhealth.v3beta2")
     fun isTestBuild(context: Context): Boolean = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private const val CHANGELOG = "https://raw.githubusercontent.com/$REPO/main/CHANGELOG.md"
@@ -277,6 +278,7 @@ object Updater {
     }
 
     fun install(context: Context, apk: File, build: Int) {
+        if (isPrivateBeta(context)) return
         AppPrefs.of(context).edit().putInt(UPDATING_TO, build).apply()
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {

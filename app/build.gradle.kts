@@ -31,6 +31,7 @@ android {
     defaultConfig {
         applicationId = "com.moustafamagdi.zrvhealth"
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 34
         versionCode = buildNumber
         versionName = appVersion
@@ -51,7 +52,16 @@ android {
         }
     }
 
+    testBuildType = if (findProperty("testV3Beta") == "true") "v3beta" else "debug"
+
     buildTypes {
+        create("v3beta") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".v3beta2"
+            versionNameSuffix = "-v3beta2"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+        }
         release {
             isMinifyEnabled = false
             // Without the release key (no secrets set up yet), fall back to the debug key so the
@@ -77,6 +87,8 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.car.app:app-projected:1.4.0")
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

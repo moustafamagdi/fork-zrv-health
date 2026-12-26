@@ -5,6 +5,7 @@ import android.net.Uri
 import com.obdreader.app.obd.BackupFile
 import com.obdreader.app.obd.VinPrivacy
 import java.io.File
+import com.obdreader.app.obd.DriveFileImport
 
 /**
  * Back up and restore on the phone: gathers the settings and recorded drives into a backup file
@@ -36,6 +37,7 @@ object Backups {
 
     /** Writes a backup to [uri] (a file the user created with Android's file picker). */
     fun write(context: Context, uri: Uri, includeRoutes: Boolean, includeVin: Boolean) {
+        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("Android didn't open the file.")
         out.use {
             BackupFile.write(
@@ -68,6 +70,7 @@ object Backups {
      * Nothing already on the phone is deleted.
      */
     fun restore(context: Context, contents: BackupFile.Contents): Restored {
+        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val prefs = AppPrefs.of(context)
         // The chosen car's settings go into its entry in the list of cars first, so joining the
         // backup's list with the phone's keeps them.
@@ -105,6 +108,31 @@ object Backups {
         // for the same car) rather than taking the place of the car chosen on the phone.
         val backupHadCars = contents.has(com.obdreader.app.obd.CarProfiles.PREF)
         if (contents.has(AppPrefs.CAR_MAKE) && !backupHadCars) edit.remove(com.obdreader.app.obd.CarProfiles.ACTIVE)
+        val imported = mutableListOf<File>(); var there = 0
+        val folder = LogRecorder.folder(context)
+        try {
+        for (f in contents.drives) {
+            val same = File(folder, f.name)
+            if (same.exists() && DriveFileImport.sameContent(same, f)) { there++; continue }
+            // Restoring the same backup twice must not generate _2, _3... copies. Compare bytes,
+            // not lengths, including the alternate names from an earlier collision.
+            val stem = f.name.removeSuffix(".csv").replace(Regex("(_[0-9]{1,3})$"), "")
+            val alternatives = ((1..999).map { n -> File(folder, stem + (if (n == 1) "" else "_$n") + ".csv") })
+                .filter { it != same }
+            if (alternatives.any { it.exists() && DriveFileImport.sameContent(it, f) }) {
+                there++; continue
+            }
+            val target = if (!same.exists()) same else alternatives.firstOrNull { !it.exists() }
+                ?: throw java.io.IOException("No free recording name for restore")
+            DriveFileImport.copyVerified(f, target)
+            // Keep the drive's own date, so the list stays in the order the drives happened.
+            target.setLastModified(dateOf(target.name) ?: System.currentTimeMillis())
+            imported += target
+        }
+        } catch (e: Exception) {
+            imported.forEach { it.delete() }
+            throw e
+        }
         if (!edit.commit()) {
             val rollback = prefs.edit()
             for (key in ownership + contents.settings.map { it.key }) {
@@ -118,30 +146,20 @@ object Backups {
                 }
             }
             rollback.commit()
+            imported.forEach { it.delete() }
             throw java.io.IOException("Could not save restored settings")
         }
         CarGarage.afterRestore(prefs, backupHadCars)
         AppPrefs.applyUnits(prefs)
+        if (!TripRepository.synchronize(context)) throw java.io.IOException("Restored records were retained, but the trip-history mirror requires review")
 
-        var added = 0; var there = 0
-        val folder = LogRecorder.folder(context)
-        for (f in contents.drives) {
-            val same = File(folder, f.name)
-            if (same.exists() && same.length() == f.length()) { there++; f.delete(); continue }
-            val target = if (!same.exists()) same else (2..999).asSequence()
-                .map { File(folder, f.name.removeSuffix(".csv") + "_$it.csv") }.firstOrNull { !it.exists() } ?: continue
-            if (!f.renameTo(target)) { f.copyTo(target); f.delete() }
-            // Keep the drive's own date, so the list stays in the order the drives happened.
-            target.setLastModified(dateOf(target.name) ?: System.currentTimeMillis())
-            added++
-        }
         discard(context)
         // The home-screen icon is an app setting too: switch to the backup's.
         (contents.value(AppPrefs.APP_ICON) as? String)?.let { id ->
             com.obdreader.app.ui.AppIcons.ALL.firstOrNull { it.id == id }?.takeIf { it != com.obdreader.app.ui.AppIcons.current(context) }
                 ?.let { com.obdreader.app.ui.AppIcons.choose(context, it) }
         }
-        return Restored(contents.settings.size, added, there)
+        return Restored(contents.settings.size, imported.size, there)
     }
 
     /** When a drive was recorded, from its name (OBD2Reader_2026-11-13_142530.csv). */

@@ -27,6 +27,8 @@ import com.obdreader.app.obd.IgnitionOffException
 import com.obdreader.app.obd.IgnitionWait
 import com.obdreader.app.obd.IgnitionWatch
 import com.obdreader.app.obd.LiveReads
+import com.obdreader.app.obd.LivePollPlan
+import com.obdreader.app.obd.SampleFreshness
 import com.obdreader.app.obd.ReconnectLoop
 import com.obdreader.app.obd.ObdException
 import com.obdreader.app.obd.ObdProtocols
@@ -97,6 +99,8 @@ object ObdSession {
         /** Latest values keyed by PID hex (e.g. "0C") or [VOLTAGE_KEY]; null means the car didn't answer. */
         val readings: Map<String, Double?> = emptyMap(),
         val sampledAt: Map<String, Long> = emptyMap(),
+        /** Actual source of each displayed sample (e.g. ECU:66 for MAF displayed as 10). */
+        val sampleSource: Map<String, String> = emptyMap(),
         val unsupported: Set<String> = emptySet(),
         /** Readings shown through a stand-in, with the stand-in's name ("11" to "Accelerator pedal"). */
         val standIns: Map<String, String> = emptyMap(),
@@ -119,10 +123,16 @@ object ObdSession {
         val cleared: com.obdreader.app.obd.ClearedCheck? = null,
     ) {
         val isConnected: Boolean get() = phase == Phase.CONNECTED
+        fun freshReading(key: String, now: Long, maxAgeMs: Long = SampleFreshness.maxAge(key)): Double? =
+            readings[key]?.takeIf { it.isFinite() && sampledAt[key]?.let { t -> now - t in 0L..maxAgeMs } == true }
+        fun freshSample(key:String, now:Long) =
+            SampleFreshness.reading(key, readings[key], sampledAt[key], sampleSource[key], now)
+        fun voltageAt(now:Long) = SampleFreshness.voltage(freshSample("42",now),
+            freshSample(VOLTAGE_KEY,now), supported?.contains(0x42) == true)
     }
 
     /** One timestamped reading, for live graphs and the recorder. */
-    data class Sample(val key: String, val value: Double, val timeMs: Long)
+    data class Sample(val key: String, val value: Double, val timeMs: Long, val source: String = "ECU_UNIDENTIFIED:$key", val connection: Int = -1)
 
     const val VOLTAGE_KEY = "VOLT"
 
@@ -163,6 +173,12 @@ object ObdSession {
     private val _samples = MutableSharedFlow<Sample>(extraBufferCapacity = 512)
     /** Every reading as it arrives, with its time. */
     val samples: SharedFlow<Sample> = _samples.asSharedFlow()
+    private val lostSamples = java.util.concurrent.atomic.AtomicLong()
+    fun missedSampleCount(): Long = lostSamples.get()
+    private fun emitSample(sample: Sample) {
+        if (!_samples.tryEmit(sample.copy(connection = generation))) lostSamples.incrementAndGet()
+    }
+    fun isCurrentSample(sample: Sample): Boolean = sample.connection == generation && state.value.isConnected
 
     /**
      * Anything the connection didn't expect ends that connection with a message instead of closing
@@ -226,15 +242,13 @@ object ObdSession {
             }
         }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(0, 0), null)
     }
-    fun freshTemperature(key: String): Double? {
-        val s = state.value
-        if (!s.isConnected) return null
-        val time = s.sampledAt[key] ?: return null
-        return s.readings[key]?.takeIf { SystemClock.elapsedRealtime() - time in 0L..15000L }
+    fun freshTemperature(key: String): Double? = state.value.takeIf { it.isConnected }
+        ?.freshSample(key,SystemClock.elapsedRealtime())?.value
+    fun freshCvtSample(now:Long): CvtSample? = dashboardCvt.value?.takeIf {
+        state.value.isConnected && it.source === client && it.connection == generation &&
+            now - it.time in 0L..SampleFreshness.maxAge("CVT")
     }
-    fun freshCvt(): Double? = dashboardCvt.value?.takeIf {
-        state.value.isConnected && it.source === client && it.connection == generation && SystemClock.elapsedRealtime() - it.time in 0L..15000L
-    }?.degrees
+    fun freshCvt(): Double? = freshCvtSample(SystemClock.elapsedRealtime())?.degrees
 
 
     /**
@@ -308,7 +322,7 @@ object ObdSession {
                                     phase = Phase.WAITING,
                                     title = "Waiting for the car",
                                     detail = "Turn the ignition on. The app reconnects to ${t.name} automatically.",
-                                    readings = emptyMap(), sampledAt = emptyMap(), charging = null,
+                                    readings = emptyMap(), sampledAt = emptyMap(), sampleSource = emptyMap(), charging = null,
                                     rate = 0.0,
                                 )
                             }
@@ -476,7 +490,7 @@ object ObdSession {
         val night = mutableListOf<com.obdreader.app.obd.BatteryRest.Sample>()
         var lastSample = 0L
         _state.update {
-            it.copy(phase = Phase.WAITING, title = "Ignition off", detail = "Waiting for the car. Live data comes back as soon as the ignition is on.", readings = emptyMap(), sampledAt = emptyMap(), charging = null, rate = 0.0)
+            it.copy(phase = Phase.WAITING, title = "Ignition off", detail = "Waiting for the car. Live data comes back as soon as the ignition is on.", readings = emptyMap(), sampledAt = emptyMap(), sampleSource = emptyMap(), charging = null, rate = 0.0)
         }
         IgnitionWait(
             now = { SystemClock.elapsedRealtime() },
@@ -489,8 +503,9 @@ object ObdSession {
                 val text = "Battery " + com.obdreader.app.obd.BatteryRest.describe(v) +
                     (if (settling) " (it reads a little high for a couple of hours after a drive)" else "") +
                     ". Live data comes back as soon as the ignition is on."
-                _state.update { it.copy(readings = mapOf(VOLTAGE_KEY to v), detail = text) }
-                _samples.tryEmit(Sample(VOLTAGE_KEY, v, now))
+                _state.update { it.copy(readings = mapOf(VOLTAGE_KEY to v), sampledAt = mapOf(VOLTAGE_KEY to now),
+                    sampleSource = mapOf(VOLTAGE_KEY to "ADAPTER:ATRV"), detail = text) }
+                emitSample(Sample(VOLTAGE_KEY, v, now, "ADAPTER:ATRV"))
                 if (watching && System.currentTimeMillis() - lastSample >= com.obdreader.app.obd.BatteryRest.SAMPLE_EVERY_MS) {
                     lastSample = System.currentTimeMillis()
                     night += com.obdreader.app.obd.BatteryRest.Sample(lastSample, v)
@@ -506,8 +521,10 @@ object ObdSession {
      */
     fun phoneReadings(values: Map<String, Double?>, timeMs: Long = SystemClock.elapsedRealtime()) {
         if (_state.value.phase != Phase.CONNECTED) return
-        for ((k, v) in values) if (v != null) _samples.tryEmit(Sample(k, v, timeMs))
-        _state.update { it.copy(readings = it.readings + values) }
+        val valid = values.mapValues { (_, v) -> v?.takeIf { it.isFinite() } }
+        for ((k, v) in valid) if (v != null) emitSample(Sample(k, v, timeMs, "PHONE:$k"))
+        _state.update { it.copy(readings = it.readings + valid, sampledAt = it.sampledAt + valid.keys.associateWith { timeMs },
+            sampleSource = it.sampleSource + valid.keys.associateWith { k -> "PHONE:$k" }) }
     }
 
     fun disconnect() {
@@ -1214,6 +1231,14 @@ object ObdSession {
      * ([IgnitionOffException]). On CAN cars it asks for up to six PIDs per request, which is
      * several times faster; if the car doesn't support that, it falls back to one at a time.
      */
+    private fun recordAdapterVoltage(value: Double, measuredAt: Long) {
+        if (_state.value.freshReading("42", measuredAt, 15000L)?.let { it in 8.0..16.0 } == true) return
+        _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to value),
+            sampledAt = it.sampledAt + (VOLTAGE_KEY to measuredAt),
+            sampleSource = it.sampleSource + (VOLTAGE_KEY to "ADAPTER:ATRV")) }
+        emitSample(Sample(VOLTAGE_KEY, value, measuredAt, "ADAPTER:ATRV"))
+    }
+
     /**
      * Reads [pids] over and over until cancelled. [extras] (more standard readings the car lists)
      * aren't read every cycle: the ones in [focus] (graphed, or in a Dashboard readout) are, and the
@@ -1221,10 +1246,12 @@ object ObdSession {
      */
     val replies = com.obdreader.app.obd.ReplyWindow()
     private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid> = emptyList()) {
+        c.strictLiveSources = true
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
         var cycle = 0
-        var nextExtra = 0
+        val plan = LivePollPlan(pids, extras, standInFor)
+        val hasModuleVoltage = (pids + extras).any { it.hex == "42" }
         var timeouts = 0
         val rateWindow = ArrayDeque<Long>()
         // Trouble codes are checked shortly after connecting and then every 30 seconds, so a code
@@ -1242,23 +1269,12 @@ object ObdSession {
             // reading takes its usual turn, so the drive's score and alerts still get their readings.
             val focused = if (seen) focus else emptySet()
             val slowTurn = cycle % 5 == 0
-            val extraTurn = if (focused.isNotEmpty()) cycle % 10 == 0 else slowTurn
-            val turnTaking = if (extras.isEmpty() || !extraTurn) emptyList() else {
-                val n = minOf(if (reads.multi) ElmClient.MAX_MULTI_PIDS else 1, extras.size)
-                (0 until n).map { extras[(nextExtra + it) % extras.size] }.also { nextExtra = (nextExtra + n) % extras.size }
-            }
-            val priority = setOf("0D","0C","10","66")
-            val wanted = pids.filter { p ->
-                when {
-                    p.hex in priority -> true
-                    focused.isNotEmpty() -> p.hex in focused || cycle % 10 == 0
-                    else -> p.fast || slowTurn
-                }
-            }.sortedByDescending { it.hex in priority } + extras.filter { it.hex in focused } + turnTaking.filter { it.hex !in focused }
+            val wanted = plan.wanted(roundStart,cycle,focused,reads.multi)
             var answered = 0
             val now = { SystemClock.elapsedRealtime() }
             // Capture the reply instant, before slower requests finish this poll cycle.
             val received = mutableMapOf<String, Long>()
+            val origin = mutableMapOf<String, String>()
             val values = object : LinkedHashMap<String,Double?>() {
                 override fun put(key: String, value: Double?): Double? {
                     if (value != null) received[key] = now()
@@ -1272,6 +1288,8 @@ object ObdSession {
                 if (++timeouts >= 5) throw IOException("The adapter stopped responding.")
             }
 
+            plan.completed(wanted,received,now())
+
             // Counted before missed replies are held back, so the ignition-off check sees every request.
             replies.add(now()-roundStart,wanted.size,wanted.count { values[it.hex]!=null })
             val asked = values.size
@@ -1282,6 +1300,7 @@ object ObdSession {
             standInFor.forEach { (from, to) -> if (from in values) {
                 values[to] = values.remove(from)
                 received[from]?.let { received[to] = it }
+                origin[to] = c.liveSource(from)
             } }
             // A reading the car didn't answer keeps its last value for a couple of tries (one missed
             // reply is common); after that it's cleared, so the app says N/A instead of an old number.
@@ -1295,21 +1314,29 @@ object ObdSession {
                 }
             }
             // Battery voltage from PID 42 (module voltage), not uncalibrated clone ATRV.
-            values["42"]?.takeIf { it in 8.0..16.0 }?.let { values[VOLTAGE_KEY] = it }
+            values["42"]?.takeIf { it in 8.0..16.0 }?.let {
+                values[VOLTAGE_KEY] = it
+                received["42"]?.let { t -> received[VOLTAGE_KEY] = t }
+                origin[VOLTAGE_KEY] = c.liveSource("42")
+            }
             // Outside air pressure is only kept for boost, which follows manifold pressure.
             values.remove(Boost.BAROMETRIC.hex)?.let { lastBaro = it }
-            if ("0B" in values) values[Boost.KEY] = values["0B"]?.let { Boost.from(it, lastBaro) }
+            if ("0B" in values) {
+                values[Boost.KEY] = values["0B"]?.let { Boost.from(it, lastBaro) }
+                origin[Boost.KEY] = "ESTIMATED:MAP-BARO"
+                received["0B"]?.let { received[Boost.KEY] = it }
+            }
             val t = now()
             for ((k, v) in values.entries.sortedBy { received[it.key] ?: t }) {
                 if (v != null) {
                     answered++
-                    _samples.tryEmit(Sample(k, v, received[k] ?: t))
+                    emitSample(Sample(k, v, received[k] ?: t, origin[k] ?: c.liveSource(k)))
                     rateWindow.addLast(t)
                 }
             }
             while (rateWindow.isNotEmpty() && t - rateWindow.first() > 3000) rateWindow.removeFirst()
             val rate = rateWindow.size / 3.0
-            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { received[it] ?: t }, rate = rate) }
+            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { received[it] ?: t }, sampleSource = it.sampleSource + values.keys.associateWith { k -> origin[k] ?: c.liveSource(k) }, rate = rate) }
 
             // A cycle that only asked for extra readings doesn't count: a car can list one it then
             // never answers, and that mustn't look like the ignition going off.
@@ -1317,20 +1344,26 @@ object ObdSession {
 
             // Charging status from the latest voltage and engine speed (held steady by the watch).
             _state.value.let { st ->
-                val charging = chargingWatch.update(now(), trustedVoltage(st.readings), st.readings["0C"])
+                val checkedAt = now()
+                val voltage = st.voltageAt(checkedAt)
+                val rpm = st.freshSample("0C",checkedAt)
+                val pairAt = if (rpm != null && voltage != null) minOf(rpm.sampledAt,voltage.sampledAt) else null
+                val charging = chargingWatch.update(checkedAt, voltage?.value, rpm?.value, pairAt)
                 if (charging != st.charging) _state.update { it.copy(charging = charging) }
             }
 
             // Battery check: with the ignition on and the engine off, read the battery every turn,
             // so the dip while the engine starts is caught.
-            val engineOff = (_state.value.readings["0C"] ?: 9999.0) < 300.0
+            val freshRpm = _state.value.freshReading("0C", now(), 3000L)
+            val engineOff = freshRpm?.let { it < 300.0 } == true
             var voltNow: Double? = null
-            if (engineOff && !slowTurn) {
+            if (engineOff && !slowTurn && !hasModuleVoltage) {
                 voltNow = try { c.readVoltage() } catch (ignored: AdapterTimeoutException) { null }
-                    ?.takeIf { it <= 15.5 } // uncalibrated clone ATRV (17.2 V): ignore
-                voltNow?.let { v -> _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to v)) } }
+                    ?.takeIf { it in 8.0..15.5 } // uncalibrated clone ATRV (17.2 V): ignore
+                voltNow?.let { v -> recordAdapterVoltage(v, now()) }
             }
-            batteryWatch.update(now(), voltNow, _state.value.readings["0C"])?.copy(atMs = System.currentTimeMillis())?.let { result ->
+            if (hasModuleVoltage) voltNow = values["42"]?.takeIf { it in 8.0..16.0 }
+            batteryWatch.update(now(), voltNow, freshRpm)?.copy(atMs = System.currentTimeMillis())?.let { result ->
                 appendLog("= Battery check: ${result.summary()}, ${result.rating.label.lowercase(Locale.US)}")
                 // The demo car's starts are shown but not kept, so they don't fill the real history.
                 if (!_state.value.isDemo) appContext?.let { ctx ->
@@ -1354,11 +1387,10 @@ object ObdSession {
                 } catch (ignored: AdapterTimeoutException) {
                 }
             }
-            if (slowTurn) {
+            if (slowTurn && !hasModuleVoltage) {
                 try {
-                    c.readVoltage()?.takeIf { it <= 15.5 }?.let { v ->
-                        _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to v)) }
-                        _samples.tryEmit(Sample(VOLTAGE_KEY, v, now()))
+                    c.readVoltage()?.takeIf { it in 8.0..15.5 }?.let { v ->
+                        recordAdapterVoltage(v, now())
                         batteryWatch.update(now(), v, null)
                     }
                 } catch (ignored: AdapterTimeoutException) {

@@ -117,6 +117,9 @@ object BackupFile {
                 CarProfiles.encode(listOf(record)) == raw
         },
         "zrv_ownership_version" to int(1..1),
+        "zrv_fuel_coverage_epoch" to text(36) { it.matches(Regex("[a-f0-9-]{36}")) },
+        "zrv_fuel_coverage_anchor" to text(10) { it in setOf("anchored","blocked") },
+        "zrv_fuel_coverage_active" to text(10) { it == "running" },
         "zrv_fuel_price" to text(32) { v -> v.toDoubleOrNull()?.let { it > 0 && it.isFinite() } == true },
         "zrv_fuel_est_total" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..1e8 } == true },
         "zrv_fuel_level_base" to text(32) { it.toDoubleOrNull()?.let { n -> n in 0.0..FuelLevel.TANK_LITRES } == true },
@@ -129,13 +132,13 @@ object BackupFile {
         "zrv_oil_calibration" to text(160) { OilCalibration.decode(it)?.encode() == it },
         "zrv_maint_profile" to text(40) { v -> Maintenance.Profile.values().any { it.name == v } },
         "zrv_last_fill_anchor" to text(20) { it.toLongOrNull()?.let { ms -> ms > 0 } == true },
-        "zrv_fill_revisions" to history(64 * 1024) { raw ->
+        "zrv_fill_revisions" to history(512 * 1024) { raw ->
             val fills = FillUp.parse(raw)
             if (fills.all { it.litres.isFinite() && it.estTotalRaw.isFinite() &&
                 listOfNotNull(it.odometerKm, it.pricePerLitre, it.predictedLitres).all { n -> n.isFinite() && n >= 0 } } &&
                 FillUp.encodeAll(fills) == raw) raw else ""
         },
-        "zrv_fillups" to history(64 * 1024) { raw ->
+        "zrv_fillups" to history(512 * 1024) { raw ->
             val fills = FillUp.parse(raw)
             if (fills.all { it.estTotalRaw.isFinite() && it.estTotalRaw >= 0 &&
                 listOfNotNull(it.odometerKm, it.pricePerLitre).all { n -> n.isFinite() && n >= 0 } } &&
@@ -145,7 +148,7 @@ object BackupFile {
             val items = Maintenance.parseItems(raw)
             if (items.all { it.lastDoneOdoKm?.isFinite() != false } && Maintenance.encodeItems(items) == raw) raw else ""
         },
-        "zrv_maint_history" to history(256 * 1024) { raw ->
+        "zrv_maint_history" to history(512 * 1024) { raw ->
             val list = Maintenance.parseHistory(raw)
             if (list.all { it.odometerKm?.isFinite() != false && it.costSar?.isFinite() != false } &&
                 Maintenance.encodeHistory(list) == raw) raw else ""
@@ -177,7 +180,7 @@ object BackupFile {
         // Custom readings: each one must still pass the same checks as when it's typed in (read-only requests only).
         "custom_readings" to history(64 * 1024) { CustomReading.encodeAll(CustomReading.decodeAll(it).take(100)) },
         // Drives and history.
-        "trip_history" to history(256 * 1024) { TripHistory.encode(TripHistory.parse(it)) },
+        "trip_history" to history(1024 * 1024) { TripHistory.parse(it).distinct().joinToString("\n") { t -> t.encode() } },
         "last_trip" to Rule(Type.TEXT, 2000) { v -> TripSummary.decode(v as String)?.encode() },
         "perf_history" to Rule(Type.TEXT, 8000) { v -> PerformanceTimer.encode(PerformanceTimer.decode(v as String).takeLast(30)).ifEmpty { null } },
         "code_history" to history(256 * 1024) { CodeHistory.encode(CodeHistory.parse(it).take(CodeHistory.MAX_ENTRIES)) },
@@ -227,7 +230,7 @@ object BackupFile {
 
     /** Joins a list setting from the phone with the backup's copy, so restoring never loses what's already on the phone. */
     fun merge(key: String, phone: String?, backup: String): String = when (key) {
-        "trip_history" -> TripHistory.encode((TripHistory.parse(backup) + TripHistory.parse(phone)).distinctBy { it.startedAt })
+        "trip_history" -> (TripHistory.parse(backup) + TripHistory.parse(phone)).distinct().sortedByDescending { it.startedAt }.joinToString("\n") { it.encode() }
         "code_history" -> CodeHistory.encode(
             (CodeHistory.parse(phone) + CodeHistory.parse(backup))
                 .groupBy { Triple(it.car, it.kind, it.code) }.values
@@ -326,7 +329,14 @@ object BackupFile {
             .filter { (k, v) -> v != null && isBackedUp(k) && (includeVin || k !in VIN_KEYS) }
             .mapNotNull { (k, v) -> check(k, v!!)?.let { Setting(k, it) } }
             .sortedBy { it.key }
-        val usable = drives.filter { isDriveName(it.name) }.take(MAX_DRIVES)
+        for (key in listOf("trip_history","zrv_fillups","zrv_fill_revisions","zrv_maint_history")) {
+            if ((settings[key] as? String)?.isNotEmpty() == true && kept.none { it.key == key })
+                throw BadBackup("A historical record exceeds backup limits or could not be validated.")
+        }
+        val usable = drives.filter { isDriveName(it.name) }
+        if (usable.size > MAX_DRIVES) throw BadBackup("Too many recordings for one backup; export recordings separately.")
+        val settingsBytes = kept.joinToString("") { encodeSetting(it) + "\n" }.toByteArray(Charsets.UTF_8)
+        if (settingsBytes.size > MAX_SETTINGS_BYTES) throw BadBackup("Settings exceed backup size limits.")
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(INFO))
             zip.write(buildString {
@@ -342,7 +352,7 @@ object BackupFile {
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry(SETTINGS))
-            zip.write(kept.joinToString("") { encodeSetting(it) + "\n" }.toByteArray(Charsets.UTF_8))
+            zip.write(settingsBytes)
             zip.closeEntry()
 
             for (d in usable) {
@@ -509,14 +519,26 @@ object BackupFile {
     const val MAX_LINE = 4096
     private val TIME_CELL = Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}")
     private val NUMBER_CELL = Regex("-?\\d{1,15}(\\.\\d{1,8})?|NaN|-?Infinity")
+    // V3 records provenance in dedicated source fields. Only these fixed non-formula tokens
+    // are accepted, never arbitrary text or strings in ordinary numeric columns.
+    private val SOURCE_HEADER = Regex("Source (?:[0-9A-F]{2}|BOOST|VOLT|GLON|GLAT|CVT|FLOW)")
+    private val SOURCE_CELL = Regex("ECU_UNIDENTIFIED:[0-9A-F]{2}|ECU:(?:[0-9A-F]{3}|[0-9A-F]{8}):[0-9A-F]{2}|ADAPTER:ATRV|PHONE:(?:GLON|GLAT)|ESTIMATED:(?:MAF|MAP-BARO)|HONDA_UDS:222301_INFERRED")
+    private fun cutSource(value:String):Boolean {
+        if (SOURCE_CELL.matches(value) || value.isEmpty()) return true
+        val prefixes = listOf("ECU_UNIDENTIFIED:", "ECU:", "ADAPTER:ATRV", "PHONE:GLON", "PHONE:GLAT",
+            "ESTIMATED:MAF", "ESTIMATED:MAP-BARO", "HONDA_UDS:222301_INFERRED")
+        return prefixes.any { it.startsWith(value) } ||
+            (value.startsWith("ECU_UNIDENTIFIED:") && value.removePrefix("ECU_UNIDENTIFIED:").matches(Regex("[0-9A-F]{0,2}"))) ||
+            (value.startsWith("ECU:") && value.removePrefix("ECU:").matches(Regex("[0-9A-F]{0,8}|(?:[0-9A-F]{3}|[0-9A-F]{8}):[0-9A-F]{0,2}")))
+    }
     /** What a row cut short by the phone stopping mid-write can end with: digits and time punctuation only. */
     private val CUT_CELL = Regex("[0-9 :.\\-]*")
 
     /**
      * A drive the app recorded, checked line by line: its "Time,Seconds," header (names only: no
      * zero bytes or other control characters), then rows with the same number of cells, each a time
-     * then plain numbers or blanks (the last row may be cut short). So a drive can't hold anything but numbers (no spreadsheet
-     * formulas), and no line is longer than [MAX_LINE], so reading one back never needs much memory.
+     * then plain numbers, blanks, or allowlisted V3 provenance tokens (the last row may be cut short). No spreadsheet
+     * formulas are allowed, and no line is longer than [MAX_LINE], so reading one back never needs much memory.
      */
     fun looksLikeDrive(file: File): Boolean = file.inputStream().use { looksLikeDrive(it) }
 
@@ -542,14 +564,22 @@ object BackupFile {
             if (names.any { it.trimStart().firstOrNull()?.let { c -> c in "=+-@" } == true }) return false
             val columns = names.size
             if (columns < 3) return false
+            val sourceColumns = names.indices.filter { SOURCE_HEADER.matches(names[it]) }.toSet()
+            fun validCell(i:Int, cell:String):Boolean = if (i==0) TIME_CELL.matches(cell) else
+                cell.isEmpty() || if (i in sourceColumns) SOURCE_CELL.matches(cell) else NUMBER_CELL.matches(cell)
             while (true) {
                 val row = next() ?: return true
                 if (row.isEmpty()) continue
                 val cells = row.split(",")
-                // The last row of a drive the phone stopped writing mid-row: shorter, but still only numbers.
-                if (ended && cells.size <= columns && cells.all { CUT_CELL.matches(it) }) return true
-                if (cells.size != columns || !TIME_CELL.matches(cells[0])) return false
-                for (i in 1 until cells.size) if (cells[i].isNotEmpty() && !NUMBER_CELL.matches(cells[i])) return false
+                if (cells.size == columns && cells.indices.all { validCell(it,cells[it]) }) continue
+                // A genuinely truncated last row: completed cells still use their full schema;
+                // only the last partial cell may contain a prefix of its known safe syntax.
+                if (ended && cells.size <= columns && (0 until cells.lastIndex).all { validCell(it,cells[it]) }) {
+                    val i=cells.lastIndex
+                    val value=cells[i]
+                    if (if (i in sourceColumns) cutSource(value) else CUT_CELL.matches(value)) return true
+                }
+                return false
             }
             true
         } catch (e: BadBackup) {

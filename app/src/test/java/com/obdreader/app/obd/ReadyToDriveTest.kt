@@ -7,8 +7,8 @@ class ReadyToDriveTest {
     @Test fun engineOff() =
         assertEquals(ReadyToDrive.State.ENGINE_OFF, ReadyToDrive.evaluate(0.0, 16.0, 15.0, 12.1).state)
 
-    @Test fun coldFastIdleWaitsBriefly() =
-        assertEquals(ReadyToDrive.State.WAIT, ReadyToDrive.evaluate(1400.0, 16.0, 15.0, 14.4).state)
+    @Test fun coldFastIdleIsDescriptiveNotAnIdlingRequirement() =
+        assertEquals(ReadyToDrive.State.READY_GENTLE, ReadyToDrive.evaluate(1400.0, 16.0, 15.0, 14.4, speedKmh = 0.0).state)
 
     @Test fun coldSettledIdleMovesGently() =
         assertEquals(ReadyToDrive.State.READY_GENTLE, ReadyToDrive.evaluate(1000.0, 25.0, 18.0, 14.4, rpmStable = true).state)
@@ -19,11 +19,14 @@ class ReadyToDriveTest {
     @Test fun fullyWarm() =
         assertEquals(ReadyToDrive.State.FULLY_WARM, ReadyToDrive.evaluate(740.0, 88.0, 65.0, 14.6).state)
 
-    @Test fun lowVoltageCaution() =
-        assertEquals(ReadyToDrive.State.CAUTION, ReadyToDrive.evaluate(750.0, 88.0, 65.0, 12.2).state)
+    @Test fun smartChargingVoltageDoesNotBlockWarmStatus() =
+        assertEquals(ReadyToDrive.State.FULLY_WARM, ReadyToDrive.evaluate(1870.0, 85.0, 47.0, 12.3, speedKmh = 90.0).state)
 
-    @Test fun extremeTrimCaution() =
-        assertEquals(ReadyToDrive.State.CAUTION, ReadyToDrive.evaluate(750.0, 88.0, 65.0, 14.5, longTrimPct = 24.0).state)
+    @Test fun drivingRpmIsNotFastIdle() =
+        assertEquals(ReadyToDrive.State.READY_GENTLE, ReadyToDrive.evaluate(1870.0, 55.0, 30.0, 12.3, speedKmh = 90.0).state)
+
+    @Test fun instantTrimDoesNotOverrideThermalStatus() =
+        assertEquals(ReadyToDrive.State.FULLY_WARM, ReadyToDrive.evaluate(750.0, 88.0, 65.0, 14.5, longTrimPct = 24.0).state)
     @Test fun hotWarningWinsAndStaysUntilRecovery() {
         val rules = AlertRules()
         fun status(ms: Long, c: Double?) : ReadyToDrive.State {

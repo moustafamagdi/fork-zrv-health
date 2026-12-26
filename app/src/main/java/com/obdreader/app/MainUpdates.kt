@@ -62,6 +62,10 @@ internal fun MainActivity.showUpdateRow(release: com.obdreader.app.obd.UpdateChe
  * silent unless there's a new version, and never while connected to the car.
  */
 internal fun MainActivity.checkForUpdate(manual: Boolean) {
+    if (Updater.isPrivateBeta(this)) {
+        if (manual) toast(lt("النسخة التجريبية مستقلة؛ التحديث والرفع إلى الخادم متوقفان.", "Isolated beta; updates and server uploads are disabled."))
+        return
+    }
     val now = System.currentTimeMillis()
     if (!manual && (updateBusy || !com.obdreader.app.obd.UpdateCheck.dueForCheck(prefs.getLong(Updater.LAST_CHECK, 0L), now))) {
         return
@@ -89,6 +93,7 @@ internal fun MainActivity.checkForUpdate(manual: Boolean) {
 }
 /** The changelog, but only the versions after the one installed: what an update brings. */
 internal fun MainActivity.showChangesSince() {
+    if (Updater.isPrivateBeta(this)) { toast(lt("النسخة التجريبية تعمل محلياً فقط.", "The isolated beta runs locally only.")); return }
     val installed = appVersion()
     val sheet = BottomSheetDialog(this)
     val pad = dp(20f).toInt()

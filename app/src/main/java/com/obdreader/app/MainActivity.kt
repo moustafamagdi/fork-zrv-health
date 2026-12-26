@@ -620,12 +620,14 @@ open class MainActivity : AppCompatActivity() {
             readAsSwitch(findViewById(R.id.reconnectSwitch))
         }
         findViewById<MaterialSwitch>(R.id.fasterSwitch).apply {
-            isChecked = AppPrefs.fasterLiveData(prefs)
-            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(AppPrefs.FASTER_LIVE_DATA, on).apply() }
+            // Keep the saved V2 preference for compatibility, but V3 never stops early before
+            // other responding ECUs can be checked.
+            isChecked = false
+            isEnabled = false
         }
         findViewById<View>(R.id.fasterRow).apply {
             background = panelBackground()
-            setOnClickListener { findViewById<MaterialSwitch>(R.id.fasterSwitch).toggle() }
+            isClickable = false
             readAsSwitch(findViewById(R.id.fasterSwitch))
         }
         findViewById<MaterialSwitch>(R.id.pipSwitch).apply {

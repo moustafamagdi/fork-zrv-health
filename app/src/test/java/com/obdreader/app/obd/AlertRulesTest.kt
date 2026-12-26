@@ -17,10 +17,38 @@ class AlertRulesTest {
         assertEquals(1, run(a, 33000, 40000, 900.0, 111.0, 14.2).size)    // warns again
     }
 
-    @Test fun lowVoltageWithEngineRunningIsNotCharging() {
+    @Test fun sustainedLowVoltageWhileRunningWarns() {
         val a = AlertRules()
-        val got = run(a, 0, 25000, 2000.0, 90.0, 12.3)
+        val got = run(a, 0, 65000, 2000.0, 90.0, 11.5)
         assertEquals(listOf(AlertRules.Kind.NOT_CHARGING), got.map { it.kind })
+    }
+
+    @Test fun smartChargingVoltageIsNotAFault() {
+        val a = AlertRules()
+        assertTrue(run(a, 0, 90_000, 2000.0, 90.0, 12.3).isEmpty())
+        assertEquals(null, a.activeWarning)
+    }
+
+    @Test fun heldVoltageAndMissingRpmCannotFire() {
+        val a = AlertRules()
+        for (ms in 0L..90_000L step 1000L) {
+            assertTrue(a.readings(ms, 2000.0, null, null, 11.5, voltageSample = 0L).isEmpty())
+        }
+        for (ms in 91_000L..180_000L step 1000L) {
+            assertTrue(a.readings(ms, null, null, null, 11.2).isEmpty())
+        }
+        assertEquals(null, a.activeWarning)
+    }
+
+    @Test fun interruptedEvidenceDoesNotBridgeGap() {
+        val a = AlertRules()
+        assertTrue(run(a, 0, 40_000, 2000.0, 90.0, 11.5).isEmpty())
+        a.readings(41_000, 2000.0, null, null, null)
+        assertTrue(run(a, 42_000, 101_000, 2000.0, 90.0, 11.5).isEmpty())
+        assertEquals(listOf(AlertRules.Kind.NOT_CHARGING),
+            run(a, 102_000, 102_000, 2000.0, 90.0, 11.5).map { it.kind })
+        run(a, 103_000, 104_000, 2000.0, 90.0, 12.3)
+        assertEquals(null, a.activeWarning)
     }
 
     @Test fun normalBatteryWithEngineOffIsFine() {

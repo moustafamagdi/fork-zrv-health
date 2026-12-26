@@ -64,11 +64,45 @@ class ZrvFuelTest {
         assertTrue(s.litresRaw < 0.01)
     }
 
+    @Test fun newRangeNeverUsesLegacyOrInsufficientCoverageTotals() {
+        val legacy=TripSummary(1,2,100.0,3000,3010,20,null,null,null,emptyMap(),fuelLitres=4.0)
+        val valid=legacy.copy(fuelLitres=8.0,fuelCoveragePct=95,fuelObservedRawLitres=8.0,fuelEstimatorVersion="v3-maf")
+        assertNull(FuelAverages.recentCoveredL100(listOf(legacy,valid.copy(fuelCoveragePct=20)),1.0))
+        assertNull(FuelAverages.recentCoveredL100(listOf(valid.copy(fuelLitres=null)),1.0))
+        assertEquals(8.8,FuelAverages.recentCoveredL100(listOf(legacy,valid),1.1)!!,0.001)
+    }
+
+    @Test fun receiptAndMaintenanceHistoryAreNoLongerSilentlyCapped() {
+        val fillings=(1..121).map { FillUp(it.toLong(),10.0,null,false,2.33,0.0) }
+        assertEquals(fillings, FillUp.parse(FillUp.encodeAll(fillings)))
+        val services=(1..251).map { Maintenance.HistoryEntry(Maintenance.ItemId.OIL,it.toLong(),null,null,null) }
+        assertEquals(services.reversed(),Maintenance.parseHistory(Maintenance.encodeHistory(services)))
+    }
+
+    @Test fun receiptFromActualPaymentAndPrice() {
+        assertEquals(76.47 / 2.33, FuelReceipt.litres(null, 76.47, 2.33)!!, 0.0001)
+        assertEquals(32.3, FuelReceipt.litres(32.3, 76.47, 2.33)!!, 0.001)
+        assertTrue(FuelReceipt.inconsistent(32.3, 76.47, 2.33))
+        assertNull(FuelReceipt.litres(null, 76.47, null))
+        assertEquals(32.82, FuelReceipt.litres(32.82, 76.47, 2.33)!!, 0.001)
+    }
+
+    @Test fun v3CalibrationRequiresSameUninterruptedTrackingEpoch() {
+        val epoch = "11111111-1111-1111-1111-111111111111"
+        val a = FillUp(1, 40.0, 50000.0, true, 2.33, 100.0, pairedKm=0.0, coverageEpoch=epoch, litresSource="pump")
+        val b = a.copy(atMs=2, odometerKm=50400.0, estTotalRaw=140.0, pairedKm=400.0)
+        assertEquals(FuelCalibration.State.ACCEPTED, FuelCalibration.assess(listOf(a,b), true).state)
+        assertEquals(FuelCalibration.State.INCOMPLETE_COVERAGE, FuelCalibration.assess(listOf(a,b.copy(coverageEpoch=null)), true).state)
+        assertEquals(FuelCalibration.State.INCOMPLETE_COVERAGE, FuelCalibration.assess(listOf(a,b.copy(coverageEpoch=java.util.UUID.randomUUID().toString())), true).state)
+        assertEquals(FuelCalibration.State.NEED_PUMP_LITRES, FuelCalibration.assess(listOf(a,b.copy(litresSource="amount")), true).state)
+        assertEquals(b, FillUp.decode(b.encode()))
+    }
+
     @Test fun calibrationFromFullFillUps() {
         val fills = listOf(
-            FillUp(1, 40.0, 50_000.0, true, 2.18, 100.0),
-            FillUp(2, 10.0, 50_200.0, false, 2.18, 110.0),
-            FillUp(3, 30.0, 50_600.0, true, 2.18, 140.0),
+            FillUp(1, 40.0, 50_000.0, true, 2.18, 100.0, pairedKm = 0.0),
+            FillUp(2, 10.0, 50_200.0, false, 2.18, 110.0, pairedKm = 200.0),
+            FillUp(3, 30.0, 50_600.0, true, 2.18, 140.0, pairedKm = 600.0),
         )
         val r = FuelCalibration.factor(fills)!!
         assertEquals(40.0, r.actualLitres, 0.001)
@@ -78,14 +112,21 @@ class ZrvFuelTest {
         assertEquals(fills, FillUp.parse(FillUp.encodeAll(fills)))
     }
 
-    @Test fun calibrationClampsAndNeedsTwoFulls() {
-        assertNull(FuelCalibration.factor(listOf(FillUp(1, 40.0, null, true, null, 0.0))))
-        assertNull(FuelCalibration.factor(listOf(
-            FillUp(1, 40.0, null, true, null, 100.0), FillUp(2, 5.0, null, true, null, 103.0))))
-        val r = FuelCalibration.factor(listOf(
-            FillUp(1, 40.0, null, true, null, 100.0), FillUp(2, 80.0, null, true, null, 140.0)))!!
-        assertEquals(2.0, r.rawFactor, 0.001)
-        assertEquals(1.4, r.factor, 0.001)
+    @Test fun calibrationRejectsIncompleteAndExtremeFills() {
+        val start = FillUp(1, 40.0, 50_000.0, true, null, 100.0, pairedKm = 0.0)
+        assertNull(FuelCalibration.factor(listOf(start)))
+        val legacy = start.copy(pairedKm = null)
+        assertEquals(FuelCalibration.State.NEED_ACTUAL_ODOMETER, FuelCalibration.assess(listOf(
+            legacy, start.copy(atMs = 2, odometerKm = 50_400.0, estTotalRaw = 130.0, pairedKm = 400.0))).state)
+        val incomplete = start.copy(atMs = 2, litres = 32.3, odometerKm = 50_400.0,
+            estTotalRaw = 115.0, predictedLitres = 15.0, pairedKm = 190.0)
+        assertEquals(FuelCalibration.State.INCOMPLETE_COVERAGE, FuelCalibration.assess(listOf(start, incomplete)).state)
+        assertNull(FuelCalibration.factor(listOf(start, incomplete)))
+        val extreme = incomplete.copy(pairedKm = 400.0)
+        assertEquals(FuelCalibration.State.OUT_OF_RANGE, FuelCalibration.assess(listOf(start, extreme)).state)
+        assertNull(FuelCalibration.factor(listOf(start, extreme)))
+        val sufficient = extreme.copy(estTotalRaw = 130.0)
+        assertEquals(32.3 / 30.0, FuelCalibration.factor(listOf(start, sufficient))!!.factor, 0.001)
     }
 }
 
