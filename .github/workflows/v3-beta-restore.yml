@@ -28,6 +28,16 @@ jobs:
         run: |
           mkdir -p old/app/src/androidTest/java/com/obdreader/app/session
           cp .github/fixtures/V3LegacyExportTest.kt old/app/src/androidTest/java/com/obdreader/app/session/
+          # The pinned baseline didn't define instrumentation deps. Add them only to its temporary test checkout.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("old/app/build.gradle.kts")
+          s=p.read_text()
+          assert s.count("        minSdk = 26")==1 and s.count("dependencies {")==1
+          s=s.replace("        minSdk = 26",'        minSdk = 26\n        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"')
+          s=s.replace("dependencies {",'dependencies {\n    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")')
+          p.write_text(s)
+          PY
           (cd old && ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest)
           ./gradlew --no-daemon -PtestV3Beta=true assembleV3beta assembleV3betaAndroidTest
       - name: Enable emulator acceleration and prewarm ADB
