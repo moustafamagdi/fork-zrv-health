@@ -12,7 +12,6 @@ object ZrvStore {
     private var cachedHistory: String? = null
     private var cachedOwner: String? = null
     private var cachedTrips = emptyList<com.obdreader.app.obd.TripSummary>()
-    private var average: Double? = null
     private var populated = false
 
     @Synchronized fun trips(prefs: SharedPreferences): List<com.obdreader.app.obd.TripSummary> {
@@ -22,15 +21,17 @@ object ZrvStore {
             cachedHistory = text
             cachedOwner = owner
             cachedTrips = com.obdreader.app.obd.TripHistory.parse(text).filter { it.carId == owner }
-            average = com.obdreader.app.obd.FuelAverages.recentL100(cachedTrips)
             populated = true
         }
         return cachedTrips
     }
 
+    fun recentCoveredL100(prefs: SharedPreferences): Double? =
+        com.obdreader.app.obd.FuelAverages.recentCoveredL100(trips(prefs), correction(prefs))
+
     @Synchronized fun snapshot(prefs: SharedPreferences): com.obdreader.app.obd.FuelSnapshot? {
-        trips(prefs)
-        return com.obdreader.app.obd.FuelSnapshot.of(fuelLevel(prefs, average ?: 8.0), average, reserveBars(prefs))
+        val verifiedAverage = recentCoveredL100(prefs) ?: return null
+        return com.obdreader.app.obd.FuelSnapshot.of(fuelLevel(prefs, verifiedAverage), verifiedAverage, reserveBars(prefs))
     }
 
     @Volatile private var drive: com.obdreader.app.obd.DriveFuel? = null

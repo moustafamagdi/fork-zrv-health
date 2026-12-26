@@ -260,6 +260,15 @@ object FuelCalibration {
 }
 
 object FuelAverages {
+    /** V3 range estimates use only covered, non-dropped trips. Legacy estimates are retained
+     * for the history display but are never presented as a new calibration baseline. */
+    fun recentCoveredL100(trips: List<TripSummary>, correction: Double): Double? =
+        recentL100(trips.mapNotNull { trip ->
+            trip.takeIf { it.fuelEstimatorVersion == "v3-maf" && (it.fuelCoveragePct ?: 0) >= 90 &&
+                it.fuelLitres != null && it.fuelObservedRawLitres?.let { raw -> raw > 0 && raw.isFinite() } == true }
+                ?.let { it.copy(fuelLitres = requireNotNull(it.fuelObservedRawLitres) * correction) }
+        })
+
     /** Average L/100 km over the most recent trips with fuel data, up to about [upToKm] of driving. */
     fun recentL100(trips: List<TripSummary>, upToKm: Double = 500.0): Double? {
         var litres = 0.0; var km = 0.0

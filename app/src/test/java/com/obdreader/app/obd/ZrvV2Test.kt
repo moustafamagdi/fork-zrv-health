@@ -64,6 +64,14 @@ class ZrvFuelTest {
         assertTrue(s.litresRaw < 0.01)
     }
 
+    @Test fun newRangeNeverUsesLegacyOrInsufficientCoverageTotals() {
+        val legacy=TripSummary(1,2,100.0,3000,3010,20,null,null,null,emptyMap(),fuelLitres=4.0)
+        val valid=legacy.copy(fuelLitres=8.0,fuelCoveragePct=95,fuelObservedRawLitres=8.0,fuelEstimatorVersion="v3-maf")
+        assertNull(FuelAverages.recentCoveredL100(listOf(legacy,valid.copy(fuelCoveragePct=20)),1.0))
+        assertNull(FuelAverages.recentCoveredL100(listOf(valid.copy(fuelLitres=null)),1.0))
+        assertEquals(8.8,FuelAverages.recentCoveredL100(listOf(legacy,valid),1.1)!!,0.001)
+    }
+
     @Test fun receiptAndMaintenanceHistoryAreNoLongerSilentlyCapped() {
         val fillings=(1..121).map { FillUp(it.toLong(),10.0,null,false,2.33,0.0) }
         assertEquals(fillings, FillUp.parse(FillUp.encodeAll(fillings)))
