@@ -199,7 +199,7 @@ data class FillUp(
         }
         fun parse(text: String?): List<FillUp> =
             text.orEmpty().lines().mapNotNull { decode(it) }.sortedBy { it.atMs }
-        fun encodeAll(list: List<FillUp>): String = list.sortedBy { it.atMs }.takeLast(100).joinToString("\n") { it.encode() }
+        fun encodeAll(list: List<FillUp>): String = list.sortedBy { it.atMs }.joinToString("\n") { it.encode() }
     }
 }
 

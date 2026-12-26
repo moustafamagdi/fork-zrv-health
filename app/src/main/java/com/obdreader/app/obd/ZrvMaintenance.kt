@@ -147,7 +147,7 @@ object Maintenance {
         return ItemId.values().map { saved[it] ?: Profile.DEFAULT.applyTo(listOf(Item(it))).first() }
     }
 
-    fun encodeHistory(list: List<HistoryEntry>): String = list.sortedByDescending { it.atMs }.take(200).joinToString("\n") { h ->
+    fun encodeHistory(list: List<HistoryEntry>): String = list.sortedByDescending { it.atMs }.joinToString("\n") { h ->
         buildList {
             add("id=${h.id.name}"); add("at=${h.atMs}")
             h.odometerKm?.let { add("odo=$it") }; h.costSar?.let { add("cost=$it") }

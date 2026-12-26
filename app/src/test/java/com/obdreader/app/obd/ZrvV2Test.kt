@@ -64,6 +64,13 @@ class ZrvFuelTest {
         assertTrue(s.litresRaw < 0.01)
     }
 
+    @Test fun receiptAndMaintenanceHistoryAreNoLongerSilentlyCapped() {
+        val fillings=(1..121).map { FillUp(it.toLong(),10.0,null,false,2.33,0.0) }
+        assertEquals(fillings, FillUp.parse(FillUp.encodeAll(fillings)))
+        val services=(1..251).map { Maintenance.HistoryEntry(Maintenance.ItemId.OIL,it.toLong(),null,null,null) }
+        assertEquals(services.reversed(),Maintenance.parseHistory(Maintenance.encodeHistory(services)))
+    }
+
     @Test fun receiptFromActualPaymentAndPrice() {
         assertEquals(76.47 / 2.33, FuelReceipt.litres(null, 76.47, 2.33)!!, 0.0001)
         assertEquals(32.3, FuelReceipt.litres(32.3, 76.47, 2.33)!!, 0.001)

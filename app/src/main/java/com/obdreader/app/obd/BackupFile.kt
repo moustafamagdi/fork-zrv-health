@@ -132,13 +132,13 @@ object BackupFile {
         "zrv_oil_calibration" to text(160) { OilCalibration.decode(it)?.encode() == it },
         "zrv_maint_profile" to text(40) { v -> Maintenance.Profile.values().any { it.name == v } },
         "zrv_last_fill_anchor" to text(20) { it.toLongOrNull()?.let { ms -> ms > 0 } == true },
-        "zrv_fill_revisions" to history(64 * 1024) { raw ->
+        "zrv_fill_revisions" to history(512 * 1024) { raw ->
             val fills = FillUp.parse(raw)
             if (fills.all { it.litres.isFinite() && it.estTotalRaw.isFinite() &&
                 listOfNotNull(it.odometerKm, it.pricePerLitre, it.predictedLitres).all { n -> n.isFinite() && n >= 0 } } &&
                 FillUp.encodeAll(fills) == raw) raw else ""
         },
-        "zrv_fillups" to history(64 * 1024) { raw ->
+        "zrv_fillups" to history(512 * 1024) { raw ->
             val fills = FillUp.parse(raw)
             if (fills.all { it.estTotalRaw.isFinite() && it.estTotalRaw >= 0 &&
                 listOfNotNull(it.odometerKm, it.pricePerLitre).all { n -> n.isFinite() && n >= 0 } } &&
@@ -148,7 +148,7 @@ object BackupFile {
             val items = Maintenance.parseItems(raw)
             if (items.all { it.lastDoneOdoKm?.isFinite() != false } && Maintenance.encodeItems(items) == raw) raw else ""
         },
-        "zrv_maint_history" to history(256 * 1024) { raw ->
+        "zrv_maint_history" to history(512 * 1024) { raw ->
             val list = Maintenance.parseHistory(raw)
             if (list.all { it.odometerKm?.isFinite() != false && it.costSar?.isFinite() != false } &&
                 Maintenance.encodeHistory(list) == raw) raw else ""
@@ -329,8 +329,10 @@ object BackupFile {
             .filter { (k, v) -> v != null && isBackedUp(k) && (includeVin || k !in VIN_KEYS) }
             .mapNotNull { (k, v) -> check(k, v!!)?.let { Setting(k, it) } }
             .sortedBy { it.key }
-        if ((settings["trip_history"] as? String)?.isNotEmpty() == true && kept.none { it.key == "trip_history" })
-            throw BadBackup("Trip history exceeds backup limits or could not be validated.")
+        for (key in listOf("trip_history","zrv_fillups","zrv_fill_revisions","zrv_maint_history")) {
+            if ((settings[key] as? String)?.isNotEmpty() == true && kept.none { it.key == key })
+                throw BadBackup("A historical record exceeds backup limits or could not be validated.")
+        }
         val usable = drives.filter { isDriveName(it.name) }
         if (usable.size > MAX_DRIVES) throw BadBackup("Too many recordings for one backup; export recordings separately.")
         val settingsBytes = kept.joinToString("") { encodeSetting(it) + "\n" }.toByteArray(Charsets.UTF_8)

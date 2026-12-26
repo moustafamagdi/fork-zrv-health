@@ -45,5 +45,22 @@ class V3UpgradeTest {
         assertEquals(listOf(original), TripRepository.read(ctx))
         assertEquals(fills, prefs.getString(AppPrefs.ZRV_FILLUPS, null))
         assertEquals(1, TripHistory.parse(prefs.getString(DriveScorer.PREF_TRIP_HISTORY,null)).size)
+        // Actual user-input entry points: grouped receipt, price and odometer change,
+        // then a maintenance record and its interval update in one preference transaction.
+        val receipt=FillUp(3000L,32.82,32873.0,true,2.33,45.0,pairedKm=400.0,
+            paidSar=76.47,litresSource="pump")
+        assertTrue(ZrvStore.addFillUp(prefs,receipt))
+        assertTrue(ZrvStore.addFillUp(prefs,receipt))
+        assertEquals(2,ZrvStore.fillUps(prefs).size)
+        assertEquals(32.3,ZrvStore.fillUps(prefs).first().litres,0.0001)
+        assertEquals(76.47,ZrvStore.fillUps(prefs).last().paidSar!!,0.0001)
+        assertEquals(32873.0,ZrvStore.odometer(prefs)!!.currentKm,0.0001)
+        val item=ZrvStore.maintItems(prefs).first().copy(lastDoneMs=4000L,lastDoneOdoKm=32873.0)
+        val service=com.obdreader.app.obd.Maintenance.HistoryEntry(item.id,4000L,32873.0,120.0,"fixture")
+        assertTrue(ZrvStore.saveMaintenance(prefs,item,service,false,null))
+        assertTrue(ZrvStore.saveMaintenance(prefs,item,service,false,null))
+        assertEquals(1,ZrvStore.maintHistory(prefs).size)
+        assertEquals(item,ZrvStore.maintItems(prefs).first { it.id == item.id })
+
     }
 }

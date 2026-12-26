@@ -259,10 +259,10 @@ internal fun MainActivity.zrvFillUpDialog() {
         com.obdreader.app.obd.VehicleInput.needsReview(selectedLitres(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
             val l = requireNotNull(selectedLitres())
             val p = price.num()?.takeIf { it > 0 }
-            if (p != null) ZrvStore.setFuelPrice(prefs, p)
-            ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs), paidSar = amount.num(), litresSource = if (litres.num() != null) "pump" else "amount"))
-            // A fill-up odometer is also a good moment to rebase the estimated odometer.
-            odo.num()?.takeIf { it > 0 }?.let { ZrvStore.setOdometer(prefs, OdometerEstimate(it, System.currentTimeMillis())) }
+            if (!ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs), paidSar = amount.num(), litresSource = if (litres.num() != null) "pump" else "amount"))) {
+                toast(zt("تعذر حفظ التفويلة؛ تحقق من مساحة الهاتف", "Could not save the refuel; check phone storage"))
+                return@saveForm
+            }
             val cal = ZrvStore.calibration(prefs)
             val check = com.obdreader.app.obd.FuelPrediction.history(ZrvStore.fillUps(prefs)).lastOrNull()
             toast(when {
@@ -345,7 +345,10 @@ internal fun MainActivity.zrvMaintenanceSheet() {
                 text = profile.label
                 isEnabled = profile != ZrvStore.maintProfile(prefs)
                 setOnClickListener {
-                    ZrvStore.setMaintProfile(prefs, profile)
+                    if (!ZrvStore.setMaintProfile(prefs, profile)) {
+                        toast(zt("تعذر حفظ خطة الصيانة","Could not save maintenance profile"))
+                        return@setOnClickListener
+                    }
                     sheet.dismiss(); zrvMaintenanceSheet(); showZrvV2Cards()
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f).toInt() })
@@ -430,20 +433,19 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
             lastDoneMs = if (markDone) serviceMs else daysAgo.num()?.let { now - (it * 86_400_000.0).toLong() } ?: item.lastDoneMs,
             lastDoneOdoKm = if (markDone) (lastOdo.num() ?: odoNow) else lastOdo.num() ?: item.lastDoneOdoKm,
         )
-        ZrvStore.setMaintItems(prefs, ZrvStore.maintItems(prefs).map { if (it.id == item.id) updated else it })
-        if (item.id == Maintenance.ItemId.OIL) {
+        val newOil = if (!markDone && item.id == Maintenance.ItemId.OIL) {
             val rem = carRemainingKm?.num()
             val odoNow2 = ZrvStore.odometer(prefs)?.currentKm
-            if (rem != null && rem >= 0 && odoNow2 != null)
-                ZrvStore.setOilCalibration(prefs, com.obdreader.app.obd.OilCalibration(rem, odoNow2, now))
-            if (markDone) ZrvStore.setOilCalibration(prefs, null)
+            if (rem != null && rem >= 0 && odoNow2 != null) com.obdreader.app.obd.OilCalibration(rem, odoNow2, now) else null
+        } else null
+        val changeOil = item.id == Maintenance.ItemId.OIL && (markDone || newOil != null)
+        val entry = if (markDone) Maintenance.HistoryEntry(item.id,serviceMs,updated.lastDoneOdoKm,
+            cost.num()?.takeIf { it > 0 },note.text.toString().trim().ifEmpty { null }) else null
+        if (!ZrvStore.saveMaintenance(prefs,updated,entry,changeOil,newOil)) {
+            toast(zt("تعذر حفظ سجل الصيانة", "Could not save service record"))
+            return
         }
-        if (markDone) {
-            ZrvStore.addMaintHistory(prefs, Maintenance.HistoryEntry(
-                item.id, serviceMs, updated.lastDoneOdoKm, cost.num()?.takeIf { it > 0 },
-                note.text.toString().trim().ifEmpty { null }))
-            toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
-        }
+        if (markDone) toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
         com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
         showZrvV2Cards()
         zrvMaintenanceSheet()
