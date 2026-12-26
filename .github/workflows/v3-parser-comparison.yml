@@ -1,0 +1,37 @@
+name: V3 parser candidate comparison
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: startsWith(github.head_ref, 'review/zrv-health-v3')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: eltonvs/kotlin-obd-api
+          ref: eee761c0b70b3e4ae2689d66a9a9b80caf2ba37b
+          path: alternative
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Use exactly the same fixtures against both parser implementations
+        run: |
+          mkdir -p alternative/src/test/kotlin/zrvcomparison alternative/src/test/kotlin/com/obdreader/app/obd
+          cp .github/scripts/v3-parser-comparison.kt alternative/src/test/kotlin/zrvcomparison/RealParserComparison.kt
+          cp app/src/main/java/com/obdreader/app/obd/{ElmParser,CanLiveReply,VinDecoder}.kt alternative/src/test/kotlin/com/obdreader/app/obd/
+          cd alternative
+          ./gradlew --no-daemon test --tests zrvcomparison.RealParserComparison
+          cat build/test-results/test/TEST-zrvcomparison.RealParserComparison.xml
+      - name: Keep comparator results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: v3-parser-comparison
+          path: alternative/build/test-results/test/

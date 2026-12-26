@@ -11,7 +11,8 @@ class LiveReads(startMulti: Boolean) {
         private set
 
     /** Readings that answered neither several-at-a-time nor on their own; not retried every round. */
-    private val silent = mutableSetOf<String>()
+    private val silent = mutableMapOf<String,Long>()
+    private fun now() = System.nanoTime()/1_000_000L
 
     /**
      * Reads [wanted] into [values], each one's value by hex (null for one the car didn't answer).
@@ -43,9 +44,9 @@ class LiveReads(startMulti: Boolean) {
                 var filled = false
                 for (p in wanted) {
                     if (values[p.hex] != null) { silent.remove(p.hex); continue }
-                    if (p.hex in silent) continue
+                    if (silent[p.hex]?.let { now()-it < 30_000L } == true) continue
                     val single = c.readPid(p)
-                    if (single != null) { values[p.hex] = single; filled = true } else silent += p.hex
+                    if (single != null) { values[p.hex] = single; filled = true } else silent[p.hex] = now()
                 }
                 if (filled) multi = false
             }

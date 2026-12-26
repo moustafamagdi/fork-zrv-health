@@ -60,18 +60,24 @@ internal fun MainActivity.showZrvV2Cards() {
     val calibration = ZrvStore.calibration(prefs)
     val assessment = ZrvStore.assessment(prefs)
     val live = DriveScorer.liveFuel.value
-    val speed = ObdSession.state.value.readings["0D"]
+    val state = ObdSession.state.value
+    val speed = state.freshReading("0D", android.os.SystemClock.elapsedRealtime())
+    val flow = DriveScorer.freshFlow().takeIf { state.isConnected }
     val lines = mutableListOf<String>()
-    if (live?.flowLph != null) {
-        val instant = FuelMath.instantL100(live.flowLph, speed)
+    if (live != null && flow != null) {
+        val instant = FuelMath.instantL100(flow, speed)
         lines += if (instant != null) zt("دلوقتي: ${fmt(instant)} لتر/100كم","Now: ${fmt(instant)} L/100 km")
-        else zt("دلوقتي (واقف): ${fmt(live.flowLph, 2)} لتر/ساعة","Now (stationary): ${fmt(live.flowLph, 2)} L/h")
+        else if (speed == null) zt("دلوقتي (السرعة غير متاحة): ${fmt(flow, 2)} لتر/ساعة","Now (speed unavailable): ${fmt(flow, 2)} L/h")
+        else zt("دلوقتي: ${fmt(flow, 2)} لتر/ساعة","Now: ${fmt(flow, 2)} L/h")
         lines += zt("الرحلة دي: ${fmt(live.tripLitres, 2)} لتر","This trip: ${fmt(live.tripLitres, 2)} L") +
             (live.tripAvgL100?.let { zt(" · متوسط ${fmt(it)} لتر/100كم"," · average ${fmt(it)} L/100 km") } ?: "") +
             (price?.let { zt(" · حوالي ${fmt(live.tripLitres * it, 0)} ريال"," · about ${fmt(live.tripLitres * it, 0)} SAR") } ?: "")
+        live.coveragePct?.let { pct -> lines += zt("تغطية قراءات الرحلة: $pct% (تقدير)", "Trip paired-data coverage: $pct% (estimated)") }
+        state.sampleSource["10"]?.let { source -> lines += zt("مصدر حساس الهواء: PID ${source.substringAfterLast(':')}", "Airflow source: PID ${source.substringAfterLast(':')}") }
         if (live.idleLitres >= 0.05) lines += zt("منها وانت واقف والموتور شغال: ${fmt(live.idleLitres, 2)} لتر","Of that, while idling: ${fmt(live.idleLitres, 2)} L")
     } else {
-        lines += zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
+        lines += if (state.isConnected) zt("قراءة الوقود الحالية غير متاحة", "Current fuel reading unavailable")
+        else zt("وصّل الـadapter وشغّل العربية","Connect the adapter and start the car")
     }
     ZrvStore.dashEstimate(prefs)?.km?.let {
         lines += zt("مدى تقديري من التابلوه · ${fmt(it,0)} كم","Dash-based estimate · ${fmt(it,0)} km")

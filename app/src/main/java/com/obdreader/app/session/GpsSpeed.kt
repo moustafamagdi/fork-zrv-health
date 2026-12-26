@@ -144,12 +144,12 @@ object GpsSpeed {
         val ctx = context.applicationContext
         appContext = ctx
         useVehicle(ctx)
-        lastGpsMs = 0L
         if (!permitted(ctx)) {
             _reading.value = _reading.value.copy(permitted = false, running = false, gpsKmh = null)
             return false
         }
         if (manager != null) return true
+        lastGpsMs = 0L
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return false
         manager = lm
         _reading.value = _reading.value.copy(permitted = true, running = true)

@@ -126,7 +126,7 @@ object ObdSession {
     }
 
     /** One timestamped reading, for live graphs and the recorder. */
-    data class Sample(val key: String, val value: Double, val timeMs: Long, val source: String = "ECU:$key")
+    data class Sample(val key: String, val value: Double, val timeMs: Long, val source: String = "ECU_UNIDENTIFIED:$key", val connection: Int = -1)
 
     const val VOLTAGE_KEY = "VOLT"
 
@@ -167,6 +167,12 @@ object ObdSession {
     private val _samples = MutableSharedFlow<Sample>(extraBufferCapacity = 512)
     /** Every reading as it arrives, with its time. */
     val samples: SharedFlow<Sample> = _samples.asSharedFlow()
+    private val lostSamples = java.util.concurrent.atomic.AtomicLong()
+    fun missedSampleCount(): Long = lostSamples.get()
+    private fun emitSample(sample: Sample) {
+        if (!_samples.tryEmit(sample.copy(connection = generation))) lostSamples.incrementAndGet()
+    }
+    fun isCurrentSample(sample: Sample): Boolean = sample.connection == generation && state.value.isConnected
 
     /**
      * Anything the connection didn't expect ends that connection with a message instead of closing
@@ -495,7 +501,7 @@ object ObdSession {
                     ". Live data comes back as soon as the ignition is on."
                 _state.update { it.copy(readings = mapOf(VOLTAGE_KEY to v), sampledAt = mapOf(VOLTAGE_KEY to now),
                     sampleSource = mapOf(VOLTAGE_KEY to "ADAPTER:ATRV"), detail = text) }
-                _samples.tryEmit(Sample(VOLTAGE_KEY, v, now, "ADAPTER:ATRV"))
+                emitSample(Sample(VOLTAGE_KEY, v, now, "ADAPTER:ATRV"))
                 if (watching && System.currentTimeMillis() - lastSample >= com.obdreader.app.obd.BatteryRest.SAMPLE_EVERY_MS) {
                     lastSample = System.currentTimeMillis()
                     night += com.obdreader.app.obd.BatteryRest.Sample(lastSample, v)
@@ -512,7 +518,7 @@ object ObdSession {
     fun phoneReadings(values: Map<String, Double?>, timeMs: Long = SystemClock.elapsedRealtime()) {
         if (_state.value.phase != Phase.CONNECTED) return
         val valid = values.mapValues { (_, v) -> v?.takeIf { it.isFinite() } }
-        for ((k, v) in valid) if (v != null) _samples.tryEmit(Sample(k, v, timeMs, "PHONE:$k"))
+        for ((k, v) in valid) if (v != null) emitSample(Sample(k, v, timeMs, "PHONE:$k"))
         _state.update { it.copy(readings = it.readings + valid, sampledAt = it.sampledAt + valid.keys.associateWith { timeMs },
             sampleSource = it.sampleSource + valid.keys.associateWith { k -> "PHONE:$k" }) }
     }
@@ -1226,7 +1232,7 @@ object ObdSession {
         _state.update { it.copy(readings = it.readings + (VOLTAGE_KEY to value),
             sampledAt = it.sampledAt + (VOLTAGE_KEY to measuredAt),
             sampleSource = it.sampleSource + (VOLTAGE_KEY to "ADAPTER:ATRV")) }
-        _samples.tryEmit(Sample(VOLTAGE_KEY, value, measuredAt, "ADAPTER:ATRV"))
+        emitSample(Sample(VOLTAGE_KEY, value, measuredAt, "ADAPTER:ATRV"))
     }
 
     /**
@@ -1236,6 +1242,7 @@ object ObdSession {
      */
     val replies = com.obdreader.app.obd.ReplyWindow()
     private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid> = emptyList()) {
+        c.strictLiveSources = true
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
         var cycle = 0
@@ -1298,7 +1305,7 @@ object ObdSession {
             standInFor.forEach { (from, to) -> if (from in values) {
                 values[to] = values.remove(from)
                 received[from]?.let { received[to] = it }
-                origin[to] = "ECU:$from"
+                origin[to] = c.liveSource(from)
             } }
             // A reading the car didn't answer keeps its last value for a couple of tries (one missed
             // reply is common); after that it's cleared, so the app says N/A instead of an old number.
@@ -1315,7 +1322,7 @@ object ObdSession {
             values["42"]?.takeIf { it in 8.0..16.0 }?.let {
                 values[VOLTAGE_KEY] = it
                 received["42"]?.let { t -> received[VOLTAGE_KEY] = t }
-                origin[VOLTAGE_KEY] = "ECU:42"
+                origin[VOLTAGE_KEY] = c.liveSource("42")
             }
             // Outside air pressure is only kept for boost, which follows manifold pressure.
             values.remove(Boost.BAROMETRIC.hex)?.let { lastBaro = it }
@@ -1328,13 +1335,13 @@ object ObdSession {
             for ((k, v) in values.entries.sortedBy { received[it.key] ?: t }) {
                 if (v != null) {
                     answered++
-                    _samples.tryEmit(Sample(k, v, received[k] ?: t, origin[k] ?: "ECU:$k"))
+                    emitSample(Sample(k, v, received[k] ?: t, origin[k] ?: c.liveSource(k)))
                     rateWindow.addLast(t)
                 }
             }
             while (rateWindow.isNotEmpty() && t - rateWindow.first() > 3000) rateWindow.removeFirst()
             val rate = rateWindow.size / 3.0
-            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { received[it] ?: t }, sampleSource = it.sampleSource + values.keys.associateWith { k -> origin[k] ?: "ECU:$k" }, rate = rate) }
+            if (values.isNotEmpty()) _state.update { it.copy(readings = it.readings + values, sampledAt = it.sampledAt + values.keys.associateWith { received[it] ?: t }, sampleSource = it.sampleSource + values.keys.associateWith { k -> origin[k] ?: c.liveSource(k) }, rate = rate) }
 
             // A cycle that only asked for extra readings doesn't count: a car can list one it then
             // never answers, and that mustn't look like the ignition going off.

@@ -138,10 +138,12 @@ object ElmParser {
      * not whichever ECU happened to reply first. Identical replies may be used. */
     fun extractLive(lines: List<String>, header: String, length: Int): IntArray? {
         if (errorIn(lines) != null) return null
-        val candidates = extractAll(lines, header).filter { it.size == length }
-            .distinctBy { it.toList() }
-        return candidates.singleOrNull()
+        return liveCandidates(lines, header, length).singleOrNull()
     }
+
+    fun liveCandidates(lines: List<String>, header: String, length: Int): List<IntArray> =
+        if (errorIn(lines) != null) emptyList() else extractAll(lines, header).filter { it.size == length }
+            .distinctBy { it.toList() }
 
     /**
      * Parses a reply to a multi-PID request such as "010C0D11" (CAN cars answer up to six PIDs

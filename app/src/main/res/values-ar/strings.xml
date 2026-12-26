@@ -155,7 +155,7 @@
     <string name="auto_reconnect">إعادة الاتصال تلقائيًا</string>
     <string name="auto_reconnect_help">بيعيد الاتصال بالأدابتر بتاعك لما تفتح التطبيق، أو تشغّل Android Auto، أو تشغّل الكونتاكت تاني.</string>
     <string name="faster_live_data">بيانات مباشرة أسرع</string>
-    <string name="faster_live_data_help">في السيارات الأحدث (معظمها من 2008 وطالع)، القراءات ممكن تتحدّث بمعدل أكبر. لو الأدابتر بتاعك ما بيتحمّلش ده، التطبيق هيرجع للطريقة العادية لوحده.</string>
+    <string name="faster_live_data_help">متوقفة في النسخة التجريبية V3 لانتظار ردود الوحدات كاملة وعدم تجاهل أي وحدة مستجيبة.</string>
     <!-- Marks text that uses the theme's title font (applied in code: see applyTitleFonts) -->
     <string name="tag_title_font" translatable="false">title_font</string>
     <string name="car_expect">إيه اللي ممكن ما يشتغلش مع السيارة دي</string>

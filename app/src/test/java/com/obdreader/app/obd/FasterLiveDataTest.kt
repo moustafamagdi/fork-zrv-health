@@ -59,6 +59,15 @@ class FasterLiveDataTest {
     }
 
     @Test
+    fun strictProductionModeDoesNotStopAtFirstEcu() = runBlocking {
+        val adapter = Adapter()
+        val c = connected(adapter)
+        c.strictLiveSources = true
+        repeat(3) { assertNotNull(c.readPid(rpm)) }
+        assertEquals(listOf("010C","010C","010C"), adapter.asked)
+    }
+
+    @Test
     fun severalReadingsAtOnceAreCountedToo() = runBlocking {
         val adapter = Adapter()
         val c = connected(adapter)
