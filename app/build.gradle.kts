@@ -52,7 +52,16 @@ android {
         }
     }
 
+    testBuildType = if (findProperty("testV3Beta") == "true") "v3beta" else "debug"
+
     buildTypes {
+        create("v3beta") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".v3beta"
+            versionNameSuffix = "-v3beta"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+        }
         release {
             isMinifyEnabled = false
             // Without the release key (no secrets set up yet), fall back to the debug key so the
