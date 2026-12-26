@@ -17,19 +17,20 @@ class TelemetryJob : JobService() {
             val pending = try {
                 withContext(Dispatchers.IO) { ZrvTelemetry.uploadQueued(applicationContext).second }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { 1 }
-            jobFinished(params, pending > 0 && ZrvTelemetry.enabled(applicationContext))
+            jobFinished(params, pending > 0 && ZrvTelemetry.networkAvailable && ZrvTelemetry.enabled(applicationContext))
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         task?.cancel()
-        return ZrvTelemetry.enabled(applicationContext)
+        return ZrvTelemetry.networkAvailable && ZrvTelemetry.enabled(applicationContext)
     }
 
     companion object {
         private const val ID = 4111
         fun schedule(ctx: Context) {
+            if (!ZrvTelemetry.networkAvailable) return
             val scheduler = ctx.getSystemService(JobScheduler::class.java) ?: return
             if (scheduler.getPendingJob(ID) != null) return
             scheduler.schedule(JobInfo.Builder(ID, ComponentName(ctx, TelemetryJob::class.java))

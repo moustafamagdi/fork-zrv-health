@@ -28,7 +28,10 @@ import org.json.JSONObject
  * Never sends VIN, location, name or any personal field (server also rejects them).
  */
 object ZrvTelemetry {
-    const val BASE = "https://zrv-health-telemetry.moustafa-magdi.workers.dev"
+    // V3 review APK is local-first. Do not send real vehicle data to the live V2 Worker.
+    // A separately verified, credential-provisioned ingestion endpoint is required before activation.
+    val networkAvailable: Boolean get() = false
+    private const val BASE = "https://zrv-health-telemetry.moustafa-magdi.workers.dev"
     private const val QUEUE = "zrv_telemetry_queue.jsonl"
     private const val LIVE_SNAPSHOT_MS = 10_000L
     private const val LIVE_CHUNK_MS = 60_000L
@@ -169,6 +172,7 @@ object ZrvTelemetry {
         appVersion: String, carProfile: String?, adapter: String?,
         inference: JSONObject, context: JSONObject,
     ) {
+        if (!networkAvailable) return
         val install = queue(ctx).current() ?: return
         if (!ZrvTelemetryLogic.permitted(kind, true, records(ctx))) return
         val session = UUID.randomUUID().toString()
@@ -213,7 +217,7 @@ object ZrvTelemetry {
         atMs: Long = System.currentTimeMillis(),
         state: ObdSession.State? = null,
     ): String? {
-        if (!enabled(ctx) || state?.isDemo == true) return null
+        if (!networkAvailable || !enabled(ctx) || state?.isDemo == true) return null
         val coolant = live["05"] ?: live["67"]
         val ambient = live["46"] ?: live["68"]
         val cold = ZrvTelemetryLogic.isColdStart(coolant, ambient)
@@ -279,7 +283,7 @@ object ZrvTelemetry {
      * then tries an upload off the caller's thread via [uploadAsync].
      */
     @Synchronized fun observeLive(ctx: Context, s: ObdSession.State, appVersion: String, carProfile: String?) {
-        if (!enabled(ctx) || s.isDemo) { live = null; return }
+        if (!networkAvailable || !enabled(ctx) || s.isDemo) { live = null; return }
         val now = System.currentTimeMillis()
         if (!s.isConnected) {
             live?.let { flushLive(ctx, it, now, appVersion, carProfile); uploadAsync(ctx) }
@@ -415,11 +419,12 @@ object ZrvTelemetry {
     }
 
     private fun uploadAsync(ctx: Context) {
-        if (enabled(ctx)) TelemetryJob.schedule(ctx.applicationContext)
+        if (networkAvailable && enabled(ctx)) TelemetryJob.schedule(ctx.applicationContext)
     }
 
     fun uploadQueued(ctx: Context): Pair<Int, Int> {
         val q = queue(ctx)
+        if (!networkAvailable) return 0 to q.count()
         val result = q.drain { token, line ->
             val obj = try { JSONObject(line) } catch (_: org.json.JSONException) { throw ConsentQueue.Rejected() }
             fun mark(state: String) {

@@ -2,10 +2,13 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import worker from './worker.js'
 const sql=file=>readFileSync(new URL(file,import.meta.url),'utf8')
 const schema=sql('schema.sql')
 const info={install_id:'install_001',session_id:'session_001'}
+const secret='fixture_key_012345678901234567890123456789'
+const keys=JSON.stringify({[info.install_id]:createHash('sha256').update(secret).digest('hex')})
 const when='2026-01-01T00:00:00Z'
 const rpm={ts:when,pid:'0C',value:810}
 function fixture(db){
@@ -25,8 +28,8 @@ function fixture(db){
       }catch(error){db.exec('ROLLBACK');throw error}
     }
   }
-  return async(path,body)=>worker.fetch(new Request('https://offline.invalid/v1/'+path,{
-    method:'POST',body:JSON.stringify({...info,...body})}),{DB})
+  return async(path,body,token=secret,allow=true)=>worker.fetch(new Request('https://offline.invalid/v1/'+path,{
+    method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({...info,...body})}),{DB,INGEST_KEY_HASHES:keys,INGEST_RATE_LIMITER:{limit:async()=>({success:allow})}})
 }
 test('concurrent, reordered and legacy retries count committed events only',async()=>{
   const db=new DatabaseSync(':memory:')
@@ -76,4 +79,20 @@ test('upgrade starting with either historical schema, backfill exactly once',()=
     assert.equal(db.prepare('SELECT sum(n) n FROM reading_counts').get().n,1)
     db.close()
   }
+})
+
+test('credential is installation-scoped, limiter fails closed and unreviewed bytes are removed',async()=>{
+  const db=new DatabaseSync(':memory:')
+  db.exec(schema)
+  const post=fixture(db)
+  assert.equal((await post('sessions',{},'incorrect')).status,401)
+  assert.equal((await post('sessions',{install_id:'another_install'})).status,401)
+  assert.equal((await post('sessions',{},secret,false)).status,429)
+  assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,0)
+  assert.equal((await post('sessions',{})).status,201)
+  assert.equal((await post('readings',{readings:[{...rpm,raw_hex:'sensitive bytes',decoded:'private text'}]})).status,201)
+  const row=db.prepare('SELECT raw_hex,decoded FROM readings').get()
+  assert.equal(row.raw_hex,null)
+  assert.equal(row.decoded,null)
+  db.close()
 })

@@ -9,7 +9,10 @@ import com.obdreader.app.session.ZrvTelemetry
 internal fun MainActivity.bindSharing(button: TextView) {
     fun t(ar: String, en: String) = AppLanguage.t(ar, en)
     fun refresh() {
-        val label = getString(R.string.vehicle_privacy) + " · " + if (ZrvTelemetry.enabled(this))
+        val label = getString(R.string.vehicle_privacy) + " · " + if (!ZrvTelemetry.networkAvailable)
+            t("المشاركة متوقفة مؤقتًا · السجلات على هاتفك", "Sharing paused · Records remain on your phone") +
+                (if (ZrvTelemetry.enabled(this)) "\n" + t("إلغاء الموافقة وحذف المعلّق", "Revoke consent and discard pending") else "")
+        else if (ZrvTelemetry.enabled(this))
             t("المشاركة مفعّلة · إيقاف وحذف المعلّق", "Sharing on · Stop and discard pending") +
                 "\n" + t("معلّق", "Pending") + " " + ZrvTelemetry.pendingCount(this) +
                 " · " + t("مرفوض", "Rejected") + " " + ZrvTelemetry.rejectedCount(this) +
@@ -30,6 +33,10 @@ internal fun MainActivity.bindSharing(button: TextView) {
             ZrvTelemetry.setEnabled(this, false)
             refresh()
             toast(t("المشاركة توقفت. البيانات المرسلة سابقًا تظل على الخادم.", "Sharing stopped. Previously sent data remains on the server."))
+            return@setOnClickListener
+        }
+        if (!ZrvTelemetry.networkAvailable) {
+            toast(t("المشاركة عن بُعد غير مفعلة في النسخة التجريبية", "Remote sharing is unavailable in this review build"))
             return@setOnClickListener
         }
         val personal = CheckBox(this).apply {

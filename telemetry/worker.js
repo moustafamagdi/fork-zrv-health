@@ -2,7 +2,7 @@ const MAX_BODY = 262144;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const FORBIDDEN = ["vin","location","latitude","longitude","lat","lng","name","email","phone","plate"];
 
-function json(obj, status=200){return new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json"}});}
+function json(obj, status=200){return new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function fields(o, keys){
   if(o == null) return true;
   const allowed = keys.split(" ");
@@ -46,7 +46,7 @@ async function body(req){
 const ACCESS_ISS = "https://throbbing-wood-185a.cloudflareaccess.com";
 const ACCESS_AUD = "d98dde42a875376bddfe2e238ec9c67a18858c3e625c27ec506e1642781dc459";
 const OWNER_EMAIL = "moustafa.magdi@gmail.com";
-let accessKeys = null;
+let accessKeys = null; let accessKeysAt = 0;
 function b64url(s){ s=s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="=";
   const bin=atob(s), out=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
 async function accessAuthed(req){
@@ -60,10 +60,12 @@ async function accessAuthed(req){
     const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     if(!auds.includes(ACCESS_AUD)) return false;
     if((payload.email||"").toLowerCase() !== OWNER_EMAIL) return false;
-    if(payload.exp && payload.exp*1000 < Date.now()) return false;
-    if(!accessKeys){
+    if(!Number.isFinite(payload.exp) || payload.exp*1000 <= Date.now()) return false;
+    if(!accessKeys || Date.now()-accessKeysAt > 3600000 || !accessKeys.some(k=>k.kid===header.kid)){
       const r = await fetch(ACCESS_ISS + "/cdn-cgi/access/certs");
+      if(!r.ok) return false;
       accessKeys = (await r.json()).keys || [];
+      accessKeysAt = Date.now();
     }
     const jwk = accessKeys.find(k=>k.kid===header.kid);
     if(!jwk) return false;
@@ -75,8 +77,7 @@ async function accessAuthed(req){
 function tokenAuthed(req, env){
   const t = env.DASHBOARD_TOKEN;
   if(!t) return false;
-  const url = new URL(req.url);
-  const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i,"") || url.searchParams.get("token") || "";
+  const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i,"") || "";
   if(given.length !== t.length) return false;
   let diff = 0; for(let i=0;i<t.length;i++) diff |= given.charCodeAt(i) ^ t.charCodeAt(i);
   return diff === 0;
@@ -86,7 +87,7 @@ async function dashboard(req, env, url){
   if(!(await accessAuthed(req)) && !tokenAuthed(req, env)) return json({error:"unauthorized"},401);
   if(url.pathname === "/api/stats"){
     if(statsCache && Date.now()-statsCache.at < 60000)
-      return new Response(statsCache.body,{headers:{"content-type":"application/json"}});
+      return new Response(statsCache.body,{headers:{"content-type":"application/json","cache-control":"no-store"}});
     const q = async (sql) => (await env.DB.prepare(sql).first()) || {};
     const installs = await q("SELECT COUNT(*) n FROM installs");
     const sessions = await q("SELECT COUNT(*) n, SUM(CASE WHEN cold_start=1 THEN 1 ELSE 0 END) cold, SUM(CASE WHEN cold_start=0 THEN 1 ELSE 0 END) warm FROM sessions");
@@ -135,7 +136,7 @@ async function dashboard(req, env, url){
     return json({session:sess, readings, count:readings.length});
   }
   if(url.pathname === "/dashboard"){
-    return new Response(DASHBOARD_HTML, {headers:{"content-type":"text/html; charset=utf-8"}});
+    return new Response(DASHBOARD_HTML, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer"}});
   }
   return json({error:"not_found"},404);
 }
@@ -151,8 +152,9 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding
 <h3>المستخدمون (تثبيتات مجهولة)</h3><div id="installs"></div><h3>آخر الجلسات</h3><div id="sessions"></div>
 <h3>أنواع القراءات</h3><div id="kinds"></div><h3>القراءات حسب PID</h3><div id="pidcounts"></div><h3>تفاصيل جلسة</h3><input id="pidfilter" placeholder="فلتر PID (مثال 010C أو 222301)"> <input id="kindfilter" placeholder="فلتر النوع (ecu_address, trip, dtc…)"> <button onclick="detail(currentSession)">تطبيق الفلتر</button><canvas id="chart" height="220"></canvas><div id="detail"></div></div>
 <script>
-let token = localStorage.getItem('zrv_tok')||''; let currentSession='';
-function save(){ token=document.getElementById('tok').value.trim(); localStorage.setItem('zrv_tok',token); load(); }
+try { localStorage.removeItem('zrv_tok'); } catch (_) {}
+let token = ''; let currentSession='';
+function save(){ token=document.getElementById('tok').value.trim(); load(); }
 async function api(p){ const r=await fetch(p,{headers:{authorization:'Bearer '+token}}); if(!r.ok) throw new Error(r.status); return r.json(); }
 function tbl(rows,cols){ if(!rows.length) return '<p>لا بيانات بعد</p>';
   return '<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+
@@ -192,6 +194,26 @@ function draw(rows){ const c=document.getElementById('chart'),x=c.getContext('2d
 load();
 </script></body></html>`;
 
+// V3 staging contract: the owner provisions an installation-specific bearer credential
+// out of band. Only its SHA-256 digest is in the Worker secret; IDs are never credentials.
+// Fail closed if provisioning or the per-install request limiter is absent.
+async function ingestAuth(req, env, id) {
+  if (!ID_RE.test(id || "") || !env.INGEST_KEY_HASHES || !env.INGEST_RATE_LIMITER)
+    return 401;
+  const match = req.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{32,128})$/);
+  if (!match) return 401;
+  let expected;
+  try { expected = JSON.parse(env.INGEST_KEY_HASHES)[id]; } catch (_) { return 401; }
+  if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected)) return 401;
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1])));
+  const actual = Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
+  let diff = 0; for(let i=0;i<expected.length;i++) diff |= expected.charCodeAt(i)^actual.charCodeAt(i);
+  if (diff !== 0) return 401;
+  try {
+    return (await env.INGEST_RATE_LIMITER.limit({key:id})).success ? 0 : 429;
+  } catch (_) { return 503; }
+}
+
 export default {
   async fetch(req, env){
     const url = new URL(req.url);
@@ -201,6 +223,8 @@ export default {
     let data;
     try{ data = await body(req); }catch(e){ return json({error:e.message==="too_large"?"payload_too_large":"invalid_json"},400); }
     if(!clean(data)) return json({error:"forbidden_field"},400);
+    const status = await ingestAuth(req, env, data.install_id);
+    if(status) return json({error:status===429?"rate_limited":status===503?"ingest_unavailable":"unauthorized"},status);
     const now = new Date().toISOString();
     if(url.pathname==="/v1/sessions"){
       const {install_id,session_id,started_at,ended_at,kind,duration_s,cold_start,ambient_c,coolant_start_c,app_version,car_profile,adapter,inference,context} = data;
@@ -252,8 +276,8 @@ export default {
           typeof r.label==="string"?r.label.slice(0,120):null,
           typeof r.value==="number"?r.value:null,
           typeof r.unit==="string"?r.unit.slice(0,16):null,
-          typeof r.raw_hex==="string"?r.raw_hex.slice(0,2000):null,
-          typeof r.decoded==="string"?r.decoded.slice(0,2000):null]);
+          // Never persist unreviewed ECU byte strings or free-form diagnostic text remotely.
+          null, null]);
       }
       const columns = "session_id,install_id,event_id,ts,elapsed_s,pid,kind,label,value,unit,raw_hex,decoded";
       const modern = env.DB.prepare("INSERT INTO readings("+columns+") VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id");
