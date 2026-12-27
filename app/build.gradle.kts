@@ -57,8 +57,8 @@ android {
     buildTypes {
         create("v3beta") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".v3beta2"
-            versionNameSuffix = "-v3beta2"
+            applicationIdSuffix = ".v3beta3"
+            versionNameSuffix = "-v3beta3"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("debug")
         }

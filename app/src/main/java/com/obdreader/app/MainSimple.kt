@@ -181,7 +181,7 @@ internal fun MainActivity.applySimpleUi() {
 
 /** CVT temperature · consumption · oil life, refreshed while the app is open. */
 private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextView) {
-    var lastRpm: Double? = null
+    val startupIdle = ReadyToDrive()
     lifecycleScope.launch { ObdSession.dashboardCvt.collect { } }
     lifecycleScope.launch {
         while (true) {
@@ -230,33 +230,27 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
         while (true) {
             val current = ObdSession.state.value
             val now = android.os.SystemClock.elapsedRealtime()
-            val r = current.readings.filterKeys { key ->
-                current.isConnected && current.sampledAt[key]?.let { now - it in 0L..com.obdreader.app.obd.SampleFreshness.maxAge(key) } == true
+            val r = current.readings.filter { (key, value) ->
+                current.isConnected && value?.isFinite() == true &&
+                    current.sampledAt[key]?.let { now - it in 0L..com.obdreader.app.obd.SampleFreshness.maxAge(key) } == true
             }
             val rpm = r["0C"]
-            val rpmStable = if (rpm != null && lastRpm != null) kotlin.math.abs(rpm - lastRpm!!) < 150.0 else null
-            lastRpm = rpm
-            val ready = ReadyToDrive.evaluate(
+            val ready = startupIdle.evaluate(
+                connected = current.isConnected,
+                nowMs = now,
                 rpm = rpm,
-                coolantC = r["05"] ?: r["67"],
-                cvtC = ObdSession.freshCvt(),
-                voltage = current.voltageAt(now)?.value,
-                shortTrimPct = r["06"],
-                longTrimPct = r["07"],
-                lambda = r["24"] ?: r["44"],
-                rpmStable = rpmStable,
+                rpmAt = current.sampledAt["0C"],
                 speedKmh = r["0D"],
+                speedAt = current.sampledAt["0D"],
+                coolantC = r["05"] ?: r["67"],
                 oilC = r["5C"],
-                warning = if (ObdSession.state.value.isConnected) com.obdreader.app.session.Alerts.activeWarning else null,
+                warning = if (current.isConnected) com.obdreader.app.session.Alerts.activeWarning else null,
             )
-            val icon = when (ready.state) {
-                ReadyToDrive.State.WARNING, ReadyToDrive.State.CAUTION -> "⚠ "
-                else -> ""
-            }
+            val icon = if (ready.state == ReadyToDrive.State.WARNING) "⚠ " else ""
             val status = when {
                 current.phase == ObdSession.Phase.IDLE -> st("اختر محولاً أو جرّب رحلة", "Choose adapter or preview a drive")
                 !current.isConnected -> current.title
-                ready.state == ReadyToDrive.State.WARNING || ready.state == ReadyToDrive.State.CAUTION -> icon + st(ready.reasonAr, ready.reasonEn)
+                ready.state == ReadyToDrive.State.WARNING -> icon + st(ready.reasonAr, ready.reasonEn)
                 rpm == null -> st("المحول متصل · في انتظار بيانات المحرك", "Adapter connected · Waiting for engine data")
                 else -> st(ready.reasonAr, ready.reasonEn)
             }

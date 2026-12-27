@@ -1,27 +1,48 @@
 package com.obdreader.app.obd
 
-/** Descriptive warm-up status. Existing active warnings take precedence. */
-object ReadyToDrive {
-    enum class State { UNKNOWN, WARNING, ENGINE_OFF, WAIT, READY_GENTLE, FULLY_WARM, CAUTION }
-
+/**
+ * Advisory startup-idle status, not an OEM diagnostic or permission to drive.
+ * Temperatures are display information; genuine overheating/electrical alerts retain precedence.
+ * One tracker per dashboard session. Only a fresh stationary RPM/speed pair can confirm idle.
+ */
+class ReadyToDrive {
+    enum class State { UNKNOWN, WARNING, ENGINE_OFF, FAST_IDLE, SETTLING, READY, IN_MOTION, RUNNING }
     data class Result(val state: State, val reasonAr: String, val reasonEn: String)
 
+    private var startupSettled = false
+    private var driven = false
+    private var lowSince: Long? = null
+    private var lastPair: Long? = null
+    private var lowSamples = 0
+
+    private fun clearPending() {
+        lowSince = null
+        lastPair = null
+        lowSamples = 0
+    }
+
+    private fun reset() {
+        startupSettled = false
+        driven = false
+        clearPending()
+    }
+
     fun evaluate(
+        connected: Boolean,
+        nowMs: Long,
         rpm: Double?,
-        coolantC: Double?,
-        cvtC: Double?,
-        voltage: Double?,
-        shortTrimPct: Double? = null,
-        longTrimPct: Double? = null,
-        lambda: Double? = null,
-        rpmStable: Boolean? = null,
+        rpmAt: Long?,
+        speedKmh: Double?,
+        speedAt: Long?,
+        coolantC: Double? = null,
         oilC: Double? = null,
         warning: AlertRules.Kind? = null,
-        speedKmh: Double? = null,
     ): Result {
+        val startup = idleStatus(connected, nowMs, rpm, rpmAt, speedKmh, speedAt)
+        if (!connected) return startup
         val active = when {
-            coolantC != null && coolantC >= AlertRules.COOLANT_HOT -> AlertRules.Kind.COOLANT_HOT
-            oilC != null && oilC >= AlertRules.OIL_HOT -> AlertRules.Kind.OIL_HOT
+            coolantC != null && coolantC.isFinite() && coolantC >= AlertRules.COOLANT_HOT -> AlertRules.Kind.COOLANT_HOT
+            oilC != null && oilC.isFinite() && oilC >= AlertRules.OIL_HOT -> AlertRules.Kind.OIL_HOT
             else -> warning
         }
         if (active != null) return when (active) {
@@ -32,17 +53,78 @@ object ReadyToDrive {
             AlertRules.Kind.OVERCHARGING -> Result(State.WARNING, "جهد الشحن مرتفع لفترة", "Sustained high charging voltage")
             else -> Result(State.WARNING, "راجع تنبيه السيارة", "Check the active vehicle alert")
         }
-        if (rpm == null || !rpm.isFinite()) return Result(State.UNKNOWN, "في انتظار قراءة المحرك", "Waiting for engine data")
-        if (rpm in 0.0..100.0) return Result(State.ENGINE_OFF, "المحرك متوقف", "Engine stopped")
-        if (rpm <= 500.0) return Result(State.UNKNOWN, "في انتظار قراءة مستقرة للمحرك", "Waiting for stable engine data")
-        // Instant trims, equivalence ratio and voltage are not warm-up gates. They vary with
-        // load and control mode; sustained faults are evaluated separately via Alerts/DTCs.
-        if (coolantC == null || !coolantC.isFinite()) return Result(State.UNKNOWN, "قراءة التبريد غير متاحة", "Coolant reading unavailable")
-        if (cvtC == null || !cvtC.isFinite()) return Result(State.UNKNOWN, "قراءة الفتيس غير متاحة", "CVT reading unavailable")
-        if (coolantC >= 75.0 && cvtC >= 45.0)
-            return Result(State.FULLY_WARM, "حرارة التبريد والفتيس ضمن النطاق الدافئ (تقديري)", "Coolant and CVT in warm range (est.)")
-        if (speedKmh != null && speedKmh in 0.0..1.0 && coolantC < 75.0 && (rpm > 1250.0 || rpmStable == false && rpm > 1100.0))
-            return Result(State.READY_GENTLE, "المحرك بارد وسرعة الخمول مرتفعة؛ تحرك بهدوء عندما يكون ذلك آمناً", "Cold fast idle; drive gently when safe")
-        return Result(State.READY_GENTLE, "المحرك أو الفتيس لسه بيسخن", "Engine or CVT still warming up")
+        return startup
+    }
+
+    private fun idleStatus(
+        connected: Boolean, now: Long, rpm: Double?, rpmAt: Long?, speed: Double?, speedAt: Long?,
+    ): Result {
+        fun fresh(value: Double?, at: Long?) =
+            value != null && value.isFinite() && at != null && now - at in 0L..MAX_AGE_MS
+        if (!connected) {
+            reset()
+            return Result(State.UNKNOWN, "في انتظار الاتصال", "Waiting for connection")
+        }
+        if (!fresh(rpm, rpmAt) || rpm == null || rpm < 0.0) {
+            clearPending()
+            return Result(State.UNKNOWN, "في انتظار قراءة المحرك", "Waiting for engine data")
+        }
+        if (rpm <= 100.0) {
+            reset()
+            return Result(State.ENGINE_OFF, "المحرك متوقف", "Engine stopped")
+        }
+        if (rpm <= 500.0) {
+            clearPending()
+            return Result(State.UNKNOWN, "في انتظار قراءة مستقرة للمحرك", "Waiting for stable engine data")
+        }
+        // Never infer stationary from missing/stale vehicle speed.
+        if (!fresh(speed, speedAt) || speed == null || speed < 0.0) {
+            clearPending()
+            return Result(State.RUNNING, "المحرك يعمل · قراءة السرعة غير متاحة", "Engine running · Speed unavailable")
+        }
+        if (speed > 1.0) {
+            driven = true
+            clearPending()
+            return Result(State.IN_MOTION, "السيارة تتحرك", "Vehicle moving")
+        }
+        // Do not resume startup alerts at a traffic light or after startup idle has already settled.
+        if (driven) return Result(State.RUNNING, "المحرك يعمل", "Engine running")
+        if (startupSettled) return ready()
+        if (rpm > HIGH_IDLE_RPM) {
+            clearPending()
+            return Result(State.FAST_IDLE, "سرعة الخمول مرتفعة بعد التشغيل · متابعة RPM", "Elevated startup idle · Monitoring RPM")
+        }
+        if (rpm > SETTLED_RPM) {
+            clearPending()
+            return settling()
+        }
+
+        // The oldest timestamp of the pair must advance; UI refreshes cannot invent observations.
+        val pair = minOf(requireNotNull(rpmAt), requireNotNull(speedAt))
+        val previous = lastPair
+        if (previous == null || pair - previous > MAX_AGE_MS || pair < previous) {
+            lowSince = pair
+            lowSamples = 1
+            lastPair = pair
+        } else if (pair > previous) {
+            lastPair = pair
+            lowSamples++
+        }
+        if (lowSamples >= 2 && pair - requireNotNull(lowSince) >= SETTLE_MS) {
+            startupSettled = true
+            return ready()
+        }
+        return settling()
+    }
+
+    private fun ready() = Result(State.READY, "الخمول استقر · جاهزية التحرك (تقديرية)", "Idle settled · Ready to move (estimated)")
+    private fun settling() = Result(State.SETTLING, "سرعة الخمول تستقر", "Startup idle settling")
+
+    companion object {
+        // Initial estimate from driver observation, not a factory Honda threshold.
+        const val SETTLED_RPM = 1000.0
+        const val HIGH_IDLE_RPM = 1050.0
+        const val SETTLE_MS = 2000L
+        const val MAX_AGE_MS = 5000L
     }
 }
