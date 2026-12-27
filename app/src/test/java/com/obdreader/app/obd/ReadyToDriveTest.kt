@@ -39,6 +39,22 @@ class ReadyToDriveTest {
         assertEquals(State.READY, r.read(3000).state)
     }
 
+    @Test fun refreshingOnlySpeedDoesNotInventAnotherRpmSample() {
+        val r = ReadyToDrive()
+        assertEquals(State.SETTLING, r.read(2500, 950.0, rpmAt = 2500, speedAt = 0).state)
+        assertEquals(State.SETTLING, r.read(2600, 950.0, rpmAt = 2500, speedAt = 2600).state)
+        assertEquals(State.SETTLING, r.read(4400, 950.0, rpmAt = 4400, speedAt = 4400).state)
+        assertEquals(State.READY, r.read(4500, 950.0, rpmAt = 4500, speedAt = 4500).state)
+    }
+
+    @Test fun initialHeldRpmCannotBackdateStationaryEvidence() {
+        val r = ReadyToDrive()
+        assertEquals(State.SETTLING, r.read(2500, 950.0, rpmAt = 0, speedAt = 2500).state)
+        assertEquals(State.SETTLING, r.read(2600, 950.0, rpmAt = 2600, speedAt = 2600).state)
+        assertEquals(State.SETTLING, r.read(4400, 950.0, rpmAt = 4400, speedAt = 4400).state)
+        assertEquals(State.READY, r.read(4500, 950.0, rpmAt = 4500, speedAt = 4500).state)
+    }
+
     @Test fun missingStaleOrInvalidSpeedCannotClaimStationary() {
         val r = ReadyToDrive()
         assertEquals(State.RUNNING, r.read(0, speed = null).state)

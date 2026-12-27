@@ -12,12 +12,14 @@ class ReadyToDrive {
     private var startupSettled = false
     private var driven = false
     private var lowSince: Long? = null
-    private var lastPair: Long? = null
+    private var lastLowRpmAt: Long? = null
+    private var lastStationarySpeedAt: Long? = null
     private var lowSamples = 0
 
     private fun clearPending() {
         lowSince = null
-        lastPair = null
+        lastLowRpmAt = null
+        lastStationarySpeedAt = null
         lowSamples = 0
     }
 
@@ -99,20 +101,31 @@ class ReadyToDrive {
             return settling()
         }
 
-        // The oldest timestamp of the pair must advance; UI refreshes cannot invent observations.
-        val pair = minOf(requireNotNull(rpmAt), requireNotNull(speedAt))
-        val previous = lastPair
-        if (previous == null || pair - previous > MAX_AGE_MS || pair < previous) {
-            lowSince = pair
+        // Track the two observations independently. Refreshing only speed must not
+        // turn one held RPM into two samples (and vice versa). Anchor the window at
+        // the first qualifying observation, not a timestamp that predates it.
+        val rpmTime = requireNotNull(rpmAt)
+        val speedTime = requireNotNull(speedAt)
+        val previousRpm = lastLowRpmAt
+        val previousSpeed = lastStationarySpeedAt
+        if (previousRpm == null || previousSpeed == null ||
+            rpmTime < previousRpm || speedTime < previousSpeed ||
+            rpmTime - previousRpm > MAX_AGE_MS || speedTime - previousSpeed > MAX_AGE_MS) {
+            lowSince = now
             lowSamples = 1
-            lastPair = pair
-        } else if (pair > previous) {
-            lastPair = pair
+            lastLowRpmAt = rpmTime
+            lastStationarySpeedAt = speedTime
+        } else if (rpmTime > previousRpm && speedTime > previousSpeed) {
+            lastLowRpmAt = rpmTime
+            lastStationarySpeedAt = speedTime
             lowSamples++
-        }
-        if (lowSamples >= 2 && pair - requireNotNull(lowSince) >= SETTLE_MS) {
-            startupSettled = true
-            return ready()
+            // The second (or later) qualifying pair must contain actual readings
+            // from both PIDs spanning the full interval after first observation.
+            if (lowSamples >= 2 &&
+                minOf(rpmTime, speedTime) - requireNotNull(lowSince) >= SETTLE_MS) {
+                startupSettled = true
+                return ready()
+            }
         }
         return settling()
     }
