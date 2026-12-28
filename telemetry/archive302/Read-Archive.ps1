@@ -3,6 +3,7 @@ param(
     [ValidateSet('zrv-archive-stage','zrv-archive-302')][string]$Database='zrv-archive-302',
     [ValidatePattern('^[a-f0-9]{64}$')][string]$Id,
     [ValidatePattern('^[a-f0-9]{64}$')][string]$Device,
+    [switch]$Recording,
     [switch]$IncludeLocation
 )
 $ErrorActionPreference='Stop'
@@ -39,13 +40,29 @@ try {
     $reader=[IO.StreamReader]::new($gzip)
     try {
         $header=$reader.ReadLine()
+        if ($Recording) {
+            $columns=$header.Split(',')
+            if (!$header.StartsWith('Time,Seconds,')) { throw 'Only original recordings can be restored' }
+            $project=(!$IncludeLocation -and $columns -contains 'Latitude')
+            if ($project -and !$header.EndsWith(',Latitude,Longitude,Location accuracy (m)') -and !$header.EndsWith(',Latitude,Longitude,Location accuracy (m),Checkpoint')) { throw 'Unexpected location columns' }
+            $keep=0..($columns.Count-1) | Where-Object { $IncludeLocation -or $columns[$_] -notin 'Latitude','Longitude','Location accuracy (m)' }
+            $rows=[Collections.Generic.List[string]]::new()
+            $rows.Add(($columns[$keep] -join ','))
+        }
         $n=0
         while($null -ne ($line=$reader.ReadLine())){
             if(++$n -gt $meta.samples -or $line.Length -gt 8192){throw 'Invalid sample count or width'}
+            if ($Recording) {
+                $cells=$line.Split(',')
+                if ($cells.Count -ne $columns.Count) { throw 'Malformed recording' }
+                $rows.Add(($cells[$keep] -join ','))
+                continue
+            }
             $row=ConvertFrom-Csv -InputObject "$header`n$line"
             if(!$IncludeLocation){foreach($name in 'Latitude','Longitude','Location accuracy (m)'){$row.PSObject.Properties.Remove($name)}}
             $row
         }
         if($n -ne $meta.samples){throw 'Incomplete recording'}
+        if ($Recording) { [pscustomobject]@{Rows=$rows} }
     } finally { $reader.Dispose() }
 } finally { $buffer.Dispose() }

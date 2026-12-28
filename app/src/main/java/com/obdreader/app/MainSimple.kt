@@ -255,7 +255,15 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 else -> st(ready.reasonAr, ready.reasonEn)
             }
             val display = if (current.isDemo && current.isConnected) st("تجربة · ", "Demo · ") + status else status
-            if (readyCard.text != display) readyCard.text = display
+            val initial=startupIdle.initialRpm
+            val timer=if (initial!=null && rpm!=null && ready.state in
+                setOf(ReadyToDrive.State.FAST_IDLE,ReadyToDrive.State.SETTLING)) {
+                val seconds=(now-(startupIdle.firstAt ?: now))/1000
+                "\n"+st("منذ أول قراءة","Since first reading")+" "+seconds+" s  ·  "+
+                    st("الثبات","Stable")+" "+startupIdle.stableMs()/100/10.0+" / 2 s\n"+
+                    "\u2066"+initial.toInt()+" → "+rpm.toInt()+" RPM  (Δ "+(rpm-initial).toInt()+")  ≤ 1000\u2069"
+            } else ""
+            if (readyCard.text != display+timer) readyCard.text = display+timer
             delay(500)
         }
     }

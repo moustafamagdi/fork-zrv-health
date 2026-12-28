@@ -1,5 +1,32 @@
 # ZR-V Health changelog
 
+## 3.0.4 Personal
+
+### التسجيل والوقود
+- تسجيل وقت تغيّر حالة الاتصال محليًا، بما فيه انطفاء الإشعال حسب المحوّل وإيقاف البلوتوث والعودة للاتصال. الرحلات القديمة لا يُفترض لها سبب انقطاع.
+- تفريغ مخزن التسجيل كل خمس عينات وفحص التسجيل المنقطع عند فتح التطبيق. يستأنف التسجيل التلقائي في ملف مستقل عند عودة الاتصال حسب الإعدادات.
+- حساب تدفق الوقود من قراءات حديثة للمحرك والهواء داخل نفس عينة التسجيل. تظهر مدة التسجيل الفعلية وأكبر الفجوات فوق ثانيتين ونسبة التغطية لكل حساس.
+- منع تكرار نفس التفويلة الكاملة خلال عشر دقائق بنفس العداد واللترات. عرض خطأ التوقع للإيصال الحالي فقط وتوضيح قبول معايرة مدى التابلوه أو حفظ مرجع فقط.
+
+### الحرارة ومراجعة الرحلات
+- مؤقت الخمول وفرق RPM ومدة الثبات أثناء الوقوف. الجاهزية التقديرية تحتاج قراءات متجددة عند 1000 RPM أو أقل لثانيتين قبل الحركة.
+- عرض حالة أول حركة، وإضافة حمل المحرك والخمول إلى الرسم المتزامن مع الحرارة والسرعة والدوران والوقود.
+- جدولة قراءة حرارة الزيت ومستوى الوقود عند توفرهما. لا توجد قيم بديلة عند غياب رد السيارة.
+- استبعاد التسجيلات القصيرة أو الناقصة من المقارنة. إبراز فروق الاستهلاك والحرارة مع ثلاث رحلات سابقة مماثلة على الأقل. ملخص تلقائي لآخر سبعة أيام عند فتح رحلاتي.
+
+### المزامنة والاستعادة
+- أجزاء احتياطية للأجهزة المرتبطة كل 1500 عينة عند توفر الشبكة، بحد 24 محاولة يوميًا. يظل التسجيل النهائي في طابور مستقل. الأجزاء غير المرفوعة قبل حذف التطبيق قد تضيع.
+- استرجاع تسجيلات Cloudflare بملف ZIP خاص يصدره المالك من الكمبيوتر، مع مراجعة التكرار وحماية إعدادات الهاتف. ملف الرحلات لا يعيد ربط الجهاز أو ملخصات القيادة.
+- نفس خدمة المزامنة وحصصها المجانية، من غير إضافة خدمة مدفوعة أو مفتاح قراءة عام.
+
+### English
+- Journal link transitions locally, flush every five rows and recover interrupted recordings on restart under the original consent. Auto recording resumes on the next permitted connection.
+- Pair fresh RPM and MAF for recorded fuel estimates. Show measured time, gaps over two seconds, per-sensor coverage and startup state. Track stationary settling at or below 1,000 RPM for two seconds with renewed samples.
+- Synchronize load and idle lanes with temperature and drive charts. Schedule available oil and fuel-level PIDs. Missing values remain unknown.
+- Guard duplicate full receipts, use current prediction errors and explain dashboard calibration eligibility.
+- Show rolling seven-day totals. Flag consumption changes of at least 20% and peak temperature differences of at least 10°C against at least three comparable earlier drives. These comparisons are informational.
+- Add bounded best-effort checkpoints for paired devices. Restore verified CSVs using an owner-generated private ZIP from the existing Cloudflare archive. No new public read API, paid resources or embedded owner credentials.
+
 ## 3.0.3 Personal
 
 ### التحديث للأجهزة المرتبطة بأرشيف المالك

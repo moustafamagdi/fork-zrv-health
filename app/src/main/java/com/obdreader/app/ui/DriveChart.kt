@@ -23,12 +23,16 @@ internal class DriveChart(context: Context, private val heat: TripHeat) : View(c
     private val lanes = listOf(
         Lane("km/h",0xff61caff.toInt()) { it.speed },
         Lane("RPM",0xffffb644.toInt()) { it.rpm },
-        Lane("L/h",0xff43dfbb.toInt()) { it.flow }
+        Lane("L/h",0xff43dfbb.toInt()) { it.flow },
+        Lane("Load %",0xffe19fff.toInt()) { it.load },
+        Lane("Idle 0/1",0xfff7cd74.toInt()) { f ->
+            if (f.speed==null || f.rpm==null) null else if (f.speed==0.0 && f.rpm>400) 1.0 else 0.0
+        }
     )
     var select: (Double) -> Unit = {}
     var seconds = 0.0
         set(value) { field = value; invalidate() }
-    private val laneHeight get() = (height-27*d)/3
+    private val laneHeight get() = (height-27*d)/lanes.size
     private val span get() = (width-32*d).coerceAtLeast(1f)
     private fun x(t: Double) = 16*d + span*(t/trip.duration.coerceAtLeast(0.001)).toFloat()
     private fun y(i: Int,ratio: Double) = (i+1)*laneHeight - 5*d - (laneHeight-34*d)*ratio.toFloat()

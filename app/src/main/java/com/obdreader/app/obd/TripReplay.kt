@@ -7,7 +7,9 @@ class TripReplay private constructor(val frames: List<Frame>) {
     data class Frame(val time: Double, val speed: Double?, val rpm: Double?, val coolant: Double?,
                      val cvt: Double?, val flow: Double?, val fix: Pair<Double, Double>?, val litres: Double?,
                      val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time,
-                     val sensors: List<String> = emptyList(), val available: Long = 0L)
+                     val sensors: List<String> = emptyList(), val available: Long = 0L,
+                     val load:Double?=null, val maf:Double?=null, val tank:Double?=null,
+                     val rpmAge:Long?=null, val speedAge:Long?=null)
     enum class Kind { BRAKE, ACCEL, STOP }
     data class Event(val index: Int, val kind: Kind)
     val start = frames.first().time
@@ -199,6 +201,10 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val rate = col("Fuel rate")
             val estimated = col("Estimated fuel")
             val maf = col("MAF airflow")
+            val load = col("Engine load")
+            val tank = col("Fuel level")
+            val rpmAge = titles.indexOf("Age ms 0C")
+            val speedAge = titles.indexOf("Age ms 0D")
             val lambda = titles.indexOfFirst { it.contains("lambda") }
             val fields = titles.indices.filter { j ->
                 j !in listOf(0,seconds,speed,rpm,coolant,cvt,oil,estimated,section) &&
@@ -227,7 +233,10 @@ class TripReplay private constructor(val frames: List<Frame>) {
                     var mask = 0L
                     fields.forEachIndexed { bit,j -> if (num(j)!=null) mask = mask or (1L shl bit) }
                     rows.add(Frame(time, num(speed)?.takeIf { it in 0.0..400.0 }, num(rpm), num(coolant), num(cvt),
-                        flow, fixes.getOrNull(i), total, num(oil), part, rows.size, sensors=sensors,available=mask))
+                        flow, fixes.getOrNull(i), total, num(oil), part, rows.size, sensors=sensors,available=mask,
+                        load=num(load)?.takeIf { it in 0.0..100.0 }, maf=num(maf), tank=num(tank)?.takeIf { it in 0.0..100.0 },
+                        rpmAge=num(rpmAge)?.takeIf { it in 0.0..60000.0 }?.toLong(),
+                        speedAge=num(speedAge)?.takeIf { it in 0.0..60000.0 }?.toLong()))
                 }
             }
             return if (rows.isEmpty()) null else TripReplay(rows)

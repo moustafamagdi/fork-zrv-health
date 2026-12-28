@@ -315,7 +315,7 @@ object ObdSession {
                     freshLink = { lastAdapter(app) },
                     waiting = { bluetoothOff ->
                         if (bluetoothOff) {
-                            _state.update { it.copy(detail = "Turn Bluetooth on. The app reconnects to ${t.name} automatically.") }
+                            _state.update { it.copy(phase=Phase.WAITING, title="Bluetooth off",readings=emptyMap(),sampledAt=emptyMap(),sampleSource=emptyMap(),charging=null,rate=0.0,detail = "Turn Bluetooth on. The app reconnects to ${t.name} automatically.") }
                         } else {
                             _state.update {
                                 it.copy(

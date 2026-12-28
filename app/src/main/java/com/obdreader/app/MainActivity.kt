@@ -302,6 +302,11 @@ open class MainActivity : AppCompatActivity() {
             if (uri != null) writeBackup(uri)
         }
     /** Restore: the backup file the user picked. */
+    internal val cloudRestoreLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) readBackup(uri,cloudOnly=true)
+        }
+
     internal val restoreLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) readBackup(uri)
@@ -463,6 +468,7 @@ open class MainActivity : AppCompatActivity() {
         }.start()
         super.onCreate(savedInstanceState)
         com.obdreader.app.session.PersonalTrips.initialize(this)
+        com.obdreader.app.session.LogRecorder.recover(applicationContext)
         com.obdreader.app.session.CarGarage.prepareOwnership(prefs)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.

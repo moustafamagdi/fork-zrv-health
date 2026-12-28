@@ -57,10 +57,12 @@ internal fun MainActivity.writeBackup(uri: android.net.Uri) {
         toast(result.fold({ getString(R.string.backup_saved) }, { getString(R.string.backup_failed, it.message ?: "") }))
     }
 }
-internal fun MainActivity.readBackup(uri: android.net.Uri) {
+internal fun MainActivity.readBackup(uri: android.net.Uri,cloudOnly:Boolean=false) {
     if (ObdSession.isActive || LogRecorder.active.value != null) { toast(getString(R.string.restore_disconnect_first)); return }
     lifecycleScope.launch {
-        val result = withContext(Dispatchers.IO) { runCatching { com.obdreader.app.session.Backups.read(applicationContext, uri) } }
+        val result = withContext(Dispatchers.IO) { runCatching { com.obdreader.app.session.Backups.read(applicationContext, uri).also {
+            if(cloudOnly) require(it.info.appVersion=="Cloudflare 304" && it.settings.isEmpty() && it.drives.isNotEmpty())
+        } } }
         result.onSuccess { showRestorePreview(it) }.onFailure { e ->
             android.util.Log.i("OBD2Backup", "restore refused: ${e.message}")
             withContext(Dispatchers.IO) { com.obdreader.app.session.Backups.discard(applicationContext) }

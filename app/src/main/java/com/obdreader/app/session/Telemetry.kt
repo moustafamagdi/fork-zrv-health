@@ -103,7 +103,7 @@ object LogRecorder {
         folder(context).listFiles { f -> f.extension == "csv" }?.sortedByDescending { it.lastModified() }.orEmpty()
 
     /** Starts recording; [withLocation] also saves the route (Latitude, Longitude) in this drive's file only. */
-    fun start(context: Context, withLocation: Boolean = false) {
+    @Synchronized fun start(context: Context, withLocation: Boolean = false) {
         if (_active.value != null) return
         // Reserve before activating route/service, so disk/full-name failure cannot leave either running.
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
@@ -117,6 +117,11 @@ object LogRecorder {
         val started = System.currentTimeMillis()
         val shareRecording = ArchiveSync.capture(context,ObdSession.state.value.isDemo)
         val startedMono = SystemClock.elapsedRealtime()
+        val app = context.applicationContext
+        val journal = AppPrefs.route(app)
+        val marker = "archive302.open." + file.name
+        journal.edit().putString(marker, (shareRecording?.generation ?: "-")+"|"+(shareRecording?.location == true)).apply()
+        val correction = ZrvStore.correction(AppPrefs.of(app))
         context.getSharedPreferences("trip_edits", 0).edit().putString("car:" + file.name,
             AppPrefs.of(context).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)).apply()
         _active.value = Recording(file, started, 0, located)
@@ -133,6 +138,8 @@ object LogRecorder {
                 out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)," + keys.joinToString(",") { "Age ms " + it } + "," +
                     keys.joinToString(",") { "Source " + it } + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
+                out.flush()
+                var offset = file.length()
                 val temperature = launch { ObdSession.dashboardCvt.collect { } }
                 val listener = launch {
                     ObdSession.samples.collect { s -> if (ObdSession.isCurrentSample(s)) synchronized(latest) {
@@ -141,7 +148,21 @@ object LogRecorder {
                 }
                 val stop = launch {
                     // Stop when the user disconnects; carry on through automatic reconnects.
+                    var previous = ""
                     ObdSession.state.collect { s ->
+                        val reason = when {
+                            s.phase == ObdSession.Phase.WAITING && s.title == "Ignition off" -> "IGNITION"
+                            s.phase == ObdSession.Phase.WAITING && s.title=="Bluetooth off" -> "BLUETOOTH"
+                            s.phase == ObdSession.Phase.WAITING -> "LINK"
+                            else -> s.phase.name
+                        }
+                        if (previous != reason) {
+                            previous = reason
+                            val seconds = (SystemClock.elapsedRealtime()-startedMono)/1000
+                            runCatching { File(file.path+".events").apply {
+                                if (length()<32768) appendText("$seconds $reason\n")
+                            } }
+                        }
                         if (!s.isConnected) synchronized(latest) { latest.clear(); ticks.clear(); origins.clear(); fresh=false }
                         if (s.phase == ObdSession.Phase.IDLE || s.phase == ObdSession.Phase.ERROR) recording?.cancel()
                     }
@@ -156,12 +177,17 @@ object LogRecorder {
                         if (!fresh || !state.isConnected) null else {
                             fresh = false
                             fun sample(key:String) = SampleFreshness.reading(key,latest[key],ticks[key],origins[key],mono)
+                                ?: if (key in listOf("0C","10","0D") && !ticks.containsKey(key))
+                                    state.freshSample(key,mono) else null
                             val rpm = sample("0C")?.value
                             keys.map { key -> when (key) {
                                 "CVT" -> ObdSession.freshCvtSample(mono)?.let {
                                     SampleFreshness.reading(key,it.degrees,it.time,"HONDA_UDS:222301_INFERRED",mono)
                                 }
-                                "FLOW" -> if (SampleFreshness.running(rpm)) DriveScorer.freshFlowSample(mono) else null
+                                "FLOW" -> if (SampleFreshness.running(rpm)) sample("10")?.let { maf ->
+                                    SampleFreshness.reading("FLOW",com.obdreader.app.obd.FuelMath.flowLph(
+                                        maf.value,sample("24")?.value,correction),maf.sampledAt,"ESTIMATED:MAF",mono)
+                                } else null
                                 ObdSession.VOLTAGE_KEY -> {
                                     val v = sample(key)
                                     if (state.supported?.contains(0x42) == true)
@@ -190,7 +216,12 @@ object LogRecorder {
                     }
                     out.newLine()
                     rows++
-                    if (rows % 25 == 0) out.flush()
+                    if (rows % 5 == 0) out.flush()
+                    if (rows % 1500 == 0 && shareRecording != null) {
+                        val end = file.length()
+                        ArchiveSync.checkpoint(app,file,shareRecording,offset,end,started)
+                        offset = end
+                    }
                     _active.value = Recording(file, started, rows, located)
                 }
                 temperature.cancel(); listener.cancel(); stop.cancel()
@@ -203,8 +234,30 @@ object LogRecorder {
                 // The service was only kept for the route: let it go if the car is disconnected too.
                 if (located && !ObdSession.isActive) ObdConnectionService.stop(context)
                 _active.value = null
-                if (file.isFile) ArchiveSync.closed(context.applicationContext,file,shareRecording)
+                if (!file.isFile || shareRecording==null || ArchiveSync.closed(app,file,shareRecording))
+                    journal.edit().remove(marker).apply()
             }
+        }
+    }
+
+    // Keep the original bytes. A new connection gets a new time origin and consent snapshot.
+    @Synchronized fun recover(app:Context) {
+        val prefs = AppPrefs.route(app)
+        val prefix = "archive302.open."
+        for ((name,raw) in prefs.all) {
+            if (!name.startsWith(prefix)) continue
+            val base = name.removePrefix(prefix)
+            if (!com.obdreader.app.obd.BackupFile.isDriveName(base)) continue
+            val file = File(folder(app),base)
+            if (_active.value?.file==file) continue
+            val fields = raw.toString().split('|')
+            if (file.isFile) {
+                runCatching { File(file.path+".events").appendText("- RECOVERED\n") }
+                if (fields.first()==ArchiveSync.capture(app,false)?.generation &&
+                    ArchiveSync.status(app,file)=="local" &&
+                    !ArchiveSync.enqueue(app,file,fields.getOrNull(1)=="true")) continue
+            }
+            prefs.edit().remove(name).apply()
         }
     }
 

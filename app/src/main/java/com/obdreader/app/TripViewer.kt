@@ -132,6 +132,25 @@ internal class TripViewer(private val a: MainActivity) {
         controls.action(t("تحديث", "Refresh"),primary=true) { show(true) }
         body.label(t("افتح تسجيل لعرض المسار والقراءات. فعّل حفظ المسار قبل الرحلة لحفظ إحداثياتها.",
             "Open a recording for replay. Turn on route saving before a drive to include its GPS track."),14)
+        val today=java.util.Calendar.getInstance()
+        val end=today.timeInMillis+1
+        today.set(java.util.Calendar.HOUR_OF_DAY,0)
+        today.set(java.util.Calendar.MINUTE,0)
+        today.set(java.util.Calendar.SECOND,0)
+        today.set(java.util.Calendar.MILLISECOND,0)
+        today.add(java.util.Calendar.DAY_OF_MONTH,-6)
+        val week=DriveWeek(ZrvStore.trips(AppPrefs.of(a)),today.timeInMillis,end)
+        if(week.count>0) {
+            body.label(t("آخر ٧ أيام · سجل القيادة","Last 7 days · Drive history")+"  ·  "+week.count,16,true)
+            body.label(ltr(format(week.km,1)+" km   ·   "+format(week.average,1)+" L/100 km")+
+                "\n"+t("مسافة ببيانات وقود ","Fuel coverage ")+ltr(format(week.measuredKm,1)+" km")+
+                "\n"+t("وقت ارتفاع الحرارة بالثواني · التبريد ","High temperature seconds · coolant ")+week.coolantHot+
+                "   CVT "+(if(week.cvtSeconds>0) week.cvtHot.toString() else "—"))
+        }
+        body.row().action(t("استرجاع أرشيف Cloudflare من ZIP","Restore Cloudflare ZIP")) {
+            if (ObdSession.isActive || LogRecorder.active.value!=null) a.toast(a.getString(R.string.restore_disconnect_first))
+            else a.cloudRestoreLauncher.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
+        }
         val setting = body.row().action(if (a.routeSaving()) t("حفظ المسار مفعّل", "Route saving on") else t("حفظ المسار متوقف", "Route saving off"),primary=true) {
             val enabled = a.routeSaving()
             MaterialAlertDialogBuilder(a)
@@ -388,6 +407,7 @@ internal class TripViewer(private val a: MainActivity) {
     }
 
     private fun commute(body: LinearLayout, file: File, trip: TripReplay) {
+        if(!JourneyReview(trip).eligible) return
         val start = trip.frames.firstOrNull { it.fix!=null }?.fix ?: return
         val finish = trip.frames.lastOrNull { it.fix!=null }?.fix ?: return
         val info = body.label(t("جاري البحث عن رحلات سابقة…","Checking previous drives…"),14)
@@ -404,16 +424,23 @@ internal class TripViewer(private val a: MainActivity) {
                         val data = runCatching { library.read(TripPlan.original(previous.name)) }.getOrNull()
                             ?: return@mapNotNull null
                         if (trip.distanceKm<1 || data.distanceKm/trip.distanceKm !in .8..1.2 ||
-                            TripQuality(data).quality<.9) return@mapNotNull null
-                        data.recorded to data.consumption
+                            !JourneyReview(data).eligible) return@mapNotNull null
+                        JourneyTrend.from(data)
                     }.take(5).toList()
             }
             if (!body.isAttachedToWindow) return@launch
-            val avg = results.mapNotNull { it.second }.average().takeIf { it.isFinite() }
+            val avg = results.mapNotNull { it.fuel }.average().takeIf { it.isFinite() }
+            val change=JourneyTrend.from(trip).changes(results)
+            val notices=listOfNotNull(
+                change.fuel?.let { t("تغير الاستهلاك ","Consumption change ")+ltr(format(it,1)+"%") },
+                change.coolant?.let { t("فرق أقصى تبريد ","Peak coolant change ")+ltr(format(it,1)+" °C") },
+                change.cvt?.let { t("فرق أقصى CVT ","Peak CVT change ")+ltr(format(it,1)+" °C") }
+            )
             info.text = if (results.isEmpty()) t("لا توجد رحلات سابقة مماثلة بتغطية كافية","No comparable earlier drives with sufficient coverage")
             else t("متوسط رحلات بنفس اتجاه المسار تقريبًا","Previous drives with similar endpoints")+
-                " ("+results.size+")\n"+ltr(clock(results.map { it.first }.average())+"   ·   "+format(avg,1)+" L/100 km")+
+                " ("+results.size+")\n"+ltr(clock(results.map { it.seconds }.average())+"   ·   "+format(avg,1)+" L/100 km")+
                 "\n"+t("الحالية  ","Current  ")+ltr(clock(trip.recorded)+"   ·   "+format(trip.consumption,1)+" L/100 km")
+            if(notices.isNotEmpty()) info.append("\n"+t("فرق ملحوظ عن الوسيط، راجع ظروف القيادة","Change vs median, check driving conditions")+"\n"+notices.joinToString(" · "))
         }
     }
 
@@ -430,6 +457,41 @@ internal class TripViewer(private val a: MainActivity) {
 
     private fun review(body: LinearLayout, trip: TripReplay, plan: TripPlan, file: File) {
         val q = TripQuality(trip)
+        val review=JourneyReview(trip,q)
+        body.label(t("وقت التسجيل","Recording time"),17,true)
+        body.label(t("الإجمالي  ","Elapsed  ")+ltr(clock(trip.duration))+
+            t("  ·  المسجّل  ","  ·  Measured  ")+ltr(clock(review.measured))+
+            t("  ·  فجوات فوق ثانيتين  ","  ·  Gaps over 2 s  ")+review.gaps.size)
+        review.gaps.sortedByDescending { it.second }.take(3).forEach { (at,dt) ->
+            body.label(ltr(clock(at)+"  →  "+clock(at+dt)+"  ·  "+format(dt,1)+" s"),14)
+        }
+        if(plan.original) {
+            val events=File(file.path+".events")
+            if(events.isFile) {
+                val reasons=mapOf("BLUETOOTH" to t("البلوتوث مقفول","Bluetooth off"),"LINK" to t("انقطاع الاتصال","Link interrupted"),
+                    "IGNITION" to t("انتظار تشغيل السيارة","Waiting for ignition"),
+                    "CONNECTED" to t("متصل","Connected"),"ERROR" to t("خطأ اتصال","Connection error"),
+                    "RECOVERED" to t("استعادة بعد توقف التطبيق","Recovered after interruption"),
+                    "IDLE" to t("انتهاء الاتصال","Disconnected"))
+                runCatching { events.readLines().mapNotNull { line ->
+                    reasons[line.substringAfter(' ')]?.let { word -> word+" "+(line.substringBefore(' ').toDoubleOrNull()?.let { ltr(clock(it)) } ?: "") }
+                }.takeLast(10) }.getOrNull()?.let { body.label(it.joinToString("  ·  "),14) }
+            }
+        }
+        body.label(t("الخمول قبل أول حركة","Idle before first movement"),17,true)
+        val move=review.move
+        body.label(when {
+            move==trip.frames.first() -> t("بدأ التسجيل أثناء الحركة","Recording started in motion")
+            review.ready!=null -> t("ثبات عند 1000 أو أقل بعد ","Settled at or below 1000 after ")+ltr(format(review.ready,1)+" s")
+            else -> t("لم يتأكد الثبات قبل الحركة","No confirmed settling before movement")
+        })
+        if(move!=null) body.label(ltr(format(review.first)+" → "+format(move.rpm)+" RPM  ·  "+format(move.time-trip.start,1)+" s"))
+        body.label(t("تغطية الحساسات بالوقت","Sensor coverage by time"),17,true)
+        fun percent(c:TripQuality.Coverage)=if(c.present) ltr(format(c.fraction*100,1)+"%") else "—"
+        body.label("RPM "+percent(q.rpm)+"   MAF "+percent(q.coverage { it.maf })+"   L/h "+percent(q.flow)+
+            "\n"+t("تبريد ","Coolant ")+percent(q.coverage { it.coolant })+"   CVT "+percent(q.coverage { it.cvt })+
+            "\n"+t("زيت المحرك ","Engine oil ")+percent(q.coverage { it.oil })+"   "+t("مستوى الوقود ","Fuel level ")+percent(q.coverage { it.tank }))
+        if(!review.eligible) body.label(t("مستبعدة من المقارنة التلقائية لقصر المسافة أو نقص التسجيل","Excluded from automatic comparisons due to short distance or incomplete data"))
         val status = if (!plan.original) t("عرض محلي معدل","Edited local view") else
             when (ZrvTelemetry.summaryStatus(a,library.start(file),library.start(file)+(trip.duration*1000).toLong())) {
                 "off" -> t("مشاركة السجلات متوقفة","Record sharing off")
@@ -707,10 +769,10 @@ internal class TripViewer(private val a: MainActivity) {
             body.label(t("المتوسط محسوب من العينات المسجلة لكل حساس فقط.",
                 "Means include only recorded samples for each sensor."),13)
         } else body.label(t("مفيش درجات حرارة مسجلة في الرحلة دي.","No temperature samples on this trip."))
-        body.label(t("السرعة ودوران المحرك والوقود","Speed, RPM and fuel flow"),18,true)
+        body.label(t("السرعة والدوران والوقود والحمل والخمول","Speed, RPM, flow, load and idle"),18,true)
         driveChart.contentDescription = t("اضغط لاختيار وقت الرحلة","Tap to select trip time")
         driveChart.select = { pause(); seekTo(it) }
-        body.addView(driveChart,-1,dp(294))
+        body.addView(driveChart,-1,dp(464))
         body.label(t("اضغط لاختيار الوقت. لكل منحنى مقياسه الخاص.","Tap to seek. Each plot has its own scale."),13)
         body.row().action(t("مقارنة برحلة أخرى","Compare another trip"),primary=true) {
             pause()

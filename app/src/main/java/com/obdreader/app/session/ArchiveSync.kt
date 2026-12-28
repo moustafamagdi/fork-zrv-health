@@ -126,11 +126,36 @@ object ArchiveSync {
         }
     }
 
-    private fun send(ctx:Context,key:String,file:File,withLocation:Boolean,expected:String):Long {
+    // Best effort only. The final recording has its own durable retry queue and always wins.
+    private val checkpointBusy=java.util.concurrent.atomic.AtomicBoolean()
+    internal fun checkpoint(ctx:Context,file:File,grant:Capture,start:Long,end:Long,session:Long) {
+        if (!paired(ctx) || end-start !in 1L..4_000_000L || !checkpointBusy.compareAndSet(false,true)) return
+        kotlin.concurrent.thread(name="Drive checkpoint", isDaemon=true) {
+            try {
+                synchronized(drainLock) {
+                    val p=prefs(ctx)
+                    val day=System.currentTimeMillis()/86400000
+                    val used=if(p.getLong("archive302.day",0)==day) p.getInt("archive302.used",0) else 0
+                    val key=p.getString(KEY,null) ?: return@synchronized
+                    if(used>=24 || !paired(ctx) || ZrvTelemetry.digest(key)!=grant.generation) return@synchronized
+                    val tmp=File(ctx.cacheDir,"checkpoint.csv")
+                    try {
+                        com.obdreader.app.obd.DriveCheckpoint.write(file,tmp,start,end,session)
+                        if (!p.edit().putLong("archive302.day",day).putInt("archive302.used",used+1).commit()) return@synchronized
+                        send(ctx,key,tmp,grant.location && gps(ctx),stamp(tmp),true)
+                    } finally { tmp.delete() }
+                }
+            } catch (_:Exception) {
+                // Offline or quota exhausted. Never block the recorder.
+            } finally { checkpointBusy.set(false) }
+        }
+    }
+
+    private fun send(ctx:Context,key:String,file:File,withLocation:Boolean,expected:String,partial:Boolean=false):Long {
         val tmp=File(ctx.cacheDir,"archive302.tmp")
         try {
             val m=RecordingArchive.encode(file,tmp,withLocation)
-            require(stamp(file)==expected)
+            require(stamp(file)==expected && (!partial || m.parts<=2))
             val meta=JSONObject().put("started",m.started).put("parts",m.parts).put("samples",m.samples)
                 .put("gps",if(m.gps)1 else 0).put("duration",m.duration).put("rpm",m.rpm)
                 .put("coolant",m.coolant).put("cvt",m.cvt).put("oil",m.oil)

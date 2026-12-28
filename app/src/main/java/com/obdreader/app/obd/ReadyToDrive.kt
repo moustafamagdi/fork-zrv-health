@@ -9,6 +9,14 @@ class ReadyToDrive {
     enum class State { UNKNOWN, WARNING, ENGINE_OFF, FAST_IDLE, SETTLING, READY, IN_MOTION, RUNNING }
     data class Result(val state: State, val reasonAr: String, val reasonEn: String)
 
+    var initialRpm:Double?=null
+        private set
+    var firstAt:Long?=null
+        private set
+    fun stableMs() = lowSince?.let { since ->
+        (minOf(lastLowRpmAt ?: since,lastStationarySpeedAt ?: since)-since).coerceIn(0L,SETTLE_MS)
+    } ?: 0L
+
     private var startupSettled = false
     private var driven = false
     private var lowSince: Long? = null
@@ -24,6 +32,8 @@ class ReadyToDrive {
     }
 
     private fun reset() {
+        firstAt=null
+        initialRpm=null
         startupSettled = false
         driven = false
         clearPending()
@@ -91,6 +101,10 @@ class ReadyToDrive {
         }
         // Do not resume startup alerts at a traffic light or after startup idle has already settled.
         if (driven) return Result(State.RUNNING, "المحرك يعمل", "Engine running")
+        if (firstAt==null) {
+            firstAt=now
+            initialRpm=rpm
+        }
         if (startupSettled) return ready()
         if (rpm > HIGH_IDLE_RPM) {
             clearPending()

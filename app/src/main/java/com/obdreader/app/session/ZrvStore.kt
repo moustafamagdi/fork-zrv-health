@@ -93,7 +93,7 @@ object ZrvStore {
         val total = estTotalRaw(prefs)
         val previousEpoch = prefs.getString(EPOCH,null)
         val reference = DashRange(km,l100,total,System.currentTimeMillis(),pairedKm(prefs),tripKm)
-            .learn(dashRange(prefs)?.let { if (!prefs.contains(EPOCH) || prefs.getString(ANCHOR,null)=="blocked" || (drive!=null && !DriveScorer.learningReady())) it.copy(blocked=true) else it },correction(prefs))
+            .learn(dashRange(prefs)?.let { if (interrupted(prefs) || !prefs.contains(EPOCH) || prefs.getString(ANCHOR,null)=="blocked" || (drive!=null && !DriveScorer.learningReady())) it.copy(blocked=true) else it },correction(prefs))
         prefs.edit().putString(AppPrefs.ZRV_FUEL_EST_TOTAL,total.toString())
             .putString(DashRange.DISTANCE,reference.distanceStart.toString())
             .putString(EPOCH,previousEpoch ?: java.util.UUID.randomUUID().toString())

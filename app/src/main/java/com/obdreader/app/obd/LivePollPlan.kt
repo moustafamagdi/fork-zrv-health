@@ -10,7 +10,7 @@ class LivePollPlan(
     standIns: Map<String, String>,
 ) {
     private val core = setOf("0D","0C","10","66")
-    private val periods = linkedMapOf("42" to 5000L, "05" to 5000L, "0F" to 6000L)
+    private val periods = linkedMapOf("42" to 5000L, "05" to 5000L, "0F" to 6000L, "5C" to 10000L, "2F" to 15000L)
     private val all = (base + extras).distinctBy { it.hex }
     private val reserved = periods.mapNotNull { (slot, period) ->
         val pid = all.firstOrNull { it.hex == slot } ?: all.firstOrNull { standIns[it.hex] == slot }
@@ -59,7 +59,7 @@ class LivePollPlan(
  * cadence than motion, and all use the same timestamp for every displayed/logged field. */
 object SampleFreshness {
     fun maxAge(key: String): Long = when (key) {
-        "05","67","0F","68","5C","42","VOLT","CVT" -> 15_000L
+        "05","67","0F","68","5C","2F","42","VOLT","CVT" -> 15_000L
         else -> DriveClock.MAX_MS
     }
 

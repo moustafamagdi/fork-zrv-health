@@ -116,8 +116,25 @@ object Backups {
         if (contents.has(AppPrefs.CAR_MAKE) && !backupHadCars) edit.remove(com.obdreader.app.obd.CarProfiles.ACTIVE)
         val imported = mutableListOf<File>(); var there = 0
         val folder = LogRecorder.folder(context)
+        val cloud=contents.settings.isEmpty() && contents.info.appVersion=="Cloudflare 304"
+        val existing=if(cloud) drives(context).groupBy { file ->
+            runCatching { file.bufferedReader().use { it.readLine(); it.readLine()?.substringBefore(',') } }.getOrNull()
+        } else emptyMap()
         try {
         for (f in contents.drives) {
+            if(cloud) {
+                val first=f.bufferedReader().use { it.readLine(); it.readLine()?.substringBefore(',') }
+                val matches=existing[first].orEmpty()
+                if(first!=null && matches.isNotEmpty()) {
+                    val tmp=File.createTempFile("recovery",".gz",context.cacheDir)
+                    try {
+                        val incomingFile=com.obdreader.app.obd.RecordingArchive.encode(f,tmp,true)
+                        if(matches.any { local -> runCatching {
+                            com.obdreader.app.obd.RecordingArchive.encode(local,tmp,incomingFile.gps).id==incomingFile.id
+                        }.getOrDefault(false) }) { there++; continue }
+                    } finally { tmp.delete() }
+                }
+            }
             val same = File(folder, f.name)
             if (same.exists() && DriveFileImport.sameRecording(same, f)) { there++; continue }
             // Restoring the same backup twice must not generate _2, _3... copies. Compare bytes,
@@ -155,6 +172,7 @@ object Backups {
             imported.forEach { it.delete() }
             throw java.io.IOException("Could not save restored settings")
         }
+        if(contents.settings.isEmpty()) return Restored(0,imported.size,there)
         CarGarage.afterRestore(prefs, backupHadCars)
         AppPrefs.applyUnits(prefs)
         if (!ZrvStore.recover(context) || !TripRepository.synchronize(context)) throw java.io.IOException("Restored records were retained, but the trip-history mirror requires review")

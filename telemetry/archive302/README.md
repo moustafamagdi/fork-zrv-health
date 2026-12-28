@@ -1,6 +1,18 @@
 # Owner-paired recording archive
 
-Use a dedicated D1 database for each environment. Never run schema.sql against the legacy telemetry or summary service. The app sends only completed original CSV projections with per-device consent. Consent does not import the archive. A single prior recording can be queued from its viewer. File completion requires a normal recorder close. If the OS kills a recording before close, review the local file and upload it manually. Do not remove or edit originals while pending. Retry after network interruption uses the committed contiguous prefix. If the file is changed or unsupported the local recording is retained.
+Use a dedicated D1 database for each environment. Never run schema.sql against the legacy telemetry or summary service. The app sends validated CSV projections with per-device consent. Version 3.0.4 adds best-effort checkpoints for paired devices. Consent does not import the archive. A single prior recording can be queued from its viewer. An interrupted recording is checked on the next app launch and queued under the original grant. An invalid or truncated recording may need manual recovery. Checkpoints are independent CSV slices with an extra Checkpoint column containing the recording start in milliseconds. Exclude these rows from trip counts. The raw list includes both forms. Use the recovery tool for complete drives. Do not remove or edit originals while pending. Retry after network interruption uses the committed contiguous prefix. If the file is changed or unsupported the local recording is retained.
+
+## Owner recovery from 3.0.4
+
+Run PowerShell 7 with the read-only cf profile on the owner computer. Select a private output directory outside Git. The command creates a new file and refuses overwrite.
+
+    ./telemetry/archive302/Export-Recovery.ps1 -Destination "$HOME/Downloads/Recovery.zip"
+
+The default selection is the latest 25 available objects, up to 100 with -Limit. Each checkpoint counts as one object. Increase the selection to include the whole period. The exporter verifies the compressed chunks and full digest with Read-Archive.ps1. GPS is excluded unless -IncludeLocation is requested. Use -IncludeCheckpoints for emergency recovery of partial recordings only. Inspect the date range first. Missing pieces stay missing. Preserve the original archive and check for overlap before merging any recovered parts.
+
+Transfer the ZIP privately and select My trips → Restore Cloudflare ZIP while disconnected. Review the preview. Only recordings are included. There is no pairing key, settings or summary history in this file. Re-pair a new installation separately. ZIP files are unencrypted, so protect them like the original CSVs. No public read endpoint or new Worker is required.
+
+Each paired device attempts one segment every 1,500 rows when online, up to 24 attempts per UTC day. Each attempt is limited to two 96 KiB chunks. Busy or failed attempts defer to the normal final-file queue. The existing shared reservation limits of 128 chunks per UTC day and 2,500 active chunks still apply. Final files retry when quota permits. Free-tier capacity can be exhausted and is never an availability guarantee.
 
 ## Reading for the owner
 

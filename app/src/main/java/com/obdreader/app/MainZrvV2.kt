@@ -273,12 +273,20 @@ internal fun MainActivity.zrvFillUpDialog() {
         com.obdreader.app.obd.VehicleInput.needsReview(selectedLitres(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
             val l = requireNotNull(selectedLitres())
             val p = price.num()?.takeIf { it > 0 }
+            val last=ZrvStore.fillUps(prefs).lastOrNull()
+            if(last!=null && full.isChecked && last.fullTank && last.odometerKm==odo.num() && last.litres==l &&
+                System.currentTimeMillis()-last.atMs in 0L..600000L) {
+                toast(zt("التفويلة دي اتسجلت بالفعل","Full fill already recorded"))
+                return@saveForm
+            }
             if (!ZrvStore.addFillUp(prefs, FillUp(System.currentTimeMillis(), l, odo.num(), full.isChecked, p, ZrvStore.estTotalRaw(prefs), predicted, ZrvStore.pairedKm(prefs), paidSar = amount.num(), litresSource = if (litres.num() != null) "pump" else "amount"))) {
                 toast(zt("تعذر حفظ التفويلة؛ تحقق من مساحة الهاتف", "Could not save the refuel; check phone storage"))
                 return@saveForm
             }
             val cal = ZrvStore.calibration(prefs)
-            val check = com.obdreader.app.obd.FuelPrediction.history(ZrvStore.fillUps(prefs)).lastOrNull()
+            val receipts=ZrvStore.fillUps(prefs)
+            val check = com.obdreader.app.obd.FuelPrediction.history(receipts).lastOrNull()
+                ?.takeIf { it.atMs==receipts.maxOfOrNull { r -> r.atMs } }
             toast(when {
                 full.isChecked && check != null -> zt("اتسجلت: توقعنا ${fmt(check.predicted)} لتر والفعلي ${fmt(check.actual)} — خطأ التوقع ${fmt(check.errorPct)}%","Recorded: predicted ${fmt(check.predicted)} L vs entered ${fmt(check.actual)} L — prediction error ${fmt(check.errorPct)}%")
                 cal != null -> zt("اتسجلت، والاستهلاك بقى معاير (معامل ${fmt(cal.factor, 2)})","Recorded, and consumption is now calibrated (factor ${fmt(cal.factor, 2)})")
@@ -519,7 +527,16 @@ internal fun MainActivity.zrvRangeDialog() {
             (trip.text.isBlank() || trip.num()!! >= 0.1 || run { trip.error = getString(R.string.vehicle_invalid); false }) &&
             (avg.num()!! >= 0.1 || run { avg.error = getString(R.string.vehicle_invalid); false })
     }) {
-        ZrvStore.setDashRange(prefs,range.num()!!.toInt(),avg.num()!!,trip.num())
+        val estimate=ZrvStore.dashEstimate(prefs)
+        val entered=range.num()!!.toInt()
+        ZrvStore.setDashRange(prefs,entered,avg.num()!!,trip.num())
+        val updated=ZrvStore.dashRange(prefs)
+        if (saved!=null && updated!=null) {
+            val learned=updated.observations>saved.observations
+            val difference=if (learned && estimate!=null) "Δ "+fmt(entered-estimate.km,1)+" km · " else ""
+            toast(difference+if (learned) zt("تم تحديث المعايرة","Calibration updated")
+                else zt("تم حفظ المرجع فقط، الفترة غير مؤهلة للمعايرة","Reference saved only, interval not eligible"))
+        }
         showZrvV2Cards()
     }
 }
