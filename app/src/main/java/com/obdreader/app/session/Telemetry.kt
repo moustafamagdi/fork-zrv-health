@@ -437,10 +437,11 @@ object DriveScorer {
         if (tripEnded) return true
         val elapsed = connected.elapsed(SystemClock.elapsedRealtime())
         return ObdSession.missedSampleCount() == sampleLossStart &&
-            (elapsed<10000L || DriveClock.reliable(elapsed, score.result(com.obdreader.app.obd.DrivingScore.Style.values().first()).connectedSeconds*1000L, fuelTracker.pairedMs))
+            (elapsed<5000L || fuelTracker.coveredUntil(elapsed) && DriveClock.reliable(elapsed, score.result(com.obdreader.app.obd.DrivingScore.Style.values().first()).connectedSeconds*1000L, fuelTracker.pairedMs))
     }
 
     private fun newTrip(demo: Boolean) {
+        if (!demo && appContext?.let { ZrvStore.recover(it) } == false) return
         demoTrip = demo
         sampleLossStart = ObdSession.missedSampleCount()
         appContext?.let { ZrvStore.beginDrive(AppPrefs.of(it), demo) }
@@ -471,7 +472,7 @@ object DriveScorer {
         val fuel = fuelTracker.snapshot()
         val correction = prefs?.let { ZrvStore.correction(it) } ?: 1.0
         val connectedMs = connected.elapsed(SystemClock.elapsedRealtime())
-        val reliableFuel = ObdSession.missedSampleCount() == sampleLossStart &&
+        val reliableFuel = fuelTracker.coveredUntil(connectedMs) && ObdSession.missedSampleCount() == sampleLossStart &&
             DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)
         val trip = baseTrip.copy(
             connectedSeconds = (connectedMs/1000).toInt(),
@@ -485,13 +486,12 @@ object DriveScorer {
             coldStart = fuel.coldStart, highLoadSeconds = fuel.highLoadSeconds, hotSeconds = fuel.hotSeconds,
             cvtSeconds = fuel.cvtSeconds, cvtHotSeconds = fuel.cvtHotSeconds, cvtVeryHotSeconds = fuel.cvtVeryHotSeconds,
         )
-        prefs?.let { ZrvStore.recordTrip(it, baseTrip.distanceKm, fuel.litresRaw,
-            reliableFuel) }
-        if (!trip.isDrive) return
-        appContext?.let { ctx ->
-            if (TripRepository.add(ctx, trip)) AppPrefs.of(ctx).edit().putString(PREF_LAST_TRIP, trip.encode()).apply()
-            else android.util.Log.w("ZrvTripStore", "Trip history may need recovery from the raw recording")
+        val context = appContext ?: return
+        if (!ZrvStore.finishDrive(context,trip,fuel.litresRaw,reliableFuel)) {
+            android.widget.Toast.makeText(context, AppLanguage.t("تعذر حفظ الرحلة. راجع مساحة التخزين وأعد فتح التطبيق.","Drive save incomplete. Check storage and reopen the app."),android.widget.Toast.LENGTH_LONG).show()
+            return
         }
+        if (!trip.isDrive) return
         appContext?.let { ZrvTelemetry.recordTrip(it, trip) }
         _lastTrip.value = trip
     }
@@ -512,6 +512,7 @@ object DriveScorer {
         context?.let { appContext = it.applicationContext; PhoneMotion.start(it) }
         if (started) return
         started = true
+        appContext?.let { ZrvStore.recover(it) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch(Dispatchers.IO) {
             val ctx = appContext ?: return@launch
@@ -544,6 +545,7 @@ object DriveScorer {
                 // Back from ignition off: the same drive after a short stop, a new one after a long one.
                 if (s.phase == ObdSession.Phase.CONNECTED) {
                     if (tripEnded) newTrip(s.isDemo)
+                    if (offSince != null) sampleLossStart = -1
                     offSince = null
                 }
                 connected.transition(s.isConnected, SystemClock.elapsedRealtime())
@@ -594,9 +596,11 @@ object DriveScorer {
                 // Airflow has its own clock. A late speed reply must not discard fuel.
                 if (s.key == "10") {
                     val speed = if (fallback) gps else fresh("0D",at)
+                    val pairedBefore = fuelTracker.pairedMs
                     fuelTracker.update(at, s.value, fresh("24",at), speed, fresh("0C",at),
                         fresh("04",at), fresh("70",at), fresh("05",at),
                         ObdSession.freshCvt() ?: fresh(com.obdreader.app.obd.MakerLive.TRANS_TEMP,at), DriveClock.MAX_MS)
+                    fuelTracker.observeCoverage(connected.elapsed(at),fuelTracker.pairedMs > pairedBefore)
                     val snap = fuelTracker.snapshot()
                     if (!demoTrip) appContext?.let { ZrvStore.sample(AppPrefs.of(it), snap.litresRaw, s.timeMs, fuelTracker.pairedKm) }
                     val correction = appContext?.let { ZrvStore.correction(AppPrefs.of(it)) } ?: 1.0

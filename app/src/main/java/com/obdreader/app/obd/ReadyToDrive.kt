@@ -84,7 +84,7 @@ class ReadyToDrive {
             clearPending()
             return Result(State.RUNNING, "المحرك يعمل · قراءة السرعة غير متاحة", "Engine running · Speed unavailable")
         }
-        if (speed > 1.0) {
+        if (speed > 0.0) {
             driven = true
             clearPending()
             return Result(State.IN_MOTION, "السيارة تتحرك", "Vehicle moving")

@@ -74,6 +74,14 @@ class FuelTripTracker {
     private var lastSpeed: Double? = null
     private var litres = 0.0
     private var idleLitres = 0.0
+    var incomplete = false
+        private set
+    private var lastPairEnd = -1L
+    fun coveredUntil(elapsed: Long) = !incomplete && lastPairEnd >= 0 && elapsed-lastPairEnd <= DriveClock.MAX_MS
+    fun observeCoverage(elapsed: Long, paired: Boolean) {
+        if (elapsed - maxOf(0L,lastPairEnd) > DriveClock.MAX_MS) incomplete = true
+        if (paired) lastPairEnd=elapsed
+    }
     var pairedMs = 0L
         private set
     fun interruptSamples() { lastMs = -1L; lastFlow = null; lastSpeed = null }
@@ -93,6 +101,7 @@ class FuelTripTracker {
 
     fun reset() {
         lastMs = -1; lastFlow = null; lastSpeed = null
+        incomplete=false; lastPairEnd=-1L
         litres = 0.0; idleLitres = 0.0; distanceKm = 0.0; pairedKm = 0.0; pairedMs = 0
         engineMs = 0; idleMs = 0; highLoadMs = 0; hotMs = 0; cvtMs = 0; cvtHotMs = 0; cvtVeryHotMs = 0
         lambdaMissingMs = 0; mafMissingMs = 0; firstCoolant = null
@@ -109,7 +118,7 @@ class FuelTripTracker {
         val dt = timeMs - lastMs
         if (dt <= 0) return
         lastMs = timeMs
-        if (dt > limitMs) { lastFlow = flow; lastSpeed = speedKmh; return }
+        if (dt > limitMs) { incomplete = true; lastFlow = flow; lastSpeed = speedKmh; return }
         if (running) {
             engineMs += dt
             if (lambda == null || !lambda.isFinite() || lambda !in 0.5..1.5) lambdaMissingMs += dt
@@ -241,8 +250,12 @@ object FuelCalibration {
         val drivenKm = endOdo - startOdo
         val paired = endPaired - startPaired
         val interval = fillUps.filter { it.atMs > prev.atMs && it.atMs <= last.atMs }
-        if (requireEpoch && interval.any { it.litresSource != "pump" })
+        if (requireEpoch && (prev.litresSource != "pump" || interval.any { it.litresSource != "pump" }))
             return Assessment(State.NEED_PUMP_LITRES)
+        if (requireEpoch && (interval.any { it.coverageEpoch != prev.coverageEpoch } ||
+            startOdo <= 0 || prev.atMs >= last.atMs || prev.litres !in 0.01..FuelLevel.TANK_LITRES ||
+            fillUps.filter { it.atMs in prev.atMs..last.atMs }.groupBy { it.atMs }.any { it.value.size>1 }))
+            return Assessment(State.INCOMPLETE_COVERAGE)
         val actual = interval.sumOf { it.litres }
         val estimated = last.estTotalRaw - prev.estTotalRaw
         if (drivenKm < 20.0 || !estimated.isFinite() || estimated < 5.0 ||
@@ -255,6 +268,39 @@ object FuelCalibration {
         val raw = actual / estimated
         if (raw !in 0.7..1.4) return Assessment(State.OUT_OF_RANGE, distanceCoverage = coverage)
         return Assessment(State.ACCEPTED, Result(raw, raw, actual, estimated), coverage)
+    }
+    data class Evidence(val assessment: Assessment, val intervals: Int, val errors: List<Double>)
+    // Walk forward: each prediction uses only preceding accepted intervals.
+    fun evidence(rows: List<FillUp>, epoch: String?): Evidence {
+        var last = Assessment(State.NEED_FULLS)
+        var actual = 0.0
+        var raw = 0.0
+        var count = 0
+        val errors = mutableListOf<Double>()
+        val window = mutableListOf<FillUp>()
+        val sorted = rows.sortedBy { it.atMs }
+        if (sorted.zipWithNext().any { (a,b) -> a.atMs==b.atMs && a.coverageEpoch==epoch && b.coverageEpoch==epoch })
+            return Evidence(Assessment(State.INCOMPLETE_COVERAGE),0,emptyList())
+        for (row in sorted) {
+            if (row.coverageEpoch != epoch || epoch == null) {
+                window.clear(); last = Assessment(State.NEED_FULLS)
+                actual=0.0; raw=0.0; count=0; errors.clear()
+                continue
+            }
+            window.add(row)
+            if (!row.fullTank) continue
+            last = assess(window,true)
+            val result = last.result
+            if (result != null) {
+                if (raw>0) errors += (result.estimatedLitres*actual/raw-result.actualLitres)*100/result.actualLitres
+                actual += result.actualLitres
+                raw += result.estimatedLitres
+                count++
+                last = last.copy(result=Result(actual/raw,actual/raw,actual,raw))
+            }
+            window.clear(); window.add(row)
+        }
+        return Evidence(last,count,errors)
     }
     fun factor(fillUps: List<FillUp>): Result? = assess(fillUps).result
 }

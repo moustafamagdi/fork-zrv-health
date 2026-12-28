@@ -40,6 +40,7 @@ object CarGarage {
     }
 
     private fun save(prefs: SharedPreferences, garage: CarProfiles.Garage, changes: Map<String, Any?> = emptyMap()): Boolean {
+        if (ZrvStore.pending(prefs)) return false
         val encoded = CarProfiles.encode(garage.cars).takeIf { garage.cars.isNotEmpty() }
         if (changes.isEmpty() && prefs.getString(CarProfiles.PREF, null) == encoded &&
             prefs.getString(CarProfiles.ACTIVE, null) == garage.active) return true

@@ -88,6 +88,16 @@ internal fun MainActivity.showZrvV2Cards() {
     } ?: run {
         lines += zt("لا توجد رحلات V3 بتغطية كافية لتقدير المدى بعد","No sufficiently covered V3 trips for a range estimate yet")
     }
+    val proof = ZrvStore.evidence(prefs)
+    val confidence = when {
+        calibration == null -> zt("غير معاير","Uncalibrated")
+        proof.errors.isEmpty() -> zt("أولية","Preliminary")
+        proof.errors.size < 3 -> zt("محدودة","Limited")
+        else -> zt("متعددة الفترات","Multiple intervals")
+    }
+    lines += zt("فترات مؤهلة","Eligible intervals")+" "+proof.intervals+" · "+zt("الثقة حسب عدد الفترات","Evidence by count")+" "+confidence
+    if (proof.errors.isNotEmpty()) lines += zt("خطأ التوقع قبل كل تفويلة لاحقة","Prior prediction errors")+
+        " "+proof.errors.takeLast(5).joinToString(" / ") { fmt(it,1)+"%" }
     lines += when (assessment.state) {
         com.obdreader.app.obd.FuelCalibration.State.ACCEPTED ->
             zt("معايرة التفويلة: مقبولة (×${fmt(calibration!!.factor, 2)})", "Fill calibration: accepted (×${fmt(calibration!!.factor, 2)})")
@@ -245,20 +255,20 @@ private fun MainActivity.saveForm(builder: MaterialAlertDialogBuilder, valid: ()
 
 internal fun MainActivity.zrvFillUpDialog() {
     val predicted = ZrvStore.fuelLevel(prefs, null)?.let { com.obdreader.app.obd.FuelPrediction.litresToFull(it.litres) }
-    val litres = zrvField(zt("لترات الطلمبة (أو المبلغ أدناه)","Pump litres (or amount below)"))
+    val litres = zrvField(zt("لترات الإيصال الفعلية","Actual pump litres"))
     val amount = zrvField(zt("المبلغ المدفوع للبنزين فقط (ريال)","Fuel-only amount paid (SAR)"))
     val odo = zrvField(zt("العداد الفعلي من التابلوه (كم)","Actual dashboard odometer (km)"))
     val price = zrvField(zt("سعر اللتر (ريال، اختياري)","Fuel price (SAR/L, optional)"), ZrvStore.fuelPrice(prefs)?.toString() ?: "")
     val full = CheckBox(this).apply { minimumHeight = dp(48f).toInt(); text = zt("التنك اتملى على الآخر","Tank filled completely"); setTextColor(themeColor(R.attr.obdTextPrimary)) }
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle(zt("تسجيل تفويلة","Record fill-up"))
-        .setMessage(zt("اكتب لترات الطلمبة أو المبلغ المدفوع وسعر اللتر، والعداد الفعلي مش التقديري. المعايرة تحتاج تفويلتين كاملتين وتسجيل معظم المسافة بينهم. لو اللترات والمبلغ مختلفين، اللترات اللي مكتوبة في الإيصال هي المعتمدة.","Enter pump litres or the fuel-only amount and station price, plus actual dashboard odometer. Calibration requires two full fills and nearly complete recorded distance. If the amount differs, the receipt's litres are authoritative.") +
+        .setMessage(zt("اكتب لترات الطلمبة. المبلغ والسعر للمرجعية فقط، والعداد الفعلي مش التقديري. المعايرة تحتاج تفويلتين كاملتين وتسجيل معظم المسافة بينهم. لو اللترات والمبلغ مختلفين، اللترات اللي مكتوبة في الإيصال هي المعتمدة.","Enter pump litres. Payment and unit price are for reference only, plus actual dashboard odometer. Calibration requires two full fills and nearly complete recorded distance. If the amount differs, the receipt's litres are authoritative.") +
             (predicted?.let { zt("\nالتوقع الحالي: التفويلة على الآخر تاخد حوالي ${fmt(it)} لتر — هيتسجل التوقع ده ويتقارن بالفعلي.","\nCurrent prediction: a full fill should take about ${fmt(it)} L — this prediction is recorded and compared with the actual.") } ?: ""))
         .setView(zrvForm(litres, amount, odo, price, full))
-    fun selectedLitres() = com.obdreader.app.obd.FuelReceipt.litres(litres.num(), amount.num(), price.num())
+    fun selectedLitres() = litres.num()?.takeIf { it in 0.01..57.0 }
     saveForm(builder, {
         litres.validNumber(199.99, positive = true) && amount.validNumber(99999.0, positive = true) &&
-            price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) && selectedLitres() != null
+            price.validNumber(9999.0, positive = true) && odo.validNumber(9999999.0) && (!full.isChecked || (odo.num() ?: 0.0)>0) && selectedLitres() != null
     }, { com.obdreader.app.obd.FuelReceipt.inconsistent(litres.num(), amount.num(), price.num()) ||
         com.obdreader.app.obd.VehicleInput.needsReview(selectedLitres(), odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
             val l = requireNotNull(selectedLitres())

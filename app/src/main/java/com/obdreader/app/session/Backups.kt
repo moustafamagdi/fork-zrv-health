@@ -37,7 +37,7 @@ object Backups {
 
     /** Writes a backup to [uri] (a file the user created with Android's file picker). */
     fun write(context: Context, uri: Uri, includeRoutes: Boolean, includeVin: Boolean) {
-        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
+        if (!ZrvStore.recover(context) || !TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("Android didn't open the file.")
         out.use {
             BackupFile.write(
@@ -70,7 +70,7 @@ object Backups {
      * Nothing already on the phone is deleted.
      */
     fun restore(context: Context, contents: BackupFile.Contents): Restored {
-        if (!TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
+        if (!ZrvStore.recover(context) || !TripRepository.synchronize(context)) throw java.io.IOException("Trip-history migration needs review")
         val prefs = AppPrefs.of(context)
         // The chosen car's settings go into its entry in the list of cars first, so joining the
         // backup's list with the phone's keeps them.
@@ -82,7 +82,13 @@ object Backups {
         val changingCar = incoming != null && incoming != previous[com.obdreader.app.obd.CarProfiles.ACTIVE]
         if (changingCar || contents.has("zrv_ownership_version") ||
             (incoming == null && contents.has(AppPrefs.CAR_MAKE))) {
-            ownership.forEach { edit.remove(it) }
+            // 2.16.19 omitted partial maintenance schedules. Keep the local
+            // schedule when restoring into the same vehicle with identical service history.
+            val sameHistory = previous[AppPrefs.ZRV_MAINT_HISTORY] != null &&
+                contents.value(AppPrefs.ZRV_MAINT_HISTORY) == previous[AppPrefs.ZRV_MAINT_HISTORY]
+            val keepSchedule = !changingCar && sameHistory && !contents.has(AppPrefs.ZRV_MAINT_ITEMS) &&
+                incoming == previous[com.obdreader.app.obd.CarProfiles.ACTIVE]
+            ownership.forEach { if (it != AppPrefs.ZRV_MAINT_ITEMS || !keepSchedule) edit.remove(it) }
             if (changingCar && !contents.has("zrv_ownership_version")) {
                 val saved = com.obdreader.app.obd.CarProfiles.decode(previous[com.obdreader.app.obd.CarProfiles.PREF] as? String)
                 saved.firstOrNull { it.id == incoming }?.values?.filterKeys { it in ownership }?.forEach { (key, v) ->
@@ -113,13 +119,13 @@ object Backups {
         try {
         for (f in contents.drives) {
             val same = File(folder, f.name)
-            if (same.exists() && DriveFileImport.sameContent(same, f)) { there++; continue }
+            if (same.exists() && DriveFileImport.sameRecording(same, f)) { there++; continue }
             // Restoring the same backup twice must not generate _2, _3... copies. Compare bytes,
             // not lengths, including the alternate names from an earlier collision.
             val stem = f.name.removeSuffix(".csv").replace(Regex("(_[0-9]{1,3})$"), "")
             val alternatives = ((1..999).map { n -> File(folder, stem + (if (n == 1) "" else "_$n") + ".csv") })
                 .filter { it != same }
-            if (alternatives.any { it.exists() && DriveFileImport.sameContent(it, f) }) {
+            if (alternatives.any { it.exists() && DriveFileImport.sameRecording(it, f) }) {
                 there++; continue
             }
             val target = if (!same.exists()) same else alternatives.firstOrNull { !it.exists() }
@@ -151,7 +157,7 @@ object Backups {
         }
         CarGarage.afterRestore(prefs, backupHadCars)
         AppPrefs.applyUnits(prefs)
-        if (!TripRepository.synchronize(context)) throw java.io.IOException("Restored records were retained, but the trip-history mirror requires review")
+        if (!ZrvStore.recover(context) || !TripRepository.synchronize(context)) throw java.io.IOException("Restored records were retained, but the trip-history mirror requires review")
 
         discard(context)
         // The home-screen icon is an app setting too: switch to the backup's.

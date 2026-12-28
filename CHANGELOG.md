@@ -1,5 +1,13 @@
 # ZR-V Health changelog
 
+## 3.0.0
+
+- In-place upgrade for the original package. SQLite trip history keeps a legacy mirror. A pending close can replay without advancing the odometer twice.
+- Startup idle uses fresh stationary speed and RPM observations at or below 1000 RPM for two seconds. Heat and electrical alerts remain independent.
+- Review fuel calibration evidence and prior out-of-sample errors. Full-to-full intervals require pump litres, actual odometer readings, paired distance within 90–110%, and valid time coverage including idle. Payment and price are references only.
+- Preserve old records and exclude stale estimates after coverage gaps. Added stricter reply validation, provenance in recordings and backup checks.
+- Remote vehicle uploads remain paused. Existing consent and pending batches are retained unless revoked. No new remote records are collected in this version.
+
 ## 2.16.19
 
 ### Recording and fuel

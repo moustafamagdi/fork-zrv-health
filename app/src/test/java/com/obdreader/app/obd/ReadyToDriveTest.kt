@@ -13,6 +13,16 @@ class ReadyToDriveTest {
         warning: AlertRules.Kind? = null, connected: Boolean = true,
     ) = evaluate(connected, now, rpm, rpmAt, speed, speedAt, coolant, oil, warning)
 
+    @Test fun stationaryBoundaryAndEarlyMovement() {
+        val idle=ReadyToDrive()
+        assertEquals(State.SETTLING,idle.read(0,1000.0).state)
+        assertEquals(State.SETTLING,idle.read(1999,1000.0).state)
+        assertEquals(State.READY,idle.read(2000,1000.0).state)
+        val early=ReadyToDrive()
+        assertEquals(State.FAST_IDLE,early.read(0,1200.0).state)
+        assertEquals(State.IN_MOTION,early.read(3000,1080.0,1.0).state)
+        assertEquals(State.RUNNING,early.read(6000,900.0).state)
+    }
     @Test fun coldStartThenSettledIdleRegardlessOfTemperature() {
         val r = ReadyToDrive()
         assertEquals(State.FAST_IDLE, r.read(0, 1400.0, coolant = 16.0).state)

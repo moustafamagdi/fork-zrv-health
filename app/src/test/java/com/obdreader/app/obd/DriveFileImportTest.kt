@@ -22,6 +22,15 @@ class DriveFileImportTest {
         assertTrue(DriveFileImport.sameContent(first, copy))
     }
 
+    @Test fun legacyLineEndingsOnly() {
+        val a=temp.newFile().apply { writeText("x,y\n1,2\r\n") }
+        val b=temp.newFile().apply { writeText("x,y\n1,2\n") }
+        assertTrue(DriveFileImport.sameRecording(a,b))
+        assertFalse(DriveFileImport.sameContent(a,b))
+        b.writeText("x,y\n1,3\n")
+        assertFalse(DriveFileImport.sameRecording(a,b))
+    }
+
     @Test fun repeatedRecordingTimestampDoesNotOverwrite() {
         val a = DriveFileImport.reserve(temp.root, "OBD2Reader_2026-12-26_080000")!!
         a.writeText("first")

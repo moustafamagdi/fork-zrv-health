@@ -25,6 +25,30 @@ object DriveFileImport {
     fun sameContent(a: File, b: File): Boolean =
         a.isFile && b.isFile && a.length() == b.length() && digest(a).contentEquals(digest(b))
 
+    // The legacy exporter rewrites CRLF to LF. Only ignore CR immediately
+    // before LF during duplicate detection. Never normalize a stored recording.
+    fun sameRecording(a: File,b: File): Boolean {
+        if (!a.isFile || !b.isFile) return false
+        if (a.length()==b.length() && sameContent(a,b)) return true
+        fun next(input: java.io.BufferedInputStream): Int {
+            val c=input.read()
+            if (c!=13) return c
+            input.mark(1)
+            if (input.read()==10) return 10
+            input.reset()
+            return c
+        }
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                while (true) {
+                    val c=next(x)
+                    if (c!=next(y)) return false
+                    if (c<0) return true
+                }
+            }
+        }
+    }
+
     /** Reserve the recording name atomically before starting the writer. */
     fun reserve(folder: File, stem: String): File? {
         for (n in 1..999) {

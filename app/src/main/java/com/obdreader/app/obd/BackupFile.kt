@@ -146,7 +146,12 @@ object BackupFile {
         },
         "zrv_maint_items" to history(32 * 1024) { raw ->
             val items = Maintenance.parseItems(raw)
-            if (items.all { it.lastDoneOdoKm?.isFinite() != false } && Maintenance.encodeItems(items) == raw) raw else ""
+            // Legacy profiles may contain a subset of intervals. Validate each
+            // supplied line exactly without injecting defaults into the export.
+            val canonical = Maintenance.encodeItems(items).lines().toSet()
+            val lines = raw.lines()
+            if (items.all { it.lastDoneOdoKm?.isFinite() != false } &&
+                lines.distinct().size == lines.size && lines.all { it in canonical }) raw else ""
         },
         "zrv_maint_history" to history(512 * 1024) { raw ->
             val list = Maintenance.parseHistory(raw)
@@ -329,7 +334,7 @@ object BackupFile {
             .filter { (k, v) -> v != null && isBackedUp(k) && (includeVin || k !in VIN_KEYS) }
             .mapNotNull { (k, v) -> check(k, v!!)?.let { Setting(k, it) } }
             .sortedBy { it.key }
-        for (key in listOf("trip_history","zrv_fillups","zrv_fill_revisions","zrv_maint_history")) {
+        for (key in listOf("trip_history","zrv_fillups","zrv_fill_revisions","zrv_maint_items","zrv_maint_history")) {
             if ((settings[key] as? String)?.isNotEmpty() == true && kept.none { it.key == key })
                 throw BadBackup("A historical record exceeds backup limits or could not be validated.")
         }

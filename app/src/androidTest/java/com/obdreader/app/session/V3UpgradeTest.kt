@@ -73,6 +73,27 @@ class V3UpgradeTest {
         assertEquals(2,ZrvStore.maintHistory(prefs).size)
         assertTrue(ZrvStore.maintHistory(prefs).contains(oldService))
         assertEquals(item,ZrvStore.maintItems(prefs).first { it.id == item.id })
+        assertTrue(prefs.edit().putString(AppPrefs.ZRV_MAINT_ITEMS,"id=OIL;km=12345;mo=7;at=500;odo=32000.0").commit())
+        val archive = android.net.Uri.fromFile(File(ctx.cacheDir,"roundtrip.zip"))
+        Backups.write(ctx,archive,false,false)
+        repeat(2) {
+            Backups.restore(ctx,Backups.read(ctx,archive))
+            assertEquals(12345,ZrvStore.maintItems(prefs).first { it.id==com.obdreader.app.obd.Maintenance.ItemId.OIL }.intervalKm)
+            assertEquals(1,TripRepository.read(ctx).size)
+            assertEquals(2,ZrvStore.fillUps(prefs).size)
+        }
+        val owner = prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE,null).orEmpty()
+        val close=org.json.JSONObject().put("trip",next.encode()).put("owner",owner)
+            .put("total","52.0").put("paired","450.0").put("good",false)
+            .put("odo","base=32873.0;at=3000;added=30.0").toString()
+        repeat(2) {
+            assertTrue(prefs.edit().putString("v3_pending_close",close).commit())
+            assertTrue(ZrvStore.recover(ctx))
+            assertTrue(ZrvStore.recover(ctx))
+            assertEquals(2,TripRepository.read(ctx).size)
+            assertEquals(32903.0,ZrvStore.odometer(prefs)!!.currentKm,0.001)
+            assertNull(ZrvStore.dashEstimate(prefs))
+        }
 
     }
 }
