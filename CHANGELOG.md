@@ -1,5 +1,18 @@
 # ZR-V Health changelog
 
+## 3.0.3 Personal
+
+### التحديث للأجهزة المرتبطة بأرشيف المالك
+- ثبّت التحديث فوق 3.0.2 بدون إزالة التطبيق للحفاظ على الربط والتسجيلات. هذه النسخة الشخصية تُفعّل التسجيل التلقائي وحفظ المسار ورفع القراءات مع الموقع ومشاركة الملخصات مرة واحدة عند وجود ربط مكتمل بأرشيف المالك.
+- لا يحتاج الجهاز المرتبط كودًا جديدًا. يظل إذن الموقع الدقيق خاضعًا لأندرويد، ويمكن تغيير الخيارات لاحقًا. إغلاق الاختيار بعد الترقية يظل محفوظًا.
+- رفع تسجيل قديم بضغطة من عارض الرحلة. الرفع التلقائي ينطبق على التسجيلات الجديدة، ولا يرفع الأرشيف القديم دفعة واحدة.
+- التثبيت غير المرتبط لا يفعّل المشاركة تلقائيًا. عند الحاجة للربط يمكن اختيار ملف دعوة صالح بدل كتابة الكود. لا يوجد مفتاح ربط داخل ملف التثبيت.
+
+### Personal build for the owner's paired devices
+- Install over 3.0.2 to keep the existing pairing. This build initializes automatic recording, route saving, full recording uploads with location and trip summaries once for completed owner pairings. Android permissions and later changes to preferences are respected.
+- Single-tap upload for older originals. No bulk upload of existing files. Unpaired installations do not automatically share data. A valid one-time pairing file can replace manual code entry.
+- The signed APK uses the local Gradle option `-PzrPersonal=true`. Ordinary builds leave this option off.
+
 ## 3.0.2
 
 ### أرشيف قراءات الرحلات
