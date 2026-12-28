@@ -444,6 +444,9 @@ internal class TripViewer(private val a: MainActivity) {
             val info=body.label(archiveLabel(file),14)
             if(state!="sent" && state!="pending" && state!="expired") body.row().action(t("رفع التسجيل الأصلي","Upload original recording")) {
                 if(!ArchiveSync.enabled(a)) a.archiveSettings { show(true) }
+                else if (PersonalTrips.active(a)) {
+                    info.text=if(ArchiveSync.enqueue(a,file)) archiveLabel(file) else t("تعذّر الإضافة","Could not queue")
+                }
                 else MaterialAlertDialogBuilder(a).setTitle(t("رفع القراءات؟","Upload readings?"))
                     .setMessage(if(ArchiveSync.gps(a)) t("يشمل المسار المسجل","Includes recorded route") else t("بدون إحداثيات","Without GPS"))
                     .setNegativeButton(android.R.string.cancel,null)

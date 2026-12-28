@@ -39,10 +39,18 @@ internal fun MainActivity.archiveSettings(refresh:()->Unit) {
         layoutDirection=View.LAYOUT_DIRECTION_LTR
         setSingleLine()
     }
-    if (!linked) box.addView(code)
+    if (!linked) {
+        if (com.obdreader.app.session.PersonalTrips.build(this)) box.addView(TextView(this).apply {
+            text=t("النسخة الشخصية: الربط لأول مرة يفعّل التسجيل والمسار والقراءات والموقع والملخصات تلقائيًا. يمكنك تغييرها لاحقًا.",
+                "Personal build: first pairing enables recording, routes, location uploads and summaries. You can change these later.")
+        })
+        box.addView(code)
+    }
     val location=CheckBox(this).apply {
         text=t("إرسال إحداثيات المسار ودقة الموقع عند توفرهما (اختياري)","Include recorded GPS coordinates and accuracy (optional)")
-        isChecked=ArchiveSync.gps(this@archiveSettings)
+        isChecked=ArchiveSync.gps(this@archiveSettings) ||
+            (!linked && com.obdreader.app.session.PersonalTrips.build(this@archiveSettings))
+        if (!linked && com.obdreader.app.session.PersonalTrips.build(this@archiveSettings)) visibility=View.GONE
     }
     box.addView(location)
     val dialog=MaterialAlertDialogBuilder(this)
@@ -53,6 +61,11 @@ internal fun MainActivity.archiveSettings(refresh:()->Unit) {
     if(ArchiveSync.enabled(this)) dialog.setNeutralButton(t("إيقاف الأرشيف","Stop archive")) { _,_ ->
         ArchiveSync.revoke(this)
         refresh()
+    }
+    if (!linked && com.obdreader.app.session.PersonalTrips.build(this) && !ArchiveSync.enabled(this)) {
+        dialog.setNeutralButton(t("اختيار ملف الربط","Choose pairing file")) { _,_ ->
+            pairingFile.launch(arrayOf("text/plain","application/octet-stream"))
+        }
     }
     val shown=dialog.show()
     shown.getButton(-1).setOnClickListener {

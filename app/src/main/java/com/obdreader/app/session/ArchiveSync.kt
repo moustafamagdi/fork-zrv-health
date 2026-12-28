@@ -22,6 +22,11 @@ object ArchiveSync {
     private var active:HttpURLConnection?=null
     private fun prefs(ctx:Context)=AppPrefs.route(ctx)
     fun enabled(ctx:Context)=!Updater.isPrivateBeta(ctx) && prefs(ctx).contains(KEY)
+    internal fun paired(ctx:Context)=enabled(ctx) && !pairing(ctx) && !denied(ctx) &&
+        prefs(ctx).getString(KEY,null)?.matches(Regex("[0-9a-f]{64}"))==true
+    @Synchronized internal fun enablePairedLocation(ctx:Context) {
+        if(paired(ctx)) prefs(ctx).edit().putBoolean(GPS,true).apply()
+    }
     fun gps(ctx:Context)=enabled(ctx) && prefs(ctx).getBoolean(GPS,false)
     fun pairing(ctx:Context)=prefs(ctx).contains(PAIR)
     fun count(ctx:Context)=prefs(ctx).all.count { it.key.startsWith(PREFIX) && it.value.toString().startsWith("pending|") }
@@ -159,6 +164,7 @@ object ArchiveSync {
                     if(key!=p.getString(KEY,null)||invite!=p.getString(PAIR,null)) return true
                     p.edit().remove(PAIR).remove("archive302.denied").commit()
                 }
+                PersonalTrips.initialize(ctx)
             } catch(e:Refused) {
                 if(e.code==403 && invite==p.getString(PAIR,null)) {
                     p.edit().putBoolean("archive302.denied",true).apply()

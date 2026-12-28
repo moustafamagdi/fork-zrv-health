@@ -160,6 +160,10 @@ internal fun MainActivity.connectBluetooth() {
  * this drive's file (for a map in other software and the outline on the drive card).
  */
 internal fun MainActivity.startRecording() {
+    if (com.obdreader.app.session.PersonalTrips.active(this)) {
+        beginRecording(routeSaving())
+        return
+    }
     // "Save route" is its own choice: location allowed for the compass strip doesn't save routes.
     val permitted = com.obdreader.app.session.LocationFeed.permitted(this)
     if (permitted && com.obdreader.app.session.AppPrefs.route(this).getBoolean(com.obdreader.app.session.AppPrefs.ROUTE_YES, false)) { beginRecording(withLocation = true); return }

@@ -27,6 +27,7 @@ val buildNumber = appVersion.split(".").map { it.filter(Char::isDigit).toIntOrNu
 android {
     namespace = "com.obdreader.app"
     compileSdk = 37
+    buildFeatures { resValues = true }
 
     defaultConfig {
         applicationId = "com.moustafamagdi.zrvhealth"
@@ -35,6 +36,7 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = appVersion
+        resValue("bool", "personal_trip_defaults", (project.findProperty("zrPersonal") == "true").toString())
     }
 
     signingConfigs {

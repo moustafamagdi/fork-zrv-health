@@ -256,6 +256,35 @@ open class MainActivity : AppCompatActivity() {
     internal var lastVinChecked = false
     internal var lastCodes: ObdSession.Codes? = null
 
+    internal val pairingFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || !com.obdreader.app.session.PersonalTrips.build(this) ||
+            com.obdreader.app.session.ArchiveSync.paired(this)) return@registerForActivityResult
+        lifecycleScope.launch {
+            val invite = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (uri.scheme != "content") return@runCatching null
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        val bytes=ByteArray(33)
+                        var size=0
+                        while(size < bytes.size) {
+                            val n=stream.read(bytes,size,bytes.size-size)
+                            if(n<=0) break
+                            size+=n
+                        }
+                        com.obdreader.app.session.PersonalTrips.parseInvitation(bytes.copyOf(size))
+                    }
+                }.getOrNull()
+            }
+            if(invite==null || com.obdreader.app.session.ArchiveSync.paired(this@MainActivity) ||
+                !com.obdreader.app.session.ArchiveSync.configure(this@MainActivity,invite,true)) {
+                toast(lt("ملف الربط غير صالح","Invalid pairing file"))
+            } else {
+                bindSharing(findViewById(R.id.telemetryToggleStrip))
+                toast(lt("جاري التحقق من الربط","Verifying pairing"))
+            }
+        }
+    }
+
     internal val prefs by lazy { getSharedPreferences(AppPrefs.FILE, MODE_PRIVATE) }
 
     /** The style this screen is drawn in: the chosen one, or the day or night one with switching on. */
@@ -433,6 +462,7 @@ open class MainActivity : AppCompatActivity() {
             if (old.isNotEmpty()) prefs.edit().apply { old.forEach { remove(it) } }.apply()
         }.start()
         super.onCreate(savedInstanceState)
+        com.obdreader.app.session.PersonalTrips.initialize(this)
         com.obdreader.app.session.CarGarage.prepareOwnership(prefs)
         // While the app is open on screen, the phone doesn't lock, connected or not. Android drops
         // this by itself when the app is minimised, so it never keeps the screen on in the background.
@@ -1330,6 +1360,8 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (com.obdreader.app.session.PersonalTrips.needsLocation(this))
+            routeSettingLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         startStyleWatch()
         runCatching {
             val diag = com.obdreader.app.car.CarDiag.read(this)
