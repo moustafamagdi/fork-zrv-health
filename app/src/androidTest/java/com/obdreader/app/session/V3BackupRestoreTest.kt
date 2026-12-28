@@ -25,7 +25,7 @@ class V3BackupRestoreTest {
         assertEquals("com.moustafamagdi.zrvhealth.v3beta3",ctx.packageName)
         assertNotNull(ctx.packageManager.resolveContentProvider(ctx.packageName+".files",0))
         assertTrue(Updater.isPrivateBeta(ctx))
-        assertFalse(ZrvTelemetry.networkAvailable)
+        assertFalse(ZrvTelemetry.enabled(ctx))
         assertFalse(ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
     }
     private fun verifyData() {

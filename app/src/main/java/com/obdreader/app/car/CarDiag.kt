@@ -24,13 +24,6 @@ object CarDiag {
             val prefs = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val lines = (prefs.getString(KEY, "") ?: "").lines().filter { it.isNotBlank() }
             prefs.edit().putString(KEY, (lines + line).takeLast(MAX_LINES).joinToString("\n")).apply()
-            ZrvTelemetry.recordEvent(
-                ctx.applicationContext, "android_auto",
-                listOf(ZrvTelemetry.Row(
-                    pid = "auto", kind = "android_auto", label = if (error == null) "Session event" else "Session error",
-                    decoded = error?.javaClass?.simpleName,
-                )),
-            )
         }
     }
 

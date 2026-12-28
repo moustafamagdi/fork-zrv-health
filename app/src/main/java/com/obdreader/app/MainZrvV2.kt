@@ -284,7 +284,6 @@ internal fun MainActivity.zrvFillUpDialog() {
                 cal != null -> zt("اتسجلت، والاستهلاك بقى معاير (معامل ${fmt(cal.factor, 2)})","Recorded, and consumption is now calibrated (factor ${fmt(cal.factor, 2)})")
                 else -> zt("اتسجلت التفويلة","Fill-up recorded")
             })
-            com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
             showZrvV2Cards()
         }
 
@@ -308,7 +307,7 @@ internal fun MainActivity.zrvPriceDialog() {
         .setView(zrvForm(price))
     saveForm(builder, { price.validNumber(9999.0, true, true) }) {
             val p = price.num()
-            ZrvStore.setFuelPrice(prefs, p); com.obdreader.app.session.ZrvTelemetry.recordUserData(this); showZrvV2Cards()
+            ZrvStore.setFuelPrice(prefs, p); showZrvV2Cards()
         }
 
 }
@@ -323,7 +322,6 @@ internal fun MainActivity.zrvOdometerDialog() {
     saveForm(builder, { odo.validNumber(9999999.0, true, whole = true) }, { com.obdreader.app.obd.VehicleInput.needsReview(null, odo.num(), ZrvStore.odometer(prefs)?.currentKm) }) {
             val km = requireNotNull(odo.num())
             ZrvStore.setOdometer(prefs, OdometerEstimate(km, System.currentTimeMillis()))
-            com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
             showZrvV2Cards()
         }
 
@@ -460,7 +458,6 @@ internal fun MainActivity.zrvMaintItemDialog(item: Maintenance.Item) {
             return
         }
         if (markDone) toast(zt("اتسجلت: ${item.id.label}","Recorded: ${item.id.label}"))
-        com.obdreader.app.session.ZrvTelemetry.recordUserData(this)
         showZrvV2Cards()
         zrvMaintenanceSheet()
     }

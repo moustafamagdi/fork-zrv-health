@@ -1,5 +1,22 @@
 # ZR-V Health changelog
 
+## 3.0.1
+
+### مزامنة ملخصات الرحلات
+- من الشاشة الرئيسية اضغط «مزامنة ملخصات الرحلات» ثم «تفعيل المزامنة». تحتاج موافقة جديدة حتى لو فعّلت المشاركة في إصدار سابق.
+- يرفع التطبيق ملخصات الرحلات الجديدة والمعلّقة المتوافقة فقط. يشمل الملخص اليوم والمسافة ومدد القيادة والاتصال والتوقف، ومتوسط وأقصى سرعة والوقود التقديري ومدد السخونة المتاحة.
+- المزامنة في اتجاه واحد. تظل ملفات CSV والمسارات والتشخيص الخام ورقم الهيكل وسجلات الدفع على الجهاز. لا توجد استعادة سحابية ولا رفع تلقائي لأرشيف الرحلات السابق.
+- لكل تثبيت مفتاح عشوائي. عند انقطاع الشبكة يبقى الملخص في الانتظار، ويعيد التطبيق المحاولة دون تكرار السجل. الملفات غير المتوافقة تظل محليًا.
+- من «إدارة» يمكنك إعادة المحاولة أو إلغاء الموافقة وحذف المعلّق دون حذف الرحلات. التنظيف اليومي يحذف الملخصات الجديدة الأقدم من 30 يومًا من قاعدة المزامنة.
+- يمكن التحديث مباشرة فوق 3.0.0 دون إزالة التطبيق. لا تغيير على بيانات الخدمة السحابية القديمة.
+
+### Cloud trip summaries
+- Enable one-way uploads from the home screen. A new opt-in is required for new installations and upgrades. No automatic history import or cloud restore.
+- Upload only the UTC day, distance, driving, connection and idle time, average and peak speed, estimated fuel and heat counters. No routes, VIN, CSV files, payment records or raw diagnostics.
+- Device-specific capability, bounded uploads, retry after network failure, duplicate detection and acknowledgement checks. Unsupported legacy files stay on the phone until revocation.
+- Manage retries or revoke consent locally. Revoking discards the upload queue and keeps trips. Daily cleanup removes summaries older than 30 days from the new database.
+- Verified signed upgrade from 3.0.0, fresh installation, offline queue, consent, revocation and synthetic cloud delivery on Android 16.
+
 ## 3.0.0
 
 ### الترقية والرحلات

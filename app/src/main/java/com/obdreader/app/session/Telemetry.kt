@@ -516,24 +516,7 @@ object DriveScorer {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch(Dispatchers.IO) {
             val ctx = appContext ?: return@launch
-            val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "unknown"
             if (ZrvTelemetry.enabled(ctx) && ZrvTelemetry.pendingCount(ctx)>0) TelemetryJob.schedule(ctx)
-            var next = 0L
-            var active = false
-            ObdSession.state.collect { state ->
-                val now = SystemClock.elapsedRealtime()
-                if (active != state.isConnected || now >= next) {
-                    next = now + 1000
-                    active = state.isConnected
-                    if (ZrvTelemetry.enabled(ctx)) {
-                        val current = state.readings.filterKeys { key ->
-                            state.sampledAt[key]?.let { now-it in 0L..15000L } == true
-                        }
-                        ZrvTelemetry.observeLive(ctx, state.copy(readings=current), version,
-                            AppPrefs.savedCar(AppPrefs.of(ctx))?.label)
-                    }
-                }
-            }
         }
         scope.launch {
             var last: ObdSession.Phase? = null

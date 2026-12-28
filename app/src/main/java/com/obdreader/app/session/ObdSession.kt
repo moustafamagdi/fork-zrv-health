@@ -594,7 +594,7 @@ object ObdSession {
 
     /** Upload every data source to the dashboard under the opt-in anonymous ID. */
     private fun telem(kind: String, rows: List<ZrvTelemetry.Row>) {
-        appContext?.let { ZrvTelemetry.recordEvent(it, kind, rows, _state.value) }
+        // Diagnostic payloads are local only.
     }
     private fun moduleRows(results: List<Pair<ModuleScan.Module, ModuleScan.Answer>>, kind: String) =
         results.map { (m, a) -> ZrvTelemetry.Row(m.request, kind, m.name,

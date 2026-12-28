@@ -17,9 +17,6 @@ import com.obdreader.app.session.AppLanguage
 import com.obdreader.app.session.AppPrefs
 import com.obdreader.app.session.Exports
 import com.obdreader.app.session.ObdSession
-import com.obdreader.app.session.ZrvTelemetry
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.obdreader.app.ui.panelBackground
 import com.obdreader.app.ui.themeColor
 import com.obdreader.app.ui.titleTypeface
@@ -210,13 +207,6 @@ internal fun MainActivity.zrvProbeSheet() {
                 val atMs = System.currentTimeMillis()
                 lastLog = ZrvProbe.logText(contextAr, results, atMs)
                 prefs.edit().putString(AppPrefs.ZRV_PROBE_LOG, lastLog).putLong(AppPrefs.ZRV_PROBE_AT, atMs).apply()
-                val telemetryNote = ZrvTelemetry.recordProbeSession(
-                    this@zrvProbeSheet, results, ObdSession.state.value.readings.mapNotNull { (k, v) -> v?.let { k to it } }.toMap(),
-                    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown", AppPrefs.savedCar(prefs)?.label, atMs, ObdSession.state.value)
-                if (telemetryNote != null) {
-                    val (sent, remaining) = withContext(Dispatchers.IO) { ZrvTelemetry.uploadQueued(this@zrvProbeSheet) }
-                    toast(AppLanguage.t("$telemetryNote · اترفع $sent، مستني $remaining","$telemetryNote · uploaded $sent, waiting $remaining"))
-                }
                 shareButton.isEnabled = true
                 copyButton.isEnabled = true
                 showZrvProbeCard()

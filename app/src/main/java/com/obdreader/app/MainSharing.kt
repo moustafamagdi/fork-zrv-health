@@ -1,60 +1,54 @@
 package com.obdreader.app
 
-import android.widget.CheckBox
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.obdreader.app.session.AppLanguage
+import com.obdreader.app.session.TelemetryJob
+import com.obdreader.app.session.Updater
 import com.obdreader.app.session.ZrvTelemetry
 
 internal fun MainActivity.bindSharing(button: TextView) {
-    fun t(ar: String, en: String) = AppLanguage.t(ar, en)
+    fun t(ar: String,en: String) = AppLanguage.t(ar,en)
+    if (Updater.isPrivateBeta(this)) {
+        button.text = t("المزامنة غير متاحة في النسخة التجريبية","Sync unavailable in beta")
+        return
+    }
     fun refresh() {
-        val label = getString(R.string.vehicle_privacy) + " · " + if (!ZrvTelemetry.networkAvailable)
-            t("المشاركة متوقفة مؤقتًا · السجلات على هاتفك", "Sharing paused · Records remain on your phone") +
-                (if (ZrvTelemetry.enabled(this)) "\n" + t("إلغاء الموافقة وحذف المعلّق", "Revoke consent and discard pending") else "")
-        else if (ZrvTelemetry.enabled(this))
-            t("المشاركة مفعّلة · إيقاف وحذف المعلّق", "Sharing on · Stop and discard pending") +
-                "\n" + t("معلّق", "Pending") + " " + ZrvTelemetry.pendingCount(this) +
-                " · " + t("مرفوض", "Rejected") + " " + ZrvTelemetry.rejectedCount(this) +
-                ZrvTelemetry.lastSent(this).takeIf { it > 0 }?.let {
-                    "\n" + t("آخر رفع", "Last sent") + " " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
-                }.orEmpty()
-        else t("المشاركة متوقفة · مراجعة الخيارات", "Sharing off · Review options")
+        val state = when {
+            ZrvTelemetry.enabled(this) -> t("مفعّلة · إدارة","On · Manage")
+            ZrvTelemetry.hasGrant(this) -> t("متوقفة · راجع الموافقة السابقة","Paused · Review previous consent")
+            else -> t("متوقفة · تفعيل","Off · Enable")
+        }
+        val label = t("مزامنة ملخصات الرحلات","Cloud trip summaries") + " · " + state +
+            (if (ZrvTelemetry.hasGrant(this)) "\n" + t("معلّق","Pending") + " " + ZrvTelemetry.pendingCount(this) +
+                " · " + t("محفوظ محليًا فقط","Held locally") + " " + ZrvTelemetry.rejectedCount(this) else "") +
+            ZrvTelemetry.lastSent(this).takeIf { it > 0 }?.let {
+                "\n" + t("آخر رفع","Last upload") + " " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+            }.orEmpty()
         button.text = label
         findViewById<TextView>(R.id.telemetryToggleStrip)?.text = label
     }
-    if (ZrvTelemetry.enabled(this) && ZrvTelemetry.pendingCount(this) > 0)
-        com.obdreader.app.session.TelemetryJob.schedule(this)
+    if (ZrvTelemetry.enabled(this) && ZrvTelemetry.pendingCount(this)>0) TelemetryJob.schedule(this)
     refresh()
     button.minimumHeight = dp(48f).toInt()
     button.isFocusable = true
     button.setOnClickListener {
-        if (ZrvTelemetry.enabled(this)) {
-            ZrvTelemetry.setEnabled(this, false)
-            refresh()
-            toast(t("المشاركة توقفت. البيانات المرسلة سابقًا تظل على الخادم.", "Sharing stopped. Previously sent data remains on the server."))
-            return@setOnClickListener
-        }
-        if (!ZrvTelemetry.networkAvailable) {
-            toast(t("المشاركة عن بُعد غير مفعلة في النسخة التجريبية", "Remote sharing is unavailable in this review build"))
-            return@setOnClickListener
-        }
-        val personal = CheckBox(this).apply {
-            isChecked = false
-            text = t("اختياري · مشاركة ملخصات الرحلات وسجل الوقود والصيانة والتكاليف والعداد",
-                "Optional · Also share trip summaries, fuel and service history, costs and odometer")
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(t("مراجعة المشاركة", "Review data sharing"))
+        refresh()
+        val active = ZrvTelemetry.enabled(this)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(t("مزامنة ملخصات الرحلات","Cloud trip summaries"))
             .setMessage(t(
-                "لتحسين تشخيص هوندا، يتم إرسال القراءات والسرعات وأكواد الأعطال ونتائج الفحص الخام وإعدادات التطبيق وأحداث Android Auto ونوع السيارة والتوقيت بمعرّف عشوائي إلى خادم التطبيق. لا نرسل إحداثيات المسار. لا توجد مدة حذف تلقائي محددة. إيقاف المشاركة يحذف المعلّق فقط ولا يسحب ما تم إرساله.",
-                "To improve Honda diagnostics, the app sends sensor values, speeds, fault codes, raw probe results, settings, Android Auto events, vehicle profile and timestamps to the app server with a random ID. Route coordinates are excluded. No automatic deletion period is specified. Stopping discards pending uploads. It cannot recall data already sent."))
-            .setView(personal)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(t("تفعيل المشاركة", "Enable sharing")) { _, _ ->
-                ZrvTelemetry.setEnabled(this, true, personal.isChecked)
-                refresh()
-                if (!ZrvTelemetry.enabled(this)) toast(t("تعذر حفظ الاختيار", "Could not save choice"))
-            }.show()
+                "ارفع ملخصات الرحلات الجديدة والمعلّقة إلى خادم التطبيق على Cloudflare بمعرّف عشوائي لهذا الجهاز. تشمل اليوم، المسافة، المدد، متوسط وأقصى سرعة، الوقود التقديري ومدد السخونة. لا نرفع المسار أو رقم الهيكل أو الفواتير أو الفحص الخام. الرفع في اتجاه واحد. تُحذف الملخصات بعد 30 يومًا في دورة التنظيف اليومية. الإيقاف يحذف قائمة الانتظار المحلية فقط ويترك رحلاتك على الهاتف.",
+                "Upload new and pending trip summaries to the app’s Cloudflare server with a random device ID. Includes day, distance, durations, average and top speeds, estimated fuel and heat counters. No routes, VIN, receipts or raw diagnostics. One-way upload. Daily cleanup removes summaries older than 30 days. Stopping discards the local queue and keeps your trips."))
+            .setNegativeButton(android.R.string.cancel,null)
+        if (ZrvTelemetry.hasGrant(this)) dialog.setNeutralButton(t("إلغاء وحذف المعلّق","Revoke and discard pending")) { _,_ ->
+            if (!ZrvTelemetry.setEnabled(this,false)) toast(t("تعذّر حفظ الاختيار","Could not save choice"))
+            refresh()
+        }
+        dialog.setPositiveButton(if (active) t("إعادة المحاولة","Retry") else t("تفعيل المزامنة","Enable sync")) { _,_ ->
+            if (active) TelemetryJob.schedule(this)
+            else if (!ZrvTelemetry.setEnabled(this,true)) toast(t("تعذّر حفظ الاختيار","Could not save choice"))
+            refresh()
+        }.show()
     }
 }

@@ -12,6 +12,8 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
 
     @Synchronized fun current() = grant
 
+    @Synchronized fun adopt(id: String) { check(grant == null); grant = id }
+
     @Synchronized fun change(next: String?) {
         grant = next
         runCatching { cancel?.invoke() }
@@ -54,11 +56,14 @@ internal class ConsentQueue(private val directory: File, initial: String?) {
         for (file in pending(token)) {
             if (current() != token) break
             try {
-                if (send(token, file.readText()) && file.delete()) sent++
+                if (!send(token, file.readText())) break
+                if (file.delete()) sent++
+                if (sent >= 10) break
             } catch (_: Rejected) {
                 file.renameTo(File(directory, file.nameWithoutExtension + ".rejected"))
             } catch (_: Exception) {
-                // Preserve an unacknowledged event for retry. Revocation may already have removed it.
+                // Back off on network failures.
+                break
             }
         }
         sent to count()

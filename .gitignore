@@ -25,3 +25,4 @@ keystore.properties
 .env
 .env.*
 dashboard-token.txt
+/.cloudflare/
