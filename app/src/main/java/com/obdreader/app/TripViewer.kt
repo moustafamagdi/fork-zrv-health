@@ -254,6 +254,7 @@ internal class TripViewer(private val a: MainActivity) {
             card.label(describe(plan,files),17,true)
             if (plan.original) card.label((if (file.name in gps) t("بيانات موقع","GPS columns") else t("قراءات فقط","Sensors only")) +
                 "   ·   " + ltr(format(file.length()/1024.0) + " KB"),13)
+            if (plan.original) card.label(archiveLabel(file),13)
             val row = card.row()
             row.action(t("عرض الرحلة","View trip"),2f,true) { open(file,plan) }
             if (plan.original) row.action(t("خيارات","Options")) { a.showDriveActions(file) }
@@ -416,6 +417,17 @@ internal class TripViewer(private val a: MainActivity) {
         }
     }
 
+    private fun archiveLabel(file:File):String {
+        val msg=when(ArchiveSync.status(a,file)) {
+            "sent" -> t("تم استلام كل القراءات","All samples received")
+            "pending" -> t("بانتظار الرفع","Queued")
+            "expired" -> t("انتهت مدة الأرشيف","Archive expired")
+            "invalid" -> t("ملف غير مدعوم أو تغير بعد التسجيل","Unsupported or modified recording")
+            else -> t("على الهاتف فقط","Local only")
+        }
+        return t("القراءات · ","Readings · ")+msg
+    }
+
     private fun review(body: LinearLayout, trip: TripReplay, plan: TripPlan, file: File) {
         val q = TripQuality(trip)
         val status = if (!plan.original) t("عرض محلي معدل","Edited local view") else
@@ -427,6 +439,19 @@ internal class TripViewer(private val a: MainActivity) {
                 else -> t("لا يوجد تأكيد محفوظ","No saved receipt")
             }
         body.label(t("مزامنة الملخص · ","Summary sync · ")+status,14)
+        if (plan.original) {
+            val state=ArchiveSync.status(a,file)
+            val info=body.label(archiveLabel(file),14)
+            if(state!="sent" && state!="pending" && state!="expired") body.row().action(t("رفع التسجيل الأصلي","Upload original recording")) {
+                if(!ArchiveSync.enabled(a)) a.archiveSettings { show(true) }
+                else MaterialAlertDialogBuilder(a).setTitle(t("رفع القراءات؟","Upload readings?"))
+                    .setMessage(if(ArchiveSync.gps(a)) t("يشمل المسار المسجل","Includes recorded route") else t("بدون إحداثيات","Without GPS"))
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(t("رفع","Upload")) { _,_ ->
+                        info.text=if(ArchiveSync.enqueue(a,file)) t("بانتظار الرفع","Queued") else t("تعذّر الإضافة","Could not queue")
+                    }.show()
+            }
+        }
         if (trip.frames.last().litres!=null) {
             body.label(t("وقود الحركة   ","Moving fuel   ")+ltr(format(q.moving,3)+" L")+
                 t("   ·   الوقوف   ","   ·   Stopped   ")+ltr(format(q.stopped,3)+" L"),15,true)

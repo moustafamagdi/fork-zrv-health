@@ -19,7 +19,7 @@ internal fun MainActivity.bindSharing(button: TextView) {
             ZrvTelemetry.hasGrant(this) -> t("متوقفة · راجع الموافقة السابقة","Paused · Review previous consent")
             else -> t("متوقفة · تفعيل","Off · Enable")
         }
-        val label = t("مزامنة ملخصات الرحلات","Cloud trip summaries") + " · " + state +
+        val label = archiveState()+"\n"+t("مزامنة ملخصات الرحلات","Cloud trip summaries") + " · " + state +
             (if (ZrvTelemetry.hasGrant(this)) "\n" + t("معلّق","Pending") + " " + ZrvTelemetry.pendingCount(this) +
                 " · " + t("محفوظ محليًا فقط","Held locally") + " " + ZrvTelemetry.rejectedCount(this) else "") +
             ZrvTelemetry.lastSent(this).takeIf { it > 0 }?.let {
@@ -32,7 +32,7 @@ internal fun MainActivity.bindSharing(button: TextView) {
     refresh()
     button.minimumHeight = dp(48f).toInt()
     button.isFocusable = true
-    button.setOnClickListener {
+    fun summaries() {
         refresh()
         val active = ZrvTelemetry.enabled(this)
         val dialog = MaterialAlertDialogBuilder(this)
@@ -50,5 +50,12 @@ internal fun MainActivity.bindSharing(button: TextView) {
             else if (!ZrvTelemetry.setEnabled(this,true)) toast(t("تعذّر حفظ الاختيار","Could not save choice"))
             refresh()
         }.show()
+    }
+    button.setOnClickListener {
+        refresh()
+        MaterialAlertDialogBuilder(this).setTitle(t("المزامنة السحابية","Cloud sync"))
+            .setItems(arrayOf(archiveState(),t("إدارة ملخصات الرحلات","Manage trip summaries"))) { _,i ->
+                if (i==0) archiveSettings(::refresh) else summaries()
+            }.show()
     }
 }

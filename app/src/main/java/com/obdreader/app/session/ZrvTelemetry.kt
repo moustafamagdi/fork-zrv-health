@@ -48,7 +48,7 @@ object ZrvTelemetry {
             if (q.count() > 0) TelemetryJob.schedule(ctx)
             return true
         }
-        TelemetryJob.cancel(ctx)
+        if (!ArchiveSync.enabled(ctx)) TelemetryJob.cancel(ctx)
         q.change(null)
         p.all.keys.filter { it.startsWith("sync19:") }.forEach { editor.remove(it) }
         return editor.remove(GRANT).remove(KEY).remove(LAST).remove("share_ownership_v2").commit()

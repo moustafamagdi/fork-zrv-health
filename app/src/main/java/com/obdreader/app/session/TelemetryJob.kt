@@ -15,22 +15,26 @@ class TelemetryJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         task = CoroutineScope(Dispatchers.Main).launch {
             val pending = try {
-                withContext(Dispatchers.IO) { ZrvTelemetry.uploadQueued(applicationContext).second }
+                withContext(Dispatchers.IO) {
+                    val summaries = if (ZrvTelemetry.enabled(applicationContext))
+                        ZrvTelemetry.uploadQueued(applicationContext).second else 0
+                    summaries + if (ArchiveSync.drain(applicationContext)) 1 else 0
+                }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { 1 }
-            jobFinished(params, pending > 0 && ZrvTelemetry.enabled(applicationContext))
+            jobFinished(params, pending > 0 && (ZrvTelemetry.enabled(applicationContext) || ArchiveSync.enabled(applicationContext)))
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         task?.cancel()
-        return ZrvTelemetry.enabled(applicationContext)
+        return ZrvTelemetry.enabled(applicationContext) || ArchiveSync.enabled(applicationContext)
     }
 
     companion object {
         private const val ID = 4111
         fun schedule(ctx: Context) {
-            if (!ZrvTelemetry.enabled(ctx)) return
+            if (!ZrvTelemetry.enabled(ctx) && !ArchiveSync.enabled(ctx)) return
             val scheduler = ctx.getSystemService(JobScheduler::class.java) ?: return
             if (scheduler.getPendingJob(ID) != null) return
             scheduler.schedule(JobInfo.Builder(ID, ComponentName(ctx, TelemetryJob::class.java))

@@ -115,6 +115,7 @@ object LogRecorder {
         val located = policy.saveRoute(chosen, LocationFeed.permitted(context)) && LocationFeed.start(context)
         if (located) ObdConnectionService.start(context)
         val started = System.currentTimeMillis()
+        val shareRecording = ArchiveSync.capture(context,ObdSession.state.value.isDemo)
         val startedMono = SystemClock.elapsedRealtime()
         context.getSharedPreferences("trip_edits", 0).edit().putString("car:" + file.name,
             AppPrefs.of(context).getString(com.obdreader.app.obd.CarProfiles.ACTIVE, null)).apply()
@@ -202,6 +203,7 @@ object LogRecorder {
                 // The service was only kept for the route: let it go if the car is disconnected too.
                 if (located && !ObdSession.isActive) ObdConnectionService.stop(context)
                 _active.value = null
+                if (file.isFile) ArchiveSync.closed(context.applicationContext,file,shareRecording)
             }
         }
     }
@@ -516,7 +518,7 @@ object DriveScorer {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch(Dispatchers.IO) {
             val ctx = appContext ?: return@launch
-            if (ZrvTelemetry.enabled(ctx) && ZrvTelemetry.pendingCount(ctx)>0) TelemetryJob.schedule(ctx)
+            if ((ZrvTelemetry.enabled(ctx) && ZrvTelemetry.pendingCount(ctx)>0) || ArchiveSync.pairing(ctx) || ArchiveSync.count(ctx)>0) TelemetryJob.schedule(ctx)
         }
         scope.launch {
             var last: ObdSession.Phase? = null

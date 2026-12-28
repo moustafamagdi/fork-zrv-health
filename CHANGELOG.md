@@ -1,5 +1,22 @@
 # ZR-V Health changelog
 
+## 3.0.2
+
+### أرشيف قراءات الرحلات
+- من الشاشة الرئيسية اضغط «أرشيف القراءات»، ثم اختَر الأرشيف وأدخل كود الربط الخاص بمالك الحساب. رفع التسجيلات اختياري ومستقل عن مشاركة الملخصات. موافقة 3.0.1 لا تفعّل رفع الملفات.
+- بعد الربط تُرفع التسجيلات الجديدة تلقائيًا عند اكتمال التسجيل. يحتفظ التطبيق بملف الهاتف. لرفع تسجيل سابق افتح «رحلاتي» ثم «عرض الرحلة» ثم «رفع التسجيل الأصلي» أسفل ملخص الرحلة. يتطلب الرفع وجود التسجيل الأصلي على الجهاز.
+- يحتفظ الأرشيف بترتيب العينات وتوقيتها ومصادرها وأعمار القراءات المتاحة دون تقليل معدل التسجيل. الحساس غير المقروء يظل فارغًا. لا تستعيد المزامنة عينات مفقودة.
+- الموقع مغلق افتراضيًا. موافقة منفصلة تشمل إحداثيات المسار ودقتها إن كانت مسجلة. إيقاف الموقع لا يسحب الملفات التي سبق إرسالها.
+- ضغط التسجيل وإرساله على أجزاء مع فحص البصمة والاستكمال بعد الانقطاع. تظهر الحالة لكل تسجيل أصلي في قائمة رحلاتي وداخل العارض.
+- تبقى القراءات 90 يومًا من اكتمال الرفع، وملخص الأرشيف 180 يومًا، مع تنظيف يومي. تظل ملخصات 3.0.1 المنفصلة خاضعة لسياسة 30 يومًا. لا يوفّر الأرشيف استعادة للهاتف.
+- تتوقف الرفعات مؤقتًا عند بلوغ السعة. الحد للتسجيل الواحد 12 MiB بعد الضغط، والملفات غير المدعومة تظل محلية. الإيقاف يلغي المعلّق، ويلزم كود جديد لإعادة الربط.
+
+### Full recording archive
+- Explicit owner pairing and separate optional GPS consent. Existing summary opt-in does not enable the archive.
+- Queue completed recordings automatically or select an original from the viewer. Preserve sample order, missing readings, timestamps and sensor provenance. Show upload status in the library and viewer.
+- Resumable compressed chunks with per-part verification, duplicate protection and capacity limits. Recordings up to 12 MiB compressed. Keep originals on the device.
+- Daily cleanup expires samples after 90 days and archive summaries after 180 days. The independent 30-day summary service remains unchanged.
+
 ## 3.0.1
 
 ### مزامنة ملخصات الرحلات
