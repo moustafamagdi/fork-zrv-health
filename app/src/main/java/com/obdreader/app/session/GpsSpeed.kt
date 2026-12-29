@@ -57,6 +57,7 @@ object GpsSpeed {
         _reading.value = _reading.value.copy(factor = factor, samples = id?.let { p.getInt("zrv_gps_speed_samples_v3:$it", 0) } ?: 0)
     }
 
+    internal val measuredAtMs:Long get()=lastGpsMs
     internal fun reliableSpeed(): Double? = _reading.value.takeIf {
         it.running && SystemClock.elapsedRealtime()-lastGpsMs in 0..2000L
     }?.gpsKmh?.takeIf { it in 0.0..300.0 }

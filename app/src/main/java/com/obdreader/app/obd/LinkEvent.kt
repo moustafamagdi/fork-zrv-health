@@ -12,7 +12,9 @@ internal enum class LinkEvent(val code:Int,val ar:String,val en:String) {
     STOP(8,"فصل يدوي","Manual disconnect"),
     ERROR(9,"انتهت محاولات الاتصال","Connection ended"),
     START(10,"بدء الاتصال","Connecting"),
-    CVT_SLOW(11,"قراءة فتيس بطيئة","Slow CVT response");
+    CVT_SLOW(11,"قراءة فتيس بطيئة","Slow CVT response"),
+    MOTION_RETRY(12,"حركة مستمرة بلا رد المحرك · إعادة الاتصال","Motion without engine replies · reconnecting"),
+    MOTION_LIMIT(13,"استمرت الحركة بلا رد · راجع الاتصال عند الوقوف","No engine replies · check connection when parked");
     companion object {
         fun parse(value:String?)=entries.firstOrNull { it.code==value?.toIntOrNull() }
     }

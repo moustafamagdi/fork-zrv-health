@@ -32,7 +32,7 @@ internal object LinkJournal {
         val app=context ?: return
         if(last==type) return
         val now=SystemClock.elapsedRealtime()
-        if(type in listOf(LinkEvent.LATE,LinkEvent.RESET,LinkEvent.LOST,LinkEvent.BLUETOOTH,LinkEvent.IGNITION)) waiting=true
+        if(type in listOf(LinkEvent.MOTION_RETRY,LinkEvent.MOTION_LIMIT,LinkEvent.LATE,LinkEvent.RESET,LinkEvent.LOST,LinkEvent.BLUETOOTH,LinkEvent.IGNITION)) waiting=true
         if(type==LinkEvent.RESUMED) {
             waiting=false
             restoredAt=now
@@ -41,7 +41,10 @@ internal object LinkJournal {
         sink?.let { if(it.size<128) it.add(Mark(now,type)) }
         val record=System.currentTimeMillis().toString()+" "+type.name
         val recent=(history(app).lines().filter { it.isNotBlank() }.takeLast(95)+record).joinToString("\n")
-        AppPrefs.route(app).edit().putString(HISTORY,recent).apply()
+        val edit=AppPrefs.route(app).edit().putString(HISTORY,recent)
+        if(type==LinkEvent.MOTION_RETRY || type==LinkEvent.MOTION_LIMIT || type==LinkEvent.RESET) {
+            if(!edit.commit()) android.util.Log.w("EngineLink","Could not persist recovery event")
+        } else edit.apply()
     }
     fun update(now:Long,age:Long?,late:Boolean) {
         if(age!=null) lastCore=now-age

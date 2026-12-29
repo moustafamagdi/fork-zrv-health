@@ -24,6 +24,7 @@ import com.obdreader.app.obd.ElmClient
 import com.obdreader.app.obd.ModuleScan
 import com.obdreader.app.obd.IgnitionOffException
 import com.obdreader.app.obd.EngineLink
+import com.obdreader.app.obd.MotionRecovery
 import com.obdreader.app.obd.LinkEvent
 import com.obdreader.app.obd.IgnitionWait
 import com.obdreader.app.obd.IgnitionWatch
@@ -337,13 +338,48 @@ object ObdSession {
                         }
                     },
                 )
+                val motion=MotionRecovery()
                 val result = loop.run(
                     t,
                     session = { link, connected ->
-                        runConnection(app, recorder?.let { RecordingTransport(link, it) } ?: link, isDemo) {
-                            connected()
-                            if (first) onConnected?.invoke()
-                            first = false
+                        kotlinx.coroutines.coroutineScope {
+                            var monitor:Job?=null
+                            try {
+                                runConnection(app, recorder?.let { RecordingTransport(link, it) } ?: link, isDemo,motion) {
+                                    connected()
+                                    motion.opened(SystemClock.elapsedRealtime())
+                                    if(!isDemo) monitor=launch {
+                                        motion.watch(
+                                            now=SystemClock::elapsedRealtime,
+                                            enabled={ isCurrent() && AppPrefs.autoReconnect(prefs) &&
+                                                !hondaProbeActive && !addressScanActive },
+                                            speed=GpsSpeed::reliableSpeed,
+                                            fixAt={ GpsSpeed.measuredAtMs },
+                                            report={ event ->
+                                                LinkJournal.mark(event)
+                                                if(event==LinkEvent.MOTION_LIMIT)
+                                                    _state.update { it.copy(title="Motion retry limit",linkDelayed=true) }
+                                            },
+                                            close={
+                                                cvtPace.suspendProbe(SystemClock.elapsedRealtime())
+                                                link.close()
+                                            },
+                                            onMotion={ moving ->
+                                                _state.update { current ->
+                                                    if(current.phase==Phase.WAITING &&
+                                                        current.title in setOf("Ignition off","Motion without replies","Motion retry limit"))
+                                                        current.copy(title=if(moving) "Motion without replies" else "Ignition off",
+                                                            readings=emptyMap(),sampledAt=emptyMap(),sampleSource=emptyMap(),
+                                                            detail=if(moving) "Checking the adapter" else "Waiting for the car")
+                                                    else current
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (first) onConnected?.invoke()
+                                    first = false
+                                }
+                            } finally { monitor?.cancel() }
                         }
                     },
                     close = { link ->
@@ -388,7 +424,7 @@ object ObdSession {
     private class NotAnAdapter(message: String) : Exception(message)
 
     /** Opens [t], finds the car's protocol and polls until the link drops. Waits out ignition-off periods. */
-    private suspend fun runConnection(app: Context, t: ObdTransport, isDemo: Boolean, onConnected: () -> Unit) {
+    private suspend fun runConnection(app: Context, t: ObdTransport, isDemo: Boolean, motion:MotionRecovery, onConnected: () -> Unit) {
         val prefs = AppPrefs.of(app)
         transport = t
         val c = ElmClient(t) { line -> appendLog(line) }
@@ -486,7 +522,7 @@ object ObdSession {
                             val waitingBefore=LinkJournal.waiting
                             LinkJournal.update(now,link.age(now),link.delayed(now))
                             if(LinkJournal.waiting!=waitingBefore) _state.update { it.copy(linkDelayed=LinkJournal.waiting) }
-                            if(link.restart(now) && AppPrefs.autoReconnect(prefs)) {
+                            if(link.restart(now) && (!motion.moving || link.moving(now)) && AppPrefs.autoReconnect(prefs)) {
                                 appendLog("= Engine replies stalled, restarting adapter")
                                 cvtPace.suspendProbe(now)
                                 LinkJournal.mark(LinkEvent.RESET)
@@ -495,7 +531,7 @@ object ObdSession {
                             }
                         }
                     }
-                    try { pollLoop(c, pids, extras,link) } finally { watchdog.cancel() }
+                    try { pollLoop(c, pids, extras,link,motion) } finally { watchdog.cancel() }
                 }
             } catch (e: IgnitionOffException) {
                 // The adapter is still there; the car has gone to sleep. Read the battery from the
@@ -504,7 +540,7 @@ object ObdSession {
                 // and carry straight on when it is.
                 if (isDemo || !AppPrefs.autoReconnect(prefs)) throw IOException("The car stopped answering. Is the ignition off?")
                 LinkJournal.mark(LinkEvent.IGNITION)
-                waitIgnitionOff(c, prefs)
+                waitIgnitionOff(c, prefs,motion)
                 _state.update(connected)
             }
         }
@@ -515,7 +551,7 @@ object ObdSession {
      * from the adapter's own reading, keep an overnight record of it if the user switched that on,
      * and return as soon as the car answers again.
      */
-    private suspend fun waitIgnitionOff(c: ElmClient, prefs: android.content.SharedPreferences) {
+    private suspend fun waitIgnitionOff(c: ElmClient, prefs: android.content.SharedPreferences,motion:MotionRecovery) {
         val offAt = System.currentTimeMillis()
         val watching = AppPrefs.batteryWatch(prefs)
         val limit = if (watching) ReconnectPolicy.WATCH_GIVE_UP_AFTER_MS else ReconnectPolicy.GIVE_UP_AFTER_MS
@@ -531,6 +567,7 @@ object ObdSession {
             readVoltage = { c.readVoltage() },
             carAwake = { c.probe() },
             onVoltage = { v, now ->
+                if(motion.moving) return@IgnitionWait
                 batteryWatch.update(now, v, 0.0) // the engine is off: these are resting readings
                 val settling = System.currentTimeMillis() - offAt < com.obdreader.app.obd.BatteryRest.SETTLE_MS
                 val text = "Battery " + com.obdreader.app.obd.BatteryRest.describe(v) +
@@ -1279,7 +1316,7 @@ object ObdSession {
      * rest take turns, a request's worth on every slow turn, so they don't slow the Dashboard down.
      */
     val replies = com.obdreader.app.obd.ReplyWindow()
-    private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid>,link:EngineLink) {
+    private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid>,link:EngineLink,motion:MotionRecovery) {
         c.strictLiveSources = true
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
@@ -1316,6 +1353,7 @@ object ObdSession {
                         val at=now()
                         received[key]=at
                         link.reply(key,value,at)
+                        if(key=="0C" || key=="0D") motion.engineReply(at)
                     }
                     return super.put(key,value)
                 }
@@ -1381,12 +1419,13 @@ object ObdSession {
             // never answers, and that mustn't look like the ignition going off.
             link.completed(now())
             if (wanted.any { it !in extras } && watch.cycle(answered, asked)) {
-                if(link.moving(now())) {
+                if(motion.moving && !link.moving(now())) {
+                    watch.reset()
+                } else if(link.moving(now())) {
                     cvtPace.suspendProbe(now())
                     LinkJournal.mark(LinkEvent.RESET)
                     throw IOException("Engine replies lost during movement")
-                }
-                throw IgnitionOffException()
+                } else throw IgnitionOffException()
             }
 
             // Charging status from the latest voltage and engine speed (held steady by the watch).

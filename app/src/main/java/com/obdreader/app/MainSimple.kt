@@ -249,6 +249,10 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val icon = if (ready.state == ReadyToDrive.State.WARNING) "⚠ " else ""
             val status = when {
                 current.phase == ObdSession.Phase.IDLE -> st("اختر محولاً أو جرّب رحلة", "Choose adapter or preview a drive")
+                current.title=="Motion retry limit" && current.linkDelayed && ready.state!=ReadyToDrive.State.WARNING ->
+                    st("تعذر الاتصال · راجع القطعة عند الوقوف","Check adapter when parked")
+                current.phase==ObdSession.Phase.WAITING && current.title=="Motion without replies" ->
+                    st("حركة بدون رد من المحرك · فحص الاتصال","Motion without engine data · Checking link")
                 current.phase==ObdSession.Phase.WAITING && current.title=="Bluetooth off" -> st("البلوتوث غير متاح","Bluetooth unavailable")
                 current.phase==ObdSession.Phase.WAITING && current.title=="Ignition off" -> st("انتظار رد السيارة","Waiting for vehicle")
                 !current.isConnected && com.obdreader.app.session.LinkJournal.waiting &&

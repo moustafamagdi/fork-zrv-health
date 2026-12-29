@@ -615,6 +615,10 @@ object DriveScorer {
                     ignitionWait=s.title=="Ignition off"
                     offSince = System.currentTimeMillis()
                 }
+                if(s.phase==ObdSession.Phase.WAITING) {
+                    if(!ignitionWait && s.title=="Ignition off") offSince=System.currentTimeMillis()
+                    ignitionWait=s.title=="Ignition off"
+                }
                 // The drive ends when the connection closes (Disconnect, or the car stayed off).
                 val wasOn = last == ObdSession.Phase.CONNECTED || last == ObdSession.Phase.WAITING
                 if ((wasOn || offSince!=null) && (s.phase == ObdSession.Phase.IDLE || s.phase == ObdSession.Phase.ERROR)) {

@@ -19,6 +19,8 @@ The optional numeric Link event column travels inside the existing compressed CS
 | 9 | Retry loop ended |
 | 10 | Start of local session |
 | 11 | Slow transmission request |
+| 12 | Sustained motion with no engine replies, reconnect requested |
+| 13 | Motion-triggered retry limit reached |
 
 These are application observations. They do not establish a physical cause. Raw adapter commands, exception messages, adapter identity and the local diagnostic history are excluded from automatic upload. The local history is limited to 96 timestamped codes.
 
