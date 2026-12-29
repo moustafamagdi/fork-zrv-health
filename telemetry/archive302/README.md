@@ -2,6 +2,26 @@
 
 Use a dedicated D1 database for each environment. Never run schema.sql against the legacy telemetry or summary service. The app sends validated CSV projections with per-device consent. Version 3.0.4 adds best-effort checkpoints for paired devices. Consent does not import the archive. A single prior recording can be queued from its viewer. An interrupted recording is checked on the next app launch and queued under the original grant. An invalid or truncated recording may need manual recovery. Checkpoints are independent CSV slices with an extra Checkpoint column containing the recording start in milliseconds. Exclude these rows from trip counts. The raw list includes both forms. Use the recovery tool for complete drives. Do not remove or edit originals while pending. Retry after network interruption uses the committed contiguous prefix. If the file is changed or unsupported the local recording is retained.
 
+## Connection diagnostics from 3.0.5
+
+The optional numeric Link event column travels inside the existing compressed CSV projection. An event has a timestamp and elapsed seconds but no sensor values or coordinates. Exclude rows with a nonempty Link event from sample, gap and fuel calculations. Count them for archive integrity only. The archive samples field counts all CSV body rows. Earlier archives without this column still work. A checkpoint remains a slice of a recording.
+
+| Code | Observation |
+| --- | --- |
+| 1 | Core data delayed |
+| 2 | Engine link reinitialization requested |
+| 3 | Retry wait |
+| 4 | Adapter unavailable during retry |
+| 5 | Waiting for ignition response |
+| 6 | Fresh core readings resumed |
+| 7 | Engine verification after CVT failed |
+| 8 | Manual disconnect |
+| 9 | Retry loop ended |
+| 10 | Start of local session |
+| 11 | Slow transmission request |
+
+These are application observations. They do not establish a physical cause. Raw adapter commands, exception messages, adapter identity and the local diagnostic history are excluded from automatic upload. The local history is limited to 96 timestamped codes.
+
 ## Owner recovery from 3.0.4
 
 Run PowerShell 7 with the read-only cf profile on the owner computer. Select a private output directory outside Git. The command creates a new file and refuses overwrite.

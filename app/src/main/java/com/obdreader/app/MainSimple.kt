@@ -249,6 +249,10 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
             val icon = if (ready.state == ReadyToDrive.State.WARNING) "⚠ " else ""
             val status = when {
                 current.phase == ObdSession.Phase.IDLE -> st("اختر محولاً أو جرّب رحلة", "Choose adapter or preview a drive")
+                current.phase==ObdSession.Phase.WAITING && current.title=="Bluetooth off" -> st("البلوتوث غير متاح","Bluetooth unavailable")
+                current.phase==ObdSession.Phase.WAITING && current.title=="Ignition off" -> st("انتظار رد السيارة","Waiting for vehicle")
+                !current.isConnected && com.obdreader.app.session.LinkJournal.waiting &&
+                    current.phase!=ObdSession.Phase.ERROR -> st("انقطع الاتصال · إعادة المحاولة تلقائيًا","Connection lost · Reconnecting")
                 !current.isConnected -> current.title
                 ready.state == ReadyToDrive.State.WARNING -> icon + st(ready.reasonAr, ready.reasonEn)
                 rpm == null -> st("المحول متصل · في انتظار بيانات المحرك", "Adapter connected · Waiting for engine data")
@@ -263,7 +267,10 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                     st("الثبات","Stable")+" "+startupIdle.stableMs()/100/10.0+" / 2 s\n"+
                     "\u2066"+initial.toInt()+" → "+rpm.toInt()+" RPM  (Δ "+(rpm-initial).toInt()+")  ≤ 1000\u2069"
             } else ""
-            if (readyCard.text != display+timer) readyCard.text = display+timer
+            val health=if(current.isConnected && !current.isDemo)
+                com.obdreader.app.session.LinkJournal.status(now)?.let { "\n"+it }.orEmpty() else ""
+            val content=display+timer+health
+            if (readyCard.text != content) readyCard.text = content
             delay(500)
         }
     }

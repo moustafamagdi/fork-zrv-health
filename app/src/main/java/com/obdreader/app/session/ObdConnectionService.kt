@@ -54,13 +54,15 @@ class ObdConnectionService : Service() {
         running = true
 
         scope.launch {
+            var previousDelay=false
             ObdSession.state.collect { s ->
                 // Nothing left to keep running (disconnected, not recording a route): stop, rather
                 // than leave a "Disconnected" notification behind that the app no longer owns.
                 if (idle()) { finish(); return@collect }
                 // Refresh at most every 2 seconds, plus whenever the connection state changes.
                 val now = SystemClock.elapsedRealtime()
-                if (s.phase != lastPhase || now - lastUpdate > 2000) {
+                if (s.phase != lastPhase || s.linkDelayed!=previousDelay || now - lastUpdate > 2000) {
+                    previousDelay=s.linkDelayed
                     lastPhase = s.phase
                     lastUpdate = now
                     getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, build(s))
@@ -138,7 +140,7 @@ class ObdConnectionService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(s.title)
-            .setContentText(if (s.isConnected) liveSummary(s) else s.detail)
+            .setContentText(if (s.isConnected) LinkJournal.status(SystemClock.elapsedRealtime())?.takeIf { LinkJournal.waiting || SystemClock.elapsedRealtime()-LinkJournal.restoredAt in 0L..6000L } ?: liveSummary(s) else s.detail)
             .setContentIntent(open)
             .addAction(R.drawable.ic_close, "Disconnect", stop)
             .setOngoing(true)

@@ -15,7 +15,7 @@ internal object RecordingArchive {
         "Engine load (%)","Coolant (°C)","Coolant (C)","Intake air (°C)","Manifold pressure (kPa)",
         "MAF airflow (g/s)","Timing advance (°)","Fuel level (%)","Ambient air (°C)","Oil temp (°C)",
         "Oil temp (C)","Boost (kPa)","Battery (V)","Forward g (g)","Sideways g (g)","CVT temperature (C)",
-        "Estimated fuel (L/h)","Part","Checkpoint")
+        "Estimated fuel (L/h)","Part","Checkpoint","Link event")
     private val location = setOf("Latitude","Longitude","Location accuracy (m)")
     private val provenance = Regex("(Age ms|Source) ([A-F0-9]{2}|BOOST|VOLT|GLON|GLAT|CVT|FLOW)")
     private val source = Regex("ECU:[A-Fa-f0-9]{3,8}:[A-F0-9]{2}|ECU_UNIDENTIFIED:[A-Z0-9_]{2,12}|PHONE:(GLON|GLAT)|HONDA_UDS:222301_INFERRED|ESTIMATED:MAF|ESTIMATED:MAP-BARO|ADAPTER:ATRV")
@@ -65,6 +65,7 @@ internal object RecordingArchive {
                             val n=v.toDouble()
                             require(n.isFinite())
                             when (header[i]) {
+                                "Link event" -> require(LinkEvent.parse(v)!=null)
                                 "Seconds" -> duration=maxOf(duration,n)
                                 "Engine RPM","Engine RPM (rpm)" -> {sum+=n;count++}
                                 "Coolant (C)","Coolant (°C)" -> coolant=maxOf(coolant?:n,n)

@@ -4,6 +4,7 @@ import java.io.Writer
 import kotlin.math.*
 
 class TripReplay private constructor(val frames: List<Frame>) {
+    internal val linkEvents=mutableListOf<Pair<Double,LinkEvent>>()
     data class Frame(val time: Double, val speed: Double?, val rpm: Double?, val coolant: Double?,
                      val cvt: Double?, val flow: Double?, val fix: Pair<Double, Double>?, val litres: Double?,
                      val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time,
@@ -198,6 +199,8 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val cvt = col("CVT temperature")
             val oil = col("Oil temp")
             val section = titles.indexOf("Part")
+            val link=titles.indexOf("Link event")
+            val events=mutableListOf<Pair<Double,LinkEvent>>()
             val rate = col("Fuel rate")
             val estimated = col("Estimated fuel")
             val maf = col("MAF airflow")
@@ -207,7 +210,7 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val speedAge = titles.indexOf("Age ms 0D")
             val lambda = titles.indexOfFirst { it.contains("lambda") }
             val fields = titles.indices.filter { j ->
-                j !in listOf(0,seconds,speed,rpm,coolant,cvt,oil,estimated,section) &&
+                j !in listOf(0,link,seconds,speed,rpm,coolant,cvt,oil,estimated,section) &&
                     !titles[j].startsWith("Age ms ") && !titles[j].startsWith("Lat") &&
                     !titles[j].startsWith("Long") && !titles[j].startsWith("Location")
             }.take(63)
@@ -222,6 +225,10 @@ class TripReplay private constructor(val frames: List<Frame>) {
                     val cells = if ('"' in line) DriveTrack.splitCsv(line) else line.split(',')
                     fun num(j: Int) = cells.getOrNull(j)?.toDoubleOrNull()?.takeIf { it.isFinite() }
                     val coarse = num(seconds)?.takeIf { it in 0.0..604800.0 } ?: continue
+                    if(link>=0 && !cells.getOrNull(link).isNullOrBlank()) {
+                        if(events.size<512) LinkEvent.parse(cells[link])?.let { events.add(coarse to it) }
+                        continue
+                    }
                     val time = precise(cells.first(),coarse)
                     val prev = rows.lastOrNull()
                     val part = (num(section)?.toInt() ?: 1) - 1
@@ -239,7 +246,7 @@ class TripReplay private constructor(val frames: List<Frame>) {
                         speedAge=num(speedAge)?.takeIf { it in 0.0..60000.0 }?.toLong()))
                 }
             }
-            return if (rows.isEmpty()) null else TripReplay(rows)
+            return if (rows.isEmpty()) null else TripReplay(rows).also { it.linkEvents.addAll(events) }
         }
     }
 }

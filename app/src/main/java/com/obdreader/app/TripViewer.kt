@@ -147,6 +147,17 @@ internal class TripViewer(private val a: MainActivity) {
                 "\n"+t("وقت ارتفاع الحرارة بالثواني · التبريد ","High temperature seconds · coolant ")+week.coolantHot+
                 "   CVT "+(if(week.cvtSeconds>0) week.cvtHot.toString() else "—"))
         }
+        val history=LinkJournal.history(a).lines().mapNotNull { line ->
+            val ms=line.substringBefore(' ').toLongOrNull() ?: return@mapNotNull null
+            val event=LinkEvent.entries.firstOrNull { it.name==line.substringAfter(' ') } ?: return@mapNotNull null
+            val stamp=java.text.SimpleDateFormat("dd/MM HH:mm:ss",Locale.US).format(java.util.Date(ms))
+            ltr(stamp)+"   "+t(event.ar,event.en)
+        }
+        if(history.isNotEmpty()) body.row().action(t("سجل الاتصال الأخير","Recent connection history")) {
+            MaterialAlertDialogBuilder(a).setTitle(t("أحداث الاتصال","Connection events"))
+                .setMessage(history.asReversed().take(32).joinToString("\n"))
+                .setPositiveButton(android.R.string.ok,null).show()
+        }
         body.row().action(t("استرجاع أرشيف Cloudflare من ZIP","Restore Cloudflare ZIP")) {
             if (ObdSession.isActive || LogRecorder.active.value!=null) a.toast(a.getString(R.string.restore_disconnect_first))
             else a.cloudRestoreLauncher.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
@@ -466,8 +477,14 @@ internal class TripViewer(private val a: MainActivity) {
             body.label(ltr(clock(at)+"  →  "+clock(at+dt)+"  ·  "+format(dt,1)+" s"),14)
         }
         if(plan.original) {
+            if(trip.linkEvents.isNotEmpty()) {
+                body.label(t("أحداث الاتصال","Connection events")+" · "+trip.linkEvents.size,16,true)
+                body.label(trip.linkEvents.takeLast(12).joinToString("\n") { (seconds,event) ->
+                    ltr(clock((seconds-trip.start).coerceAtLeast(0.0)))+"   "+t(event.ar,event.en)
+                },14)
+            }
             val events=File(file.path+".events")
-            if(events.isFile) {
+            if(events.isFile && trip.linkEvents.isEmpty()) {
                 val reasons=mapOf("BLUETOOTH" to t("البلوتوث مقفول","Bluetooth off"),"LINK" to t("انقطاع الاتصال","Link interrupted"),
                     "IGNITION" to t("انتظار تشغيل السيارة","Waiting for ignition"),
                     "CONNECTED" to t("متصل","Connected"),"ERROR" to t("خطأ اتصال","Connection error"),

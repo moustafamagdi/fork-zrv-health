@@ -134,12 +134,25 @@ object LogRecorder {
         job = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val out: BufferedWriter = file.bufferedWriter()
             val recording = coroutineContext[Job]
+            val marks=java.util.concurrent.ConcurrentLinkedQueue<LinkJournal.Mark>()
+            val eventClock=SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS",Locale.US)
+            fun flushEvents() {
+                while(true) {
+                    val mark=marks.poll() ?: return
+                    val ms=(mark.at-startedMono).coerceAtLeast(0)
+                    out.write(eventClock.format(Date(started+ms))+","+String.format(Locale.US,"%.3f",ms/1000.0)+
+                        ",".repeat(keys.size*3+1)+mark.type.code+(if(located) ",,," else ""))
+                    out.newLine()
+                    out.flush()
+                }
+            }
             try {
                 out.write("Time,Seconds," + columns.joinToString(",") { csv(it.second) } + ",CVT temperature (C),Estimated fuel (L/h)," + keys.joinToString(",") { "Age ms " + it } + "," +
-                    keys.joinToString(",") { "Source " + it } + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
+                    keys.joinToString(",") { "Source " + it } + ",Link event" + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
                 out.flush()
                 var offset = file.length()
+                LinkJournal.attach(marks)
                 val temperature = launch { ObdSession.dashboardCvt.collect { } }
                 val listener = launch {
                     ObdSession.samples.collect { s -> if (ObdSession.isCurrentSample(s)) synchronized(latest) {
@@ -171,6 +184,7 @@ object LogRecorder {
                 var rows = 0
                 while (isActive) {
                     delay(ROW_MS)
+                    if(rows>0) flushEvents()
                     val mono = SystemClock.elapsedRealtime()
                     val row = synchronized(latest) {
                         val state = ObdSession.state.value
@@ -208,6 +222,7 @@ object LogRecorder {
                     }
                     out.write("," + row.joinToString(",") { it?.age(mono)?.toString() ?: "" })
                     out.write("," + row.joinToString(",") { it?.source?.let { csv(it) } ?: "" })
+                    out.write(",") // Link event is populated only on separate non-sample rows.
                     if (located) {
                         // Blank when there's no recent fix, never an old position.
                         val fix = if (AppPrefs.route(context).getBoolean(AppPrefs.ROUTE_YES, false))
@@ -226,6 +241,8 @@ object LogRecorder {
                 }
                 temperature.cancel(); listener.cancel(); stop.cancel()
             } finally {
+                LinkJournal.detach(marks)
+                if ((_active.value?.rows ?: 0)>0) flushEvents()
                 out.flush()
                 out.close()
                 // Nothing was recorded (never connected): don't leave an empty file behind.
@@ -437,6 +454,8 @@ object Exports {
             appendLine("State: ${s.title}. ${s.detail}")
             s.summary?.let { appendLine("Adapter and protocol: $it") }
             appendLine()
+            appendLine("Recent connection events (epoch ms, locally retained)")
+            appendLine(LinkJournal.history(context))
             lines.forEach { appendLine(it) }
         }
         return exportFile(context, "OBD2Reader_adapter_log.txt").apply { writeText(text) }
@@ -485,6 +504,7 @@ object DriveScorer {
     private var sampleLossStart = 0L
     private var tripEnded = true
     /** When the ignition went off during this drive with the adapter still connected, while it's off. */
+    private var ignitionWait=false
     private var offSince: Long? = null
     private var appContext: Context? = null
 
@@ -592,11 +612,12 @@ object DriveScorer {
                     latest.clear(); times.clear(); _liveFuel.value = null
                 }
                 if (s.phase == ObdSession.Phase.WAITING && offSince == null && last == ObdSession.Phase.CONNECTED) {
+                    ignitionWait=s.title=="Ignition off"
                     offSince = System.currentTimeMillis()
                 }
                 // The drive ends when the connection closes (Disconnect, or the car stayed off).
                 val wasOn = last == ObdSession.Phase.CONNECTED || last == ObdSession.Phase.WAITING
-                if (wasOn && (s.phase == ObdSession.Phase.IDLE || s.phase == ObdSession.Phase.ERROR)) {
+                if ((wasOn || offSince!=null) && (s.phase == ObdSession.Phase.IDLE || s.phase == ObdSession.Phase.ERROR)) {
                     endTrip(offSince ?: System.currentTimeMillis())
                     offSince = null
                 }
@@ -610,7 +631,7 @@ object DriveScorer {
             while (true) {
                 kotlinx.coroutines.delay(15_000)
                 val off = offSince ?: continue
-                if (!tripEnded && com.obdreader.app.obd.TripRules.endedByIgnitionOff(off, System.currentTimeMillis())) endTrip(off)
+                if (ignitionWait && !tripEnded && com.obdreader.app.obd.TripRules.endedByIgnitionOff(off, System.currentTimeMillis())) endTrip(off)
             }
         }
         scope.launch {

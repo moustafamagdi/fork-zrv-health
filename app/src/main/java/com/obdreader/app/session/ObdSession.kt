@@ -1,6 +1,5 @@
 package com.obdreader.app.session
 
-import kotlinx.coroutines.flow.stateIn
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -24,6 +23,8 @@ import com.obdreader.app.obd.ReplyRecorder
 import com.obdreader.app.obd.ElmClient
 import com.obdreader.app.obd.ModuleScan
 import com.obdreader.app.obd.IgnitionOffException
+import com.obdreader.app.obd.EngineLink
+import com.obdreader.app.obd.LinkEvent
 import com.obdreader.app.obd.IgnitionWait
 import com.obdreader.app.obd.IgnitionWatch
 import com.obdreader.app.obd.LiveReads
@@ -92,6 +93,7 @@ object ObdSession {
 
     data class State(
         val phase: Phase = Phase.IDLE,
+        val linkDelayed:Boolean=false,
         val title: String = AppLanguage.t("غير متصل","Not connected"),
         val detail: String = IDLE_HINT,
         val adapterName: String? = null,
@@ -207,40 +209,41 @@ object ObdSession {
     private var generation = 0
 
     data class CvtSample(val connection: Int, val time: Long, val degrees: Double, val source: ElmClient)
-    val dashboardCvt by lazy {
-        kotlinx.coroutines.flow.flow<CvtSample?> {
-            var previous: ElmClient? = null
-            var blocked = false
-            var attempt = 1
-            while (true) {
-                val id = generation
-                val c = client
-                if (c !== previous) {
-                    previous = c
-                    blocked = false
-                    attempt = 1
-                }
-                val make = carMake(appContext)
-                if (c == null || !state.value.isConnected || state.value.isDemo || blocked ||
-                    hondaProbeActive || addressScanActive ||
-                    !(make.isNullOrBlank() || make.equals("Honda", true) || make == "هوندا")) {
-                    emit(null)
-                    delay(1000)
-                    continue
-                }
-                val reply = try {
-                    com.obdreader.app.obd.ZrvCvt.read(state.value.protocolCode, carIs29Bit(), attempt, c::sequence)
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-                blocked = reply?.refused == true
-                attempt = if (reply?.retry == true) attempt % 3 + 1 else 1
-                emit(reply?.degrees?.let { CvtSample(id, SystemClock.elapsedRealtime(), it, c) })
-                val wait = if (reply?.degrees != null) 9 else if (attempt > 1) 5 else 30
-                for (second in 1..wait) {
-                    delay(1000)
-                    if (client !== c || !state.value.isConnected) break
-                }
-            }
-        }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(0, 0), null)
+    private val cvtFeed=MutableStateFlow<CvtSample?>(null)
+    val dashboardCvt=cvtFeed.asStateFlow()
+    private var cvtPace=com.obdreader.app.obd.CvtPace()
+
+    // Serialize with normal polling. The first request after restoring the header must
+    // reach the engine before another manufacturer request is permitted.
+    private suspend fun pollCvt(c:ElmClient,link:EngineLink,pids:List<Pid>,roundStart:Long) {
+        val now=SystemClock.elapsedRealtime()
+        if(cvtFeed.subscriptionCount.value==0 || hondaProbeActive || addressScanActive ||
+            state.value.isDemo || client!==c || !state.value.isConnected ||
+            !cvtPace.allowed(now,link.age(now),now-roundStart)) return
+        val make=carMake(appContext)
+        if(!(make.isNullOrBlank() || make.equals("Honda",true) || make=="هوندا")) return
+        val rpm=pids.firstOrNull { it.hex=="0C" } ?: return
+        if(state.value.freshReading("0C",now,2500)==null || state.value.freshReading("0D",now,2500)==null) return
+        val reply=try {
+            com.obdreader.app.obd.ZrvCvt.read(state.value.protocolCode,carIs29Bit(),cvtPace.attempt,c::sequence)
+        } catch(e:CancellationException) { throw e } catch(_:AdapterTimeoutException) { null }
+        val measured=SystemClock.elapsedRealtime()
+        val engine=try { c.readPid(rpm) } catch(_:AdapterTimeoutException) { null }
+        val at=SystemClock.elapsedRealtime()
+        if(client!==c || !state.value.isConnected) return
+        cvtPace.finish(at,at-now,reply,engine!=null)
+        if(engine==null) LinkJournal.mark(LinkEvent.CVT_PAUSED)
+        else if(at-now>=3000) LinkJournal.mark(LinkEvent.CVT_SLOW)
+        cvtFeed.value=reply?.degrees?.let { CvtSample(generation,measured,it,c) }
+        if(engine==null) {
+            appendLog("= No RPM after CVT, pausing transmission requests")
+            return
+        }
+        val source=c.liveSource("0C")
+        link.reply("0C",engine,at)
+        emitSample(Sample("0C",engine,at,source))
+        _state.update { it.copy(readings=it.readings+("0C" to engine),sampledAt=it.sampledAt+("0C" to at),
+            sampleSource=it.sampleSource+("0C" to source)) }
     }
     fun freshTemperature(key: String): Double? = state.value.takeIf { it.isConnected }
         ?.freshSample(key,SystemClock.elapsedRealtime())?.value
@@ -288,6 +291,7 @@ object ObdSession {
         // A replayed recording is like the demo car: nothing is saved as this car's history.
         val isDemo = t is DemoTransport || t is ReplayTransport
         // "Record car replies": only a real car's, and kept across automatic reconnects.
+        LinkJournal.begin(app,isDemo)
         val recorder = if (!isDemo && AppPrefs.recordReplies(prefs)) ReplyRecorder() else null
         _log.value = emptyList()
         _codeLog.value = emptyList()
@@ -300,6 +304,8 @@ object ObdSession {
         )
         if (!isDemo) ObdConnectionService.start(app)
         com.obdreader.app.widget.ObdWidget.Feed.start(app)
+        cvtPace=com.obdreader.app.obd.CvtPace()
+        cvtFeed.value=null
         val gen = ++generation
         fun isCurrent() = gen == generation
 
@@ -314,6 +320,8 @@ object ObdSession {
                     neverWorks = { it is NotAnAdapter },
                     freshLink = { lastAdapter(app) },
                     waiting = { bluetoothOff ->
+                        cvtFeed.value=null
+                        LinkJournal.mark(if(bluetoothOff) LinkEvent.BLUETOOTH else LinkEvent.LOST)
                         if (bluetoothOff) {
                             _state.update { it.copy(phase=Phase.WAITING, title="Bluetooth off",readings=emptyMap(),sampledAt=emptyMap(),sampleSource=emptyMap(),charging=null,rate=0.0,detail = "Turn Bluetooth on. The app reconnects to ${t.name} automatically.") }
                         } else {
@@ -346,6 +354,7 @@ object ObdSession {
                         }
                     },
                 )
+                LinkJournal.mark(LinkEvent.ERROR)
                 end = when (result) {
                     is ReconnectLoop.End.Stopped -> State(
                         phase = Phase.ERROR,
@@ -414,7 +423,7 @@ object ObdSession {
             prefs.edit().putString(AppPrefs.LAST_PROTOCOL, info.protocolCode).apply()
         }
         val connected = { s: State ->
-            s.copy(phase = Phase.CONNECTED, title = "Connected to ${t.name}", detail = info.summary, summary = info.summary, protocolCode = info.protocolCode)
+            s.copy(linkDelayed=LinkJournal.waiting,readings=emptyMap(),sampledAt=emptyMap(),sampleSource=emptyMap(),phase = Phase.CONNECTED, title = "Connected to ${t.name}", detail = info.summary, summary = info.summary, protocolCode = info.protocolCode)
         }
         _state.update(connected)
         onConnected()
@@ -464,13 +473,37 @@ object ObdSession {
 
         while (currentCoroutineContext().isActive) {
             try {
-                pollLoop(c, pids, extras)
+                val core=pids.map { it.hex }.filter { it=="0C" || it=="0D" }.toSet()
+                val link=EngineLink(SystemClock.elapsedRealtime(),core)
+                kotlinx.coroutines.coroutineScope {
+                    val watchdog=launch {
+                        while(isActive && client===c && !isDemo) {
+                            delay(500)
+                            val now=SystemClock.elapsedRealtime()
+                            if(client!==c || !_state.value.isConnected || !isActive) break
+                            if(core.isEmpty()) continue
+                            if(hondaProbeActive || addressScanActive) { link.pause(now); continue }
+                            val waitingBefore=LinkJournal.waiting
+                            LinkJournal.update(now,link.age(now),link.delayed(now))
+                            if(LinkJournal.waiting!=waitingBefore) _state.update { it.copy(linkDelayed=LinkJournal.waiting) }
+                            if(link.restart(now) && AppPrefs.autoReconnect(prefs)) {
+                                appendLog("= Engine replies stalled, restarting adapter")
+                                cvtPace.suspendProbe(now)
+                                LinkJournal.mark(LinkEvent.RESET)
+                                t.close()
+                                throw IOException("Engine replies stalled")
+                            }
+                        }
+                    }
+                    try { pollLoop(c, pids, extras,link) } finally { watchdog.cancel() }
+                }
             } catch (e: IgnitionOffException) {
                 // The adapter is still there; the car has gone to sleep. Read the battery from the
                 // adapter every second (that doesn't involve the car), ask the car every few seconds
                 // whether it's awake (at once if the voltage moves, as it does when the key turns),
                 // and carry straight on when it is.
                 if (isDemo || !AppPrefs.autoReconnect(prefs)) throw IOException("The car stopped answering. Is the ignition off?")
+                LinkJournal.mark(LinkEvent.IGNITION)
                 waitIgnitionOff(c, prefs)
                 _state.update(connected)
             }
@@ -528,6 +561,7 @@ object ObdSession {
     }
 
     fun disconnect() {
+        if(isActive) LinkJournal.mark(LinkEvent.STOP)
         transport?.close() // unblocks any read in progress
         job?.cancel()
     }
@@ -1245,7 +1279,7 @@ object ObdSession {
      * rest take turns, a request's worth on every slow turn, so they don't slow the Dashboard down.
      */
     val replies = com.obdreader.app.obd.ReplyWindow()
-    private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid> = emptyList()) {
+    private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid>,link:EngineLink) {
         c.strictLiveSources = true
         val watch = IgnitionWatch()
         val reads = LiveReads(startMulti = c.isCan)
@@ -1270,6 +1304,7 @@ object ObdSession {
             val focused = if (seen) focus else emptySet()
             val slowTurn = cycle % 5 == 0
             val wanted = plan.wanted(roundStart,cycle,focused,reads.multi)
+                .sortedBy { when(it.hex) { "0D","0C" -> 0; "10","66" -> 1; else -> 2 } }
             var answered = 0
             val now = { SystemClock.elapsedRealtime() }
             // Capture the reply instant, before slower requests finish this poll cycle.
@@ -1277,7 +1312,11 @@ object ObdSession {
             val origin = mutableMapOf<String, String>()
             val values = object : LinkedHashMap<String,Double?>() {
                 override fun put(key: String, value: Double?): Double? {
-                    if (value != null) received[key] = now()
+                    if (value != null) {
+                        val at=now()
+                        received[key]=at
+                        link.reply(key,value,at)
+                    }
                     return super.put(key,value)
                 }
             }
@@ -1340,7 +1379,15 @@ object ObdSession {
 
             // A cycle that only asked for extra readings doesn't count: a car can list one it then
             // never answers, and that mustn't look like the ignition going off.
-            if (wanted.any { it !in extras } && watch.cycle(answered, asked)) throw IgnitionOffException()
+            link.completed(now())
+            if (wanted.any { it !in extras } && watch.cycle(answered, asked)) {
+                if(link.moving(now())) {
+                    cvtPace.suspendProbe(now())
+                    LinkJournal.mark(LinkEvent.RESET)
+                    throw IOException("Engine replies lost during movement")
+                }
+                throw IgnitionOffException()
+            }
 
             // Charging status from the latest voltage and engine speed (held steady by the watch).
             _state.value.let { st ->
@@ -1396,6 +1443,7 @@ object ObdSession {
                 } catch (ignored: AdapterTimeoutException) {
                 }
             }
+            pollCvt(c,link,pids,roundStart)
             cycle++
             delay(PollPace.restMs(
                 focused = focused.isNotEmpty(), watched = seen, recording = LogRecorder.active.value != null,

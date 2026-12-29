@@ -1,5 +1,28 @@
 # ZR-V Health changelog
 
+## 3.0.5 Personal
+
+### استعادة الاتصال وحماية الرحلة
+- مراقبة توقيت ردود السرعة ودوران المحرك بشكل مستقل عن تحديثات الموبايل والحرارات والجهد. تظهر حالة الاتصال وعمر البيانات في لوحة القيادة، وتنبيهات التأخر والعودة في إشعار الاتصال.
+- تنبيه بعد خمس ثوانٍ من تأخر البيانات. مع تفعيل إعادة الاتصال التلقائية، يعاد فتح الاتصال وتهيئة القطعة عند استمرار غياب الردود أثناء الحركة، أو عند تجمد دورة القراءة. تُحترم أوامر الفصل اليدوي.
+- في حالة الحركة الحديثة، لا يؤدي غياب الردود لثلاث دورات وحده إلى تصنيف الحالة كإطفاء للسيارة. لا تُنهى الرحلة لمجرد مرور ثلاث دقائق على فقد الاتصال أثناء محاولات الاستعادة.
+- استمرار التسجيل في نفس الملف عند إعادة الاتصال التلقائية وتصفير القراءات القديمة. الفترات بلا بيانات لا يتم تعويضها بتقديرات. الفصل اليدوي ينهي الجلسة.
+
+### أولوية المحرك وحرارة الفتيس
+- ترتيب قراءة السرعة والدوران والهواء أولًا وتشغيل طلب حرارة CVT في نهاية دورة القراءة إذا كانت بيانات المحرك حديثة.
+- فحص عودة رد المحرك بعد استعادة إعدادات القطعة. زيادة الفاصل بعد بطء القراءة، وتعليق طلبات الفتيس لدقيقتين عند تكرار البطء أو غياب تأكيد عودة رد المحرك. لا تُعرض قيمة حرارة قديمة بعد انتهاء صلاحيتها.
+
+### سجل التشخيص والمزامنة
+- سجل أحداث محلي محدود يحتفظ بآخر 96 حدثًا، مع عرض أحدث 32 حدثًا في رحلاتي وإرفاق السجل عند مشاركة سجل الأدابتر. لا تُحفظ المحادثة الخام في سجل الأحداث.
+- عرض توقيت الانقطاعات والاستعادة في تفاصيل الرحلة. تتم مزامنة رموز الأحداث ضمن نفس ملف التسجيل للأجهزة المرتبطة حسب موافقة صاحب الجهاز. لا تُحسب الأحداث كعينات سرعة أو حرارة أو وقود.
+- استمرار العمل بنفس خدمة Cloudflare والحصص المحددة دون إضافة خدمة مدفوعة. لا يمكن استرجاع قراءات لم تصل من السيارة.
+
+### English
+- Monitor actual speed and RPM reply timestamps independently of phone motion, voltage and temperature. Show link age, delayed data and recovery on the dashboard and foreground notification.
+- Reopen and initialize a stalled adapter when auto-reconnect is enabled. Recent movement prevents silent rounds alone from being interpreted as ignition off. Retain one recording through automatic retries and clear stale samples. Manual disconnect still ends the session.
+- Prioritize speed, RPM and airflow. Serialize Honda CVT polling after normal readings, verify engine response after restoration, back off on slow requests and pause for two minutes on repeated delays or failed verification.
+- Retain a bounded local connection history. Show recent events in My trips and include them in manual diagnostics. Paired recording sync includes numeric event rows without uploading raw adapter logs. Replay excludes these rows from sensor and fuel calculations. Existing archive quotas and consent controls remain in effect.
+
 ## 3.0.4 Personal
 
 ### التسجيل والوقود
