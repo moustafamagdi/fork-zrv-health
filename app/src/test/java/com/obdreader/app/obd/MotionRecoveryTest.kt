@@ -8,6 +8,19 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MotionRecoveryTest {
+    @Test fun exactThresholdRequiresSustainedDistinctFixesAndMissingReplies() {
+        val m=MotionRecovery()
+        m.opened(0)
+        for(t in 4000L..7999L step 500) {
+            assertEquals(MotionRecovery.Action.NONE,m.tick(t,8.0,t,true))
+            assertFalse(m.moving)
+        }
+        assertEquals(MotionRecovery.Action.NONE,m.tick(8000,8.0,8000,true))
+        assertTrue(m.moving)
+        assertEquals(MotionRecovery.Action.NONE,m.tick(8999,8.0,8000,true))
+        assertEquals(MotionRecovery.Action.REOPEN,m.tick(9000,8.0,9000,true))
+    }
+
     @Test fun startupWithoutAnyPid() {
         val m=MotionRecovery()
         m.opened(0)

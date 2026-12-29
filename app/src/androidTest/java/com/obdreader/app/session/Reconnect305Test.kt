@@ -24,7 +24,11 @@ class Reconnect305Test {
         val server=ServerSocket(0,2,InetAddress.getByName("127.0.0.1"))
         val count=AtomicInteger()
         val freeze=java.util.concurrent.atomic.AtomicBoolean()
-        DemoTestHooks.fixedSpeed=42
+        // On an isolated emulator, exercise the same transport with a responsive adapter
+        // and an unresponsive ECU. No Android provider or real location is modified.
+        val gpsCase=InstrumentationRegistry.getArguments().getString("gps306")=="true"
+        val speed=if(gpsCase) 0 else 42
+        DemoTestHooks.fixedSpeed=speed
         thread(isDaemon=true) {
             runCatching {
                 while(!server.isClosed) {
@@ -39,7 +43,14 @@ class Reconnect305Test {
                                 val writer=it.getOutputStream()
                                 while(true) {
                                     val cmd=reader.readLine() ?: break
-                                    if(first && freeze.get()) continue
+                                    if(first && freeze.get()) {
+                                        if(!gpsCase) continue
+                                        if(!cmd.startsWith("AT")) {
+                                            writer.write("NO DATA\r\r>".toByteArray())
+                                            writer.flush()
+                                            continue
+                                        }
+                                    }
                                     val reply=demo.exchange(cmd,1000)
                                     writer.write((reply+">").toByteArray())
                                     writer.flush()
@@ -61,11 +72,33 @@ class Reconnect305Test {
             fail(name+" phase "+ObdSession.state.value.phase+" sockets "+count.get()+" events "+LinkJournal.history(app))
         }
         try {
-            awaitStep("first speed") { ObdSession.state.value.readings["0D"]==42.0 && (LogRecorder.active.value?.rows ?: 0)>0 }
+            awaitStep("first speed") { ObdSession.state.value.readings["0D"]==speed.toDouble() && (LogRecorder.active.value?.rows ?: 0)>0 }
             val file=LogRecorder.active.value!!.file
             freeze.set(true)
+            if(gpsCase) {
+                awaitStep("ignition wait") { ObdSession.state.value.title=="Ignition off" }
+                Thread.sleep(3000)
+                assertEquals(1,count.get())
+                // Do not mix stationary emulator provider callbacks with synthetic motion.
+                runner.runOnMainSync { GpsSpeed.stop() }
+                val listener=GpsSpeed::class.java.getDeclaredField("listener").apply { isAccessible=true }
+                    .get(GpsSpeed) as android.location.LocationListener
+                repeat(22) {
+                    runner.runOnMainSync {
+                        listener.onLocationChanged(android.location.Location("gps").apply {
+                            elapsedRealtimeNanos=android.os.SystemClock.elapsedRealtimeNanos()
+                            this.speed=17f/3.6f
+                            speedAccuracyMetersPerSecond=0.5f
+                        })
+                    }
+                    check(GpsSpeed.reliableSpeed()?.let { it in 16.0..18.0 }==true) { "Synthetic fix unavailable" }
+                    Thread.sleep(500)
+                }
+                assertTrue("GPS permitted="+GpsSpeed.permitted(app)+" state="+ObdSession.state.value.title+
+                    " events="+LinkJournal.history(app),LinkJournal.history(app).contains("MOTION_RETRY"))
+            }
             awaitStep("reconnected") { count.get()>=2 && LinkJournal.history(app).contains("RESUMED") &&
-                ObdSession.state.value.readings["0D"]==42.0 }
+                ObdSession.state.value.readings["0D"]==speed.toDouble() }
             assertEquals(file,LogRecorder.active.value?.file)
             Thread.sleep(800)
             runner.runOnMainSync { ObdSession.disconnect() }
@@ -73,6 +106,14 @@ class Reconnect305Test {
             val replay=file.useLines { TripReplay.read(it)!! }
             assertTrue(replay.linkEvents.any { it.second==LinkEvent.RESUMED })
             assertTrue(replay.linkEvents.any { it.second==LinkEvent.LOST })
+            if(gpsCase) {
+                assertTrue(replay.linkEvents.any { it.second==LinkEvent.MOTION_RETRY })
+                assertFalse(replay.frames.any { (it.speed ?: 0.0)>0 })
+                assertEquals(2,count.get())
+                Thread.sleep(1500)
+                assertFalse(ObdSession.isActive)
+                assertEquals(2,count.get())
+            }
             assertEquals(1,LogRecorder.saved(app).size)
             assertTrue(BackupFile.looksLikeDrive(file))
             val projected=java.io.File.createTempFile("archive",".gz",app.cacheDir)

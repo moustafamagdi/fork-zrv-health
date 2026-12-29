@@ -353,7 +353,7 @@ object ObdSession {
                                             now=SystemClock::elapsedRealtime,
                                             enabled={ isCurrent() && AppPrefs.autoReconnect(prefs) &&
                                                 !hondaProbeActive && !addressScanActive },
-                                            speed=GpsSpeed::reliableSpeed,
+                                            speed={ GpsSpeed.reliableSpeed()?.takeIf { GpsSpeed.permitted(app) } },
                                             fixAt={ GpsSpeed.measuredAtMs },
                                             report={ event ->
                                                 LinkJournal.mark(event)
