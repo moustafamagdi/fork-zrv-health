@@ -1,6 +1,50 @@
 # ZR-V Health changelog
 
-## 3.0.5 Personal
+## 3.0.7 (30 December 2026)
+
+### إنهاء الرحلة بعد الوصول
+- لو المحرك اشتغل والتطبيق سجّل سرعة صفر لمدة 8 ثوانٍ على الأقل ثم فقد ردود السيارة قريب من آخر قراءة، ينهي الاتصال ويحفظ التسجيل تلقائيًا بعد 90 ثانية من الانتظار. لا تحتاج لفتح التطبيق أو الضغط على فصل. تظهر النهاية التلقائية في سجل الاتصال.
+- عودة دوران المحرك أو الحركة تلغي الإنهاء المعلّق. استمرار الوقوف مع ردود المحرك، بدء الاتصال بلا قراءات، وفقد الاتصال أثناء السير لا تشغّل مؤقت الوصول. تُستثنى مراقبة البطارية الليلية والمحاكاة وفحوص العناوين. الفصل اليدوي يظل متاحًا.
+- يعتمد القرار على القراءات المتاحة. انقطاع طويل بعد وقوف حقيقي قد ينهي التسجيل حتى لو لم تُطفئ المحرك. عند غياب دليل الوقوف قد يستمر الانتظار.
+
+### الاتصال والتشخيص
+- فحص أسرع لفقد ردود المحرك أثناء الحركة مع الحفاظ على مهلة 9 ثوانٍ وحدود محاولات إعادة الاتصال وشروط حركة GPS. لا يتم استخدام GPS لتعويض قراءات المحرك المفقودة.
+- طلب السرعة ودوران المحرك أولًا ثم تدفق الهواء. تأجيل فحص CVT إذا طال زمن دورة القراءة، وزيادة الفاصل بعد تأخر الاستجابة أو غيابها، مع التحقق من عودة RPM.
+- تسجيل زمن الطلبات البطيئة والفاشلة محليًا مع معرفات الحساسات وحالة الرد أو نوع الخطأ. لا يحدد التأخر وحده سبب عطل القطعة.
+
+### تقرير الرحلة والخريطة
+- ملخص نهاية الرحلة يعرض عدد مرات تأخر وعودة البيانات والإنهاء التلقائي. تفاصيل الرحلة تفصل وقت الحركة وتشغيل المحرك والخمول عن الانتظار المسجل بعد آخر عينة.
+- تحديد فجوات تحديث السرعة أو RPM فوق 5 ثوانٍ من توقيت القراءات، حتى لو استمر تسجيل بيانات الهاتف. تعرض الخريطة علامة ! عند وجود إحداثيات، ويظهر شريط برتقالي في رسوم القيادة والحرارات.
+- عرض تغطية الحساسات والتمييز بين فجوات الملف وتأخر ردود السيارة. لا يتم ملء الفترات المفقودة بقيم مفترضة.
+
+### الوقود والحرارات
+- وقود الوقوف في عارض الرحلة يُحسب عند صفر كم/س. الزحف محسوب ضمن الحركة. يظهر استهلاك ما قبل أول حركة ضمن وقود الوقوف للفترات المقاسة فقط.
+- عرض عمر قراءات التبريد وزيت الفتيس وزيت المحرك بالثواني على لوحة القيادة وفي إعادة التشغيل عند توفره. لا تظهر حرارة تقديرية بدل القراءة المفقودة.
+- إصلاح تنسيق عناوين سجل الإصدارات الشخصية لعرضها داخل التطبيق. لا تغيير في إعدادات المزامنة أو الأذونات أو الخدمات السحابية.
+
+### English
+- Automatically finish a real session after confirmed standstill and 90 seconds without returning vehicle data. Renewed engine activity or motion cancels the pending end. Overnight battery monitoring is exempt.
+- Check for motion-related stalls more frequently, prioritize speed/RPM/MAF, defer slow CVT polling and record slow or failed request timings locally.
+- Show connection delays, resumptions and automatic endings, measured moving/running/idle times, recorded trailing wait, map and chart gap markers, sensor coverage, sample ages and observed pre-movement fuel. Creeping counts as motion in replay.
+- Preserve the existing installation, archive and cloud settings. Bluetooth behavior still needs field verification.
+
+## 3.0.6 (Personal)
+
+### استعادة الاتصال أثناء الحركة
+- إذا توقفت ردود السرعة ودوران المحرك لمدة 9 ثوانٍ مع استمرار حركة GPS موثوقة بسرعة 8 كم/س أو أكثر لمدة 4 ثوانٍ، يحاول التطبيق إعادة الاتصال بالقطعة المحفوظة حتى لو كان في وضع انتظار رد السيارة.
+- تعمل الميزة عند تفعيل إعادة الاتصال التلقائية وتوفر إذن الموقع وقراءات حديثة. تُستبعد القراءات القديمة وغير الدقيقة. تظل أوامر الفصل اليدوي سارية.
+- ثلاث محاولات متباعدة كحد أقصى لهذا النوع من الاستعادة، مع إعادة إتاحة المحاولات بعد استقرار ردود المحرك 30 ثانية. عند استمرار المشكلة، راجع القطعة بعد الوقوف.
+- يستمر التسجيل في نفس الرحلة أثناء إعادة الاتصال التلقائي. يظهر سبب المحاولة في سجل الاتصال المحلي حتى لو لم يبدأ ملف الرحلة بعد.
+- حركة الهاتف وحدها لا تثبت تشغيل المحرك ولا تُستخدم لتوليد قراءات محرك أو وقود أو جهد. لا توجد صلاحيات جديدة أو تغييرات على خدمات المزامنة.
+
+### English
+- Recover from missing engine replies during sustained, reliable GPS motion, including when waiting for the vehicle. Requires auto-reconnect, location permission and recent speed fixes at or above 8 km/h for four seconds, with no speed or RPM response for nine seconds.
+- Limit motion-triggered retries to three with increasing delays. Renew the retry budget after 30 seconds of healthy replies. Respect manual disconnects and keep the active recording through automatic retries.
+- Record the recovery reason locally before reopening the adapter, even without an active CSV. Motion alone never establishes engine operation. No new permissions or cloud services.
+
+Tested on an isolated Android emulator with simulated motion and adapter responses, including an in-place upgrade from 3.0.5. Physical Bluetooth performance still needs field verification.
+
+## 3.0.5 (Personal)
 
 ### استعادة الاتصال وحماية الرحلة
 - مراقبة توقيت ردود السرعة ودوران المحرك بشكل مستقل عن تحديثات الموبايل والحرارات والجهد. تظهر حالة الاتصال وعمر البيانات في لوحة القيادة، وتنبيهات التأخر والعودة في إشعار الاتصال.
@@ -23,7 +67,7 @@
 - Prioritize speed, RPM and airflow. Serialize Honda CVT polling after normal readings, verify engine response after restoration, back off on slow requests and pause for two minutes on repeated delays or failed verification.
 - Retain a bounded local connection history. Show recent events in My trips and include them in manual diagnostics. Paired recording sync includes numeric event rows without uploading raw adapter logs. Replay excludes these rows from sensor and fuel calculations. Existing archive quotas and consent controls remain in effect.
 
-## 3.0.4 Personal
+## 3.0.4 (Personal)
 
 ### التسجيل والوقود
 - تسجيل وقت تغيّر حالة الاتصال محليًا، بما فيه انطفاء الإشعال حسب المحوّل وإيقاف البلوتوث والعودة للاتصال. الرحلات القديمة لا يُفترض لها سبب انقطاع.
@@ -50,7 +94,7 @@
 - Show rolling seven-day totals. Flag consumption changes of at least 20% and peak temperature differences of at least 10°C against at least three comparable earlier drives. These comparisons are informational.
 - Add bounded best-effort checkpoints for paired devices. Restore verified CSVs using an owner-generated private ZIP from the existing Cloudflare archive. No new public read API, paid resources or embedded owner credentials.
 
-## 3.0.3 Personal
+## 3.0.3 (Personal)
 
 ### التحديث للأجهزة المرتبطة بأرشيف المالك
 - ثبّت التحديث فوق 3.0.2 بدون إزالة التطبيق للحفاظ على الربط والتسجيلات. هذه النسخة الشخصية تُفعّل التسجيل التلقائي وحفظ المسار ورفع القراءات مع الموقع ومشاركة الملخصات مرة واحدة عند وجود ربط مكتمل بأرشيف المالك.

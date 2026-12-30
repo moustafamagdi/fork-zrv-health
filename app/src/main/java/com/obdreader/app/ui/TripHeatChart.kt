@@ -62,6 +62,8 @@ internal class TripHeatChart(context: Context, private val heat: TripHeat) : Vie
     override fun onDraw(c: Canvas) {
         paint.style = Paint.Style.FILL
         paint.strokeWidth = dp
+        paint.color=0x77ff811f
+        for(g in trip.report.gaps) c.drawRect(x(g.from),topEdge,maxOf(x(g.from)+2*dp,x(g.to)),bottomEdge,paint)
         for (i in 0..4) {
             val value = min+i*step
             paint.color = 0xff354957.toInt()

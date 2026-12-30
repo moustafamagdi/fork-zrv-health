@@ -242,6 +242,15 @@ class TripMap(context: Context, private val trip: TripReplay) : View(context) {
             c.drawText(when (e.kind) { TripReplay.Kind.STOP -> "■"; TripReplay.Kind.ACCEL -> "+"; else -> "−" },
                 px(e.index),py(e.index)+4*d,paint)
         }
+        for (gap in trip.report.gaps) {
+            val i=gap.anchor
+            if (trip.frames[i].fix==null) continue
+            dot(c,i,10f,0xffff811f.toInt())
+            paint.textAlign=Paint.Align.CENTER
+            paint.textSize=16*d
+            paint.color=Color.BLACK
+            c.drawText("!",px(i),py(i)+5*d,paint)
+        }
         for ((i, symbol) in listOf(trip.segments.first().first() to "A",trip.segments.last().last() to "B")) {
             val offset = if (symbol == "A") -16*d else 16*d
             paint.color = if (symbol == "A") 0xff007d68.toInt() else 0xffbf3829.toInt()

@@ -14,7 +14,8 @@ internal enum class LinkEvent(val code:Int,val ar:String,val en:String) {
     START(10,"بدء الاتصال","Connecting"),
     CVT_SLOW(11,"قراءة فتيس بطيئة","Slow CVT response"),
     MOTION_RETRY(12,"حركة مستمرة بلا رد المحرك · إعادة الاتصال","Motion without engine replies · reconnecting"),
-    MOTION_LIMIT(13,"استمرت الحركة بلا رد · راجع الاتصال عند الوقوف","No engine replies · check connection when parked");
+    MOTION_LIMIT(13,"استمرت الحركة بلا رد · راجع الاتصال عند الوقوف","No engine replies · check connection when parked"),
+    ARRIVED(14,"إنهاء تلقائي بعد الوقوف وفقد الرد","Auto-ended after stop and lost replies");
     companion object {
         fun parse(value:String?)=entries.firstOrNull { it.code==value?.toIntOrNull() }
     }

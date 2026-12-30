@@ -44,6 +44,9 @@ data class TripSummary(
     val fuelCoveragePct: Int? = null,
     val fuelObservedRawLitres: Double? = null,
     val fuelEstimatorVersion: String? = null,
+    val linkDelays:Int?=null,
+    val linkResumes:Int?=null,
+    val autoEnded:Boolean=false,
 ) {
     /**
      * The drive's hardest moments in g, and how many times it braked, pulled away or cornered harshly
@@ -98,6 +101,9 @@ data class TripSummary(
         fuelCoveragePct?.let { add("fcov=$it") }
         fuelObservedRawLitres?.let { add(String.format(Locale.US,"fraw=%.5f",it)) }
         fuelEstimatorVersion?.let { add("falg=$it") }
+        linkDelays?.let { add("late=$it") }
+        linkResumes?.let { add("back=$it") }
+        if(autoEnded) add("arrived=1")
         carId?.let { add("carid=$it") }
         car?.let { add("car=" + java.net.URLEncoder.encode(it, "UTF-8")) }
     }.joinToString(";")
@@ -150,6 +156,9 @@ data class TripSummary(
                     m["fcov"]?.toIntOrNull()?.takeIf { it in 0..100 },
                     m["fraw"]?.toDoubleOrNull()?.takeIf { it in 0.0..1000.0 },
                     m["falg"]?.takeIf { it == "v3-maf" },
+                    m["late"]?.toIntOrNull()?.takeIf { it>=0 },
+                    m["back"]?.toIntOrNull()?.takeIf { it>=0 },
+                    m["arrived"]=="1",
                 )
             } catch (e: Exception) {
                 null

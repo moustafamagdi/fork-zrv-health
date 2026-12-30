@@ -404,6 +404,9 @@ internal fun MainActivity.showTripSummary(trip: TripSummary, justEnded: Boolean)
                 String.format(Locale.US, AppLanguage.t("%.1f ث", "%.1f s"), it)
         },
         // ZR-V Health v2: estimated fuel for this drive.
+        trip.linkDelays?.let { AppLanguage.t("تأخر البيانات","Data delays") to it.toString() },
+        trip.linkResumes?.let { AppLanguage.t("عودة القراءات","Data resumptions") to it.toString() },
+        if(trip.autoEnded) AppLanguage.t("نهاية الرحلة","Trip end") to AppLanguage.t("تلقائي بعد الوقوف","Automatic after stop") else null,
         trip.fuelCoveragePct?.let { pct ->
             AppLanguage.t("تغطية تقدير الوقود", "Fuel estimate coverage") to "$pct%"
         },

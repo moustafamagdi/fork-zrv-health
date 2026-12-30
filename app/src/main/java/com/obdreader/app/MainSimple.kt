@@ -185,7 +185,9 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
     lifecycleScope.launch { ObdSession.dashboardCvt.collect { } }
     lifecycleScope.launch {
         while (true) {
-            val cvtC = ObdSession.freshCvt()
+            val sampledNow=android.os.SystemClock.elapsedRealtime()
+            val cvtSample=ObdSession.freshCvtSample(sampledNow)
+            val cvtC=cvtSample?.degrees
             val state = ObdSession.state.value
             val speed = state.freshReading("0D",android.os.SystemClock.elapsedRealtime())
             val flow = DriveScorer.freshFlow().takeIf { state.isConnected }
@@ -215,7 +217,15 @@ private fun MainActivity.startSimpleSummary(summary: TextView, readyCard: TextVi
                 st("حرارة مياه التبريد","Engine coolant temperature") to ObdSession.freshTemperature("05"),
                 st("حرارة زيت الفتيس CVT","CVT fluid temperature") to cvtC,
                 st("حرارة زيت المحرك","Engine oil temperature") to ObdSession.freshTemperature("5C")
-            ).joinToString("\n") { (label, value) -> label + "    " + temp(value) }
+            ).joinToString("\n") { (label, value) ->
+                val at=when(label) {
+                    st("حرارة زيت الفتيس CVT","CVT fluid temperature") -> cvtSample?.time
+                    st("حرارة مياه التبريد","Engine coolant temperature") -> state.sampledAt["05"]
+                    else -> state.sampledAt["5C"]
+                }
+                label + "    " + temp(value) + if(value!=null && at!=null)
+                    " · "+((sampledNow-at).coerceAtLeast(0)/1000)+st(" ث"," s") else ""
+            }
             val line = temperatures + "\n" + parts.joinToString(" · ") + "\n" + getString(R.string.vehicle_reserve) + "  " + distance +
                 (if (fuel?.fallback == true) " · " + getString(R.string.vehicle_fallback) else "")
             val dash = ZrvStore.dashEstimate(prefs)?.let {

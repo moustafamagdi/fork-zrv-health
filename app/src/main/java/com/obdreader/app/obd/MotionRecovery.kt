@@ -3,6 +3,7 @@ package com.obdreader.app.obd
 /** A motion hint can trigger a new transport, never a vehicle sample.
  * Owned by one connect job, including its retries. Main dispatcher only. */
 internal class MotionRecovery {
+    val arrival=Arrival()
     enum class Action { NONE, REOPEN, LIMIT }
     private var since=-1L
     private var fix=-1L
@@ -40,7 +41,7 @@ internal class MotionRecovery {
     suspend fun watch(now:()->Long,enabled:()->Boolean,speed:()->Double?,fixAt:()->Long,
                       report:(LinkEvent)->Unit,close:()->Unit,onMotion:(Boolean)->Unit={}) {
         while(true) {
-            kotlinx.coroutines.delay(500)
+            kotlinx.coroutines.delay(250)
             val active=enabled()
             val hint=if(active) speed() else null
             val before=moving

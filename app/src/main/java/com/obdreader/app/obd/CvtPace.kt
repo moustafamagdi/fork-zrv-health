@@ -7,7 +7,7 @@ internal class CvtPace {
     private var blocked=false
     var attempt=1
         private set
-    fun allowed(now:Long,age:Long?,round:Long)=!blocked && now>=due && age!=null && age in 0L..2500L && round<3500
+    fun allowed(now:Long,age:Long?,round:Long)=!blocked && now>=due && age!=null && age in 0L..2500L && round<2200
     fun suspendProbe(now:Long) {
         strikes=2
         due=now+120000
@@ -16,7 +16,7 @@ internal class CvtPace {
         if(reply?.refused==true) blocked=true
         attempt=if(reply?.retry==true) attempt%3+1 else 1
         if(!restored) { suspendProbe(now); return }
-        strikes=if(elapsed>=3000 || reply?.degrees==null) strikes+1 else 0
+        strikes=if(elapsed>=2500 || reply?.degrees==null) strikes+1 else (strikes-1).coerceAtLeast(0)
         due=now+when {
             strikes>=2 -> 120000L
             strikes==1 -> 30000L

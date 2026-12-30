@@ -11,6 +11,13 @@ internal object LinkJournal {
     private var sink:ConcurrentLinkedQueue<Mark>?=null
     private var context:Context?=null
     private var last:LinkEvent?=null
+    var delays=0
+        private set
+    var recoveries=0
+        private set
+    var arrived=false
+        private set
+    fun resetReport() { delays=0; recoveries=0; arrived=false }
     @Volatile var waiting=false
         private set
     @Volatile var restoredAt=-1L
@@ -23,6 +30,7 @@ internal object LinkJournal {
         lastCore=null
         restoredAt=-1
         last=null
+        resetReport()
         mark(LinkEvent.START)
     }
     @Synchronized fun attach(q:ConcurrentLinkedQueue<Mark>) { sink=q }
@@ -31,6 +39,9 @@ internal object LinkJournal {
     @Synchronized fun mark(type:LinkEvent) {
         val app=context ?: return
         if(last==type) return
+        if(type==LinkEvent.LATE) delays++
+        if(type==LinkEvent.RESUMED) recoveries++
+        if(type==LinkEvent.ARRIVED) arrived=true
         val now=SystemClock.elapsedRealtime()
         if(type in listOf(LinkEvent.MOTION_RETRY,LinkEvent.MOTION_LIMIT,LinkEvent.LATE,LinkEvent.RESET,LinkEvent.LOST,LinkEvent.BLUETOOTH,LinkEvent.IGNITION)) waiting=true
         if(type==LinkEvent.RESUMED) {

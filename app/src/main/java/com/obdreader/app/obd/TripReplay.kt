@@ -10,7 +10,9 @@ class TripReplay private constructor(val frames: List<Frame>) {
                      val oil: Double? = null, val part: Int = 0, val sample: Int = 0, val localTime: Double = time,
                      val sensors: List<String> = emptyList(), val available: Long = 0L,
                      val load:Double?=null, val maf:Double?=null, val tank:Double?=null,
-                     val rpmAge:Long?=null, val speedAge:Long?=null)
+                     val rpmAge:Long?=null, val speedAge:Long?=null,
+                     val coolantAge:Long?=null, val cvtAge:Long?=null, val oilAge:Long?=null)
+    internal val report by lazy { TripReport(this) }
     enum class Kind { BRAKE, ACCEL, STOP }
     data class Event(val index: Int, val kind: Kind)
     val start = frames.first().time
@@ -208,6 +210,9 @@ class TripReplay private constructor(val frames: List<Frame>) {
             val tank = col("Fuel level")
             val rpmAge = titles.indexOf("Age ms 0C")
             val speedAge = titles.indexOf("Age ms 0D")
+            val waterAge=titles.indexOf("Age ms 05")
+            val cvtAge=titles.indexOf("Age ms CVT")
+            val oilAge=titles.indexOf("Age ms 5C")
             val lambda = titles.indexOfFirst { it.contains("lambda") }
             val fields = titles.indices.filter { j ->
                 j !in listOf(0,link,seconds,speed,rpm,coolant,cvt,oil,estimated,section) &&
@@ -243,6 +248,9 @@ class TripReplay private constructor(val frames: List<Frame>) {
                         flow, fixes.getOrNull(i), total, num(oil), part, rows.size, sensors=sensors,available=mask,
                         load=num(load)?.takeIf { it in 0.0..100.0 }, maf=num(maf), tank=num(tank)?.takeIf { it in 0.0..100.0 },
                         rpmAge=num(rpmAge)?.takeIf { it in 0.0..60000.0 }?.toLong(),
+                        coolantAge=num(waterAge)?.takeIf { it>=0 }?.toLong(),
+                        cvtAge=num(cvtAge)?.takeIf { it>=0 }?.toLong(),
+                        oilAge=num(oilAge)?.takeIf { it>=0 }?.toLong(),
                         speedAge=num(speedAge)?.takeIf { it in 0.0..60000.0 }?.toLong()))
                 }
             }

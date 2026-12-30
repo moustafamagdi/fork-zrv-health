@@ -61,7 +61,7 @@ class TripQuality(private val trip: TripReplay) {
             val litres=(a.flow+b.flow)*dt/7200
             when {
                 a.speed==null || b.speed==null -> unknown+=litres
-                (a.speed+b.speed)/2 < 3 -> stopped+=litres
+                a.speed==0.0 && b.speed==0.0 -> stopped+=litres
                 else -> moving+=litres
             }
         }

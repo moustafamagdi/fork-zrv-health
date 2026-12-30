@@ -233,6 +233,8 @@ object ObdSession {
         val at=SystemClock.elapsedRealtime()
         if(client!==c || !state.value.isConnected) return
         cvtPace.finish(at,at-now,reply,engine!=null)
+        if (reply?.degrees==null || engine==null || at-now>=2500)
+            appendLog("CVT ${measured-now}ms ${if(reply?.refused==true) "refused" else if(reply?.degrees==null) "no reading" else "ok"} · RPM ${at-measured}ms ${if(engine==null) "missing" else "ok"}")
         if(engine==null) LinkJournal.mark(LinkEvent.CVT_PAUSED)
         else if(at-now>=3000) LinkJournal.mark(LinkEvent.CVT_SLOW)
         cvtFeed.value=reply?.degrees?.let { CvtSample(generation,measured,it,c) }
@@ -313,6 +315,22 @@ object ObdSession {
         job = scope.launch {
             var first = true
             var end = State()
+            val motion=MotionRecovery()
+            val owner=coroutineContext[Job]!!
+            val arrivalWatch=if(isDemo) null else launch {
+                while (isActive && isCurrent()) {
+                    delay(1000)
+                    if (!isCurrent()) break
+                    val moving=GpsSpeed.permitted(app) && (GpsSpeed.reliableSpeed() ?: 0.0)>=8.0
+                    if (motion.arrival.due(SystemClock.elapsedRealtime(),moving,
+                            AppPrefs.batteryWatch(prefs) || hondaProbeActive || addressScanActive)) {
+                        LinkJournal.mark(LinkEvent.ARRIVED)
+                        owner.cancel()
+                        transport?.close()
+                        break
+                    }
+                }
+            }
             try {
                 val loop = ReconnectLoop<ObdTransport>(
                     now = { SystemClock.elapsedRealtime() },
@@ -321,6 +339,7 @@ object ObdSession {
                     neverWorks = { it is NotAnAdapter },
                     freshLink = { lastAdapter(app) },
                     waiting = { bluetoothOff ->
+                        if (bluetoothOff) motion.arrival.motion() else motion.arrival.lost(SystemClock.elapsedRealtime())
                         cvtFeed.value=null
                         LinkJournal.mark(if(bluetoothOff) LinkEvent.BLUETOOTH else LinkEvent.LOST)
                         if (bluetoothOff) {
@@ -338,7 +357,6 @@ object ObdSession {
                         }
                     },
                 )
-                val motion=MotionRecovery()
                 val result = loop.run(
                     t,
                     session = { link, connected ->
@@ -404,6 +422,7 @@ object ObdSession {
                     }
                 }
             } finally {
+                arrivalWatch?.cancel()
                 if (recorder != null) {
                     val vin = _state.value.vin
                     scope.launch(Dispatchers.IO) {
@@ -514,7 +533,7 @@ object ObdSession {
                 kotlinx.coroutines.coroutineScope {
                     val watchdog=launch {
                         while(isActive && client===c && !isDemo) {
-                            delay(500)
+                            delay(if(link.moving(SystemClock.elapsedRealtime())) 250 else 500)
                             val now=SystemClock.elapsedRealtime()
                             if(client!==c || !_state.value.isConnected || !isActive) break
                             if(core.isEmpty()) continue
@@ -539,6 +558,7 @@ object ObdSession {
                 // whether it's awake (at once if the voltage moves, as it does when the key turns),
                 // and carry straight on when it is.
                 if (isDemo || !AppPrefs.autoReconnect(prefs)) throw IOException("The car stopped answering. Is the ignition off?")
+                motion.arrival.lost(SystemClock.elapsedRealtime())
                 LinkJournal.mark(LinkEvent.IGNITION)
                 waitIgnitionOff(c, prefs,motion)
                 _state.update(connected)
@@ -1319,7 +1339,7 @@ object ObdSession {
     private suspend fun pollLoop(c: ElmClient, pids: List<Pid>, extras: List<Pid>,link:EngineLink,motion:MotionRecovery) {
         c.strictLiveSources = true
         val watch = IgnitionWatch()
-        val reads = LiveReads(startMulti = c.isCan)
+        val reads = LiveReads(startMulti = c.isCan, trace = ::appendLog)
         var cycle = 0
         val plan = LivePollPlan(pids, extras, standInFor)
         val hasModuleVoltage = (pids + extras).any { it.hex == "42" }
@@ -1353,6 +1373,7 @@ object ObdSession {
                         val at=now()
                         received[key]=at
                         link.reply(key,value,at)
+                        motion.arrival.reply(key,value,at)
                         if(key=="0C" || key=="0D") motion.engineReply(at)
                     }
                     return super.put(key,value)

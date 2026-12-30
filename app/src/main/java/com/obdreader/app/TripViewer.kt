@@ -469,6 +469,16 @@ internal class TripViewer(private val a: MainActivity) {
     private fun review(body: LinearLayout, trip: TripReplay, plan: TripPlan, file: File) {
         val q = TripQuality(trip)
         val review=JourneyReview(trip,q)
+        val report=trip.report
+        body.label(t("تقرير الرحلة","Trip report"),18,true)
+        body.label(t("حركة مؤكدة  ","Moving  ")+ltr(clock(report.driving))+
+            t("  ·  محرك شغال  ","  ·  Engine running  ")+ltr(clock(report.running))+
+            "\n"+t("وقوف والمحرك شغال  ","Idling  ")+ltr(clock(report.idle)))
+        report.tailWait?.let { body.label(t("انتظار بعد آخر قراءة، خارج زمن الرحلة  ","Waiting after last sample, excluded  ")+ltr(clock(it))) }
+        body.label(t("فجوات تحديث السرعة أو RPM فوق ٥ ثوانٍ  ","Speed or RPM gaps over 5 s  ")+report.gaps.size,16,true)
+        report.gaps.sortedByDescending { it.to-it.from }.take(4).forEach {
+            body.label(ltr(clock(it.from)+" → "+clock(it.to)+"  ·  "+format(it.to-it.from,1)+" s"),14)
+        }
         body.label(t("وقت التسجيل","Recording time"),17,true)
         body.label(t("الإجمالي  ","Elapsed  ")+ltr(clock(trip.duration))+
             t("  ·  المسجّل  ","  ·  Measured  ")+ltr(clock(review.measured))+
@@ -538,7 +548,11 @@ internal class TripViewer(private val a: MainActivity) {
             body.label(t("وقود الحركة   ","Moving fuel   ")+ltr(format(q.moving,3)+" L")+
                 t("   ·   الوقوف   ","   ·   Stopped   ")+ltr(format(q.stopped,3)+" L"),15,true)
             if(q.unknown>0) body.label(t("بدون سرعة  ","No speed  ")+ltr(format(q.unknown,3)+" L"))
-            body.label(t("الوقوف أقل من 3 كم/س · الوقود تقديري","Stopped below 3 km/h · estimated fuel"),13)
+            body.label(t("الوقوف عند صفر كم/س · الوقود تقديري","Stopped at zero speed · estimated fuel"),13)
+            report.warmFuel?.let {
+                body.label(t("منه قبل أول حركة (الفترات المقاسة)  ","Of idle fuel, before first movement (measured intervals)  ")+
+                    ltr(format(it,3)+" L · "+clock(report.warmSeconds)),15)
+            }
         }
         val coverage = ltr(format(q.quality*100,1)+"%")
         body.label(t("تغطية السرعة والدوران والوقود  ","Speed, RPM and fuel coverage  ")+coverage,16,true)
@@ -621,6 +635,7 @@ internal class TripViewer(private val a: MainActivity) {
                 attribution.visibility = if (on) View.VISIBLE else View.GONE
                 streets.text = if (on) t("إخفاء", "Hide map") else t("الشوارع", "Streets")
             }
+            if(trip.report.gaps.isNotEmpty()) body.label(t("! تأخر بيانات السيارة · البرتقالي في الرسم يحدد الفترة","! Delayed car data · orange bands mark gaps on charts"),14)
             map.onFailure = { attribution.setText(R.string.trip_map_error) }
             val legend = body.row().apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
             val layers = listOf(t("السرعة","Speed"), t("تدفق الوقود","Fuel flow"),t("المياه","Coolant"),"CVT")
@@ -657,7 +672,7 @@ internal class TripViewer(private val a: MainActivity) {
         }
         val values = body.label("",16,true).apply { gravity = Gravity.CENTER; background = a.panelBackground() }
         val coolant = metric(t("حرارة مياه التبريد","Engine coolant temperature"))
-        val cvt = metric(t("حرارة زيت الفتيس CVT","CVT fluid temperature"))
+        val cvt = metric(t("زيت CVT · عمر القراءة","CVT fluid · sample age"))
         val oil = metric(t("حرارة زيت المحرك","Engine oil temperature"))
         fun heat(v: Double?) = v?.let { ltr(format(it) + " °C") } ?: t("غير مسجلة","Not recorded")
         val editing = body.row()
@@ -686,9 +701,10 @@ internal class TripViewer(private val a: MainActivity) {
             map?.cursor = key
             val row = f.takeUnless { gap }
             values.text = ltr(format(row?.speed) + " km/h      " + format(row?.rpm) + " RPM")
-            coolant.text = heat(row?.coolant)
-            cvt.text = heat(row?.cvt)
-            oil.text = heat(row?.oil)
+            fun reading(v:Double?,age:Long?)=heat(v)+if(v!=null && age!=null) " · "+ltr(format(age/1000.0,1)+" s") else ""
+            coolant.text = reading(row?.coolant,row?.coolantAge)
+            cvt.text = reading(row?.cvt,row?.cvtAge)
+            oil.text = reading(row?.oil,row?.oilAge)
             used.text = ltr(format(row?.litres,3) + " L")
             flow.text = ltr(format(row?.flow,2) + " L/h")
             instant.text = ltr(format(FuelMath.instantL100(row?.flow,row?.speed),1) + " L/100 km")

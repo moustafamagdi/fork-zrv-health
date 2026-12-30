@@ -35,7 +35,7 @@ class LivePollPlan(
         val ordinary = ordinaryBase.filter {
             it.hex !in core && if (focused.isNotEmpty()) it.hex in focused || cycle % 10 == 0 else it.fast || cycle % 5 == 0
         }
-        return (base.filter { it.hex in core } + due + ordinary +
+        return (base.filter { it.hex in core }.sortedBy { if(it.hex=="0C" || it.hex=="0D") 0 else 1 } + due + ordinary +
             ordinaryExtras.filter { it.hex in focused } + rotating).distinctBy { it.hex }
     }
 

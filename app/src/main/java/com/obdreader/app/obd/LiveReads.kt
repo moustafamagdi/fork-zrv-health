@@ -5,7 +5,23 @@ package com.obdreader.app.obd
  * several times faster; if the car doesn't support that, it switches to one at a time for the rest
  * of the connection.
  */
-class LiveReads(startMulti: Boolean) {
+class LiveReads(startMulti: Boolean, private val trace:((String)->Unit)?=null) {
+    private suspend fun <T> request(ids:String, missing:(T)->String?, read:suspend ()->T):T {
+        val at=now()
+        try {
+            val result=read()
+            val elapsed=now()-at
+            val absent=missing(result)
+            if(absent!=null || elapsed>=1500) trace?.invoke("PID $ids ${elapsed}ms "+(absent?.let { "no value $it" } ?: "slow"))
+            return result
+        } catch(e:java.util.concurrent.CancellationException) { throw e }
+        catch(e:Exception) {
+            trace?.invoke("PID $ids ${now()-at}ms ${e.javaClass.simpleName}")
+            throw e
+        }
+    }
+    private suspend fun single(c:ElmClient,p:Pid)=request(p.hex,{if(it==null) p.hex else null}) { c.readPid(p) }
+
     /** Whether readings are asked for several at a time. */
     var multi: Boolean = startMulti
         private set
@@ -24,12 +40,14 @@ class LiveReads(startMulti: Boolean) {
         val unique = wanted.distinctBy { it.hex }
         if (multi) {
             for (chunk in unique.chunked(ElmClient.MAX_MULTI_PIDS)) {
-                val got = c.readPids(chunk)
+                val got = request(chunk.joinToString("+") { it.hex },{ result ->
+                    chunk.filterNot { it in result }.joinToString("+") { it.hex }.ifEmpty { null }
+                }) { c.readPids(chunk) }
                 if (got.isEmpty() && chunk.size > 1) {
                     // Either the car is quiet (ignition off) or it doesn't support multi-PID
                     // requests. If a single request works, it's the latter: switch to one at a time.
                     attemptedSingle += chunk.first().hex
-                    val single = c.readPid(chunk.first())
+                    val single = single(c,chunk.first())
                     if (single != null) {
                         multi = false
                         values[chunk.first().hex] = single
@@ -50,14 +68,14 @@ class LiveReads(startMulti: Boolean) {
                     if (p.hex in attemptedSingle) continue
                     if (silent[p.hex]?.let { now()-it < 30_000L } == true) continue
                     attemptedSingle += p.hex
-                    val single = c.readPid(p)
+                    val single = single(c,p)
                     if (single != null) { values[p.hex] = single; filled = true } else silent[p.hex] = now()
                 }
                 if (filled) multi = false
             }
         }
         if (!multi) {
-            for (p in unique) if (p.hex !in attemptedSingle && (p.hex !in values || values[p.hex] == null)) values[p.hex] = c.readPid(p)
+            for (p in unique) if (p.hex !in attemptedSingle && (p.hex !in values || values[p.hex] == null)) values[p.hex] = single(c,p)
         }
         return values
     }

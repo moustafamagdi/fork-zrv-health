@@ -51,6 +51,9 @@ internal class DriveChart(context: Context, private val heat: TripHeat) : View(c
     private fun clock(time: Double) = String.format(Locale.US,"%02d:%02d",time.toInt()/60,time.toInt()%60)
     override fun onDraw(c: Canvas) {
         c.drawColor(0xff13212c.toInt())
+        pen.style=Paint.Style.FILL
+        pen.color=0x77ff811f
+        for(g in trip.report.gaps) c.drawRect(x(g.from),0f,maxOf(x(g.from)+2*d,x(g.to)),height.toFloat(),pen)
         val frame = trip.frames[trip.indexAt(seconds)]
         for ((i,lane) in lanes.withIndex()) {
             pen.strokeWidth = d

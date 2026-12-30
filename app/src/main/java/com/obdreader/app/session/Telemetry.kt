@@ -518,6 +518,7 @@ object DriveScorer {
     private fun newTrip(demo: Boolean) {
         if (!demo && appContext?.let { ZrvStore.recover(it) } == false) return
         demoTrip = demo
+        LinkJournal.resetReport()
         sampleLossStart = ObdSession.missedSampleCount()
         appContext?.let { ZrvStore.beginDrive(AppPrefs.of(it), demo) }
         connected = DriveClock(); times.clear()
@@ -550,6 +551,7 @@ object DriveScorer {
         val reliableFuel = fuelTracker.coveredUntil(connectedMs) && ObdSession.missedSampleCount() == sampleLossStart &&
             DriveClock.reliable(connectedMs,baseTrip.connectedSeconds*1000L,fuelTracker.pairedMs)
         val trip = baseTrip.copy(
+            linkDelays=LinkJournal.delays, linkResumes=LinkJournal.recoveries, autoEnded=LinkJournal.arrived,
             connectedSeconds = (connectedMs/1000).toInt(),
             fuelLitres = fuel.litresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
             fuelIdleLitres = fuel.idleLitresRaw.takeIf { reliableFuel && it > 0 }?.times(correction),
