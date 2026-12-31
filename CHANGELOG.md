@@ -1,5 +1,15 @@
 # ZR-V Health changelog
 
+## 3.0.8 (31 December 2026)
+
+### إشعارات الاتصال
+- توقف التنبيه المنفصل لانقطاع قراءات التسجيل، حتى لو رجع الحساس واتأخر مرة أخرى. يظل التأخر ظاهرًا داخل التطبيق وتفاصيل الرحلة.
+- إشعار خدمة الاتصال الصامت يعرض حالة انتظار واحدة خلال إعادة المحاولة، مع بقاء زر الفصل. يُزال تنبيه انقطاع القراءات القديم عند بدء التطبيق.
+- تحذيرات الحرارة والبطارية واحتياطي الوقود وإشعارات أكواد الأعطال تحتفظ بسلوكها وإعداداتها السابقة.
+
+### English
+- Retire recording-gap alarms and clear the previous gap notification on startup. Reconnect attempts share a single quiet waiting status. Keep diagnostics, trip recording, vehicle warnings and code notifications unchanged.
+
 ## 3.0.7 (30 December 2026)
 
 ### إنهاء الرحلة بعد الوصول

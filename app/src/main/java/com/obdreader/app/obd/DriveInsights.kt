@@ -1,15 +1,13 @@
 package com.obdreader.app.obd
 
-/** Track only signals that have actually reported in this recording. */
-class SignalWatch {
-    private val seen = mutableMapOf<String,Long>()
-    private val warned = mutableSetOf<String>()
-    fun check(now: Long, available: Set<String>): Set<String> {
-        for (key in available) {
-            seen[key] = now
-            warned.remove(key)
-        }
-        return seen.filter { (key,last) -> now-last >= 15000L && warned.add(key) }.keys
+/** The foreground service owns one silent card. A retry loop is one wait,
+ * including transitions through connecting and brief sensor gaps. */
+internal class ConnectionCard {
+    private var waiting=false
+    fun changed(pending:Boolean):Boolean {
+        val changed=waiting!=pending
+        waiting=pending
+        return changed
     }
 }
 

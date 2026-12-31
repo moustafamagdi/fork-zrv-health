@@ -13,7 +13,6 @@ import androidx.core.app.NotificationCompat
 import com.obdreader.app.HomeActivity
 import com.obdreader.app.R
 import com.obdreader.app.obd.AlertRules
-import com.obdreader.app.obd.SignalWatch
 import com.obdreader.app.obd.VehicleSnapshot
 import com.obdreader.app.obd.SampleFreshness
 import com.obdreader.app.obd.DtcLibrary
@@ -41,11 +40,12 @@ object Alerts {
         val app = context.applicationContext
         AppPrefs.applyUnits(AppPrefs.of(app))
         createChannel(app)
+        // Dismiss the old recording-gap alarm only. Never cancel vehicle warnings.
+        app.getSystemService(NotificationManager::class.java)?.cancel(
+            NOTIFICATION_BASE + AlertRules.Kind.SIGNAL_GAP.ordinal * 100)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch {
             val prefs = AppPrefs.of(app)
-            var watch = SignalWatch()
-            var recording: String? = null
             var savedAt = 0L
             var owner: String? = null
             while (true) {
@@ -53,7 +53,6 @@ object Alerts {
                 val state = ObdSession.state.value
                 val car = prefs.getString(com.obdreader.app.obd.CarProfiles.ACTIVE,null)
                 if (!state.isConnected || state.isDemo || ObdSession.sensorsPaused) {
-                    recording = null
                     savedAt = 0
                     continue
                 }
@@ -65,22 +64,12 @@ object Alerts {
                 val v = VehicleSnapshot(System.currentTimeMillis(),fresh("05") ?: fresh("67"),
                     ObdSession.freshCvt(),fresh("5C"),state.voltageAt(now)?.value,
                     fresh("0D"),fresh("0C"))
-                val signals = listOf("RPM" to v.rpm,"km/h" to v.speed,
-                    AppLanguage.t("مياه التبريد","Coolant") to v.coolant,"CVT" to v.cvt,
-                    AppLanguage.t("زيت المحرك","Engine oil") to v.oil)
-                    .filter { it.second != null }.map { it.first }.toSet()
-                if (signals.isNotEmpty() && (savedAt == 0L || owner != car || now-savedAt >= 5000L)) {
+                val hasData = v.rpm!=null || v.speed!=null || v.coolant!=null || v.cvt!=null || v.oil!=null
+                if (hasData && (savedAt == 0L || owner != car || now-savedAt >= 5000L)) {
                     prefs.edit().putString(VehicleSnapshot.KEY,v.encode()).apply()
                     savedAt = now
                     owner = car
                 }
-                val file = LogRecorder.active.value?.file?.name
-                if (recording != file) { watch = SignalWatch(); recording = file }
-                if (file == null) continue
-                val missing = watch.check(now,signals)
-                if (missing.isNotEmpty()) notify(app,AlertRules.Alert(AlertRules.Kind.SIGNAL_GAP,
-                    AppLanguage.t("انقطاع قراءات أثناء التسجيل","Recording signal gap"),
-                    missing.joinToString(" · ") + AppLanguage.t(" · لم تصل قراءة حديثة"," · No recent reading")))
             }
         }
         scope.launch {
@@ -141,7 +130,7 @@ object Alerts {
 
     @android.annotation.SuppressLint("MissingPermission") // checked just below
     private fun notify(context: Context, alert: AlertRules.Alert) {
-        if (!AppPrefs.alerts(AppPrefs.of(context))) return
+        if (alert.kind == AlertRules.Kind.SIGNAL_GAP || !AppPrefs.alerts(AppPrefs.of(context))) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return

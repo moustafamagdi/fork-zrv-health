@@ -4,14 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InsightsTest {
-    @Test fun gapsWarnOnceAndRearm() {
-        val w = SignalWatch()
-        assertTrue(w.check(0,setOf("CVT","RPM")).isEmpty())
-        assertTrue(w.check(14999,setOf("RPM")).isEmpty())
-        assertEquals(setOf("CVT"),w.check(15000,setOf("RPM")))
-        assertTrue(w.check(18000,setOf("RPM")).isEmpty())
-        w.check(19000,setOf("RPM","CVT"))
-        assertEquals(setOf("CVT"),w.check(35000,setOf("RPM")))
+    @Test fun oneSilentStateChangeAcrossRetries() {
+        val card=ConnectionCard()
+        assertFalse(card.changed(false))
+        assertTrue(card.changed(true))
+        repeat(500) { assertFalse(card.changed(true)) }
+        assertTrue(card.changed(false))
+        assertFalse(card.changed(false))
+        assertTrue(card.changed(true))
     }
     @Test fun snapshotsHandleMissingOil() {
         val v = VehicleSnapshot(22,84.0,57.0,null,13.9,0.0,751.0)

@@ -54,15 +54,15 @@ class ObdConnectionService : Service() {
         running = true
 
         scope.launch {
-            var previousDelay=false
+            val card=com.obdreader.app.obd.ConnectionCard()
             ObdSession.state.collect { s ->
                 // Nothing left to keep running (disconnected, not recording a route): stop, rather
                 // than leave a "Disconnected" notification behind that the app no longer owns.
                 if (idle()) { finish(); return@collect }
-                // Refresh at most every 2 seconds, plus whenever the connection state changes.
                 val now = SystemClock.elapsedRealtime()
-                if (s.phase != lastPhase || s.linkDelayed!=previousDelay || now - lastUpdate > 2000) {
-                    previousDelay=s.linkDelayed
+                val pending=waitingForData(s)
+                val changed=card.changed(pending)
+                if (changed || (!pending && (s.phase != lastPhase || now - lastUpdate > 2000))) {
                     lastPhase = s.phase
                     lastUpdate = now
                     getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, build(s))
@@ -128,7 +128,13 @@ class ObdConnectionService : Service() {
         stopSelf()
     }
 
+    private fun waitingForData(s: ObdSession.State):Boolean =
+        LinkJournal.waiting && s.title!="Bluetooth off" && s.title!="Motion retry limit" &&
+            !s.detail.startsWith("Battery ") && s.phase in setOf(ObdSession.Phase.WAITING,
+                ObdSession.Phase.CONNECTING,ObdSession.Phase.CONNECTED)
+
     private fun build(s: ObdSession.State): Notification {
+        val pending=waitingForData(s)
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -139,8 +145,13 @@ class ObdConnectionService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(s.title)
-            .setContentText(if (s.isConnected) LinkJournal.status(SystemClock.elapsedRealtime())?.takeIf { LinkJournal.waiting || SystemClock.elapsedRealtime()-LinkJournal.restoredAt in 0L..6000L } ?: liveSummary(s) else s.detail)
+            .setContentTitle(if(pending) "ZR-V Health" else s.title)
+            .setContentText(when {
+                pending -> AppLanguage.t("في انتظار قراءات السيارة","Waiting for vehicle data")
+                s.isConnected -> liveSummary(s)
+                else -> s.detail
+            })
+            .setShowWhen(false)
             .setContentIntent(open)
             .addAction(R.drawable.ic_close, "Disconnect", stop)
             .setOngoing(true)
