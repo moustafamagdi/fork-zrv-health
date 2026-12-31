@@ -244,7 +244,7 @@ class TripReplay private constructor(val frames: List<Frame>) {
                         total = (total ?: 0.0) + (prev.flow + flow) * (time - prev.time) / 7200
                     var mask = 0L
                     fields.forEachIndexed { bit,j -> if (num(j)!=null) mask = mask or (1L shl bit) }
-                    rows.add(Frame(time, num(speed)?.takeIf { it in 0.0..400.0 }, num(rpm), num(coolant), num(cvt),
+                    rows.add(Frame(time, num(speed)?.takeIf { it in 0.0..400.0 }, num(rpm), num(coolant)?.takeIf(CoolantReading::usable), num(cvt),
                         flow, fixes.getOrNull(i), total, num(oil), part, rows.size, sensors=sensors,available=mask,
                         load=num(load)?.takeIf { it in 0.0..100.0 }, maf=num(maf), tank=num(tank)?.takeIf { it in 0.0..100.0 },
                         rpmAge=num(rpmAge)?.takeIf { it in 0.0..60000.0 }?.toLong(),

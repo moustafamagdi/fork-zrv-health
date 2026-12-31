@@ -28,6 +28,7 @@ class ReconnectLoop<L>(
     private val neverWorks: (Exception) -> Boolean,
     private val freshLink: () -> L?,
     private val waiting: (bluetoothOff: Boolean) -> Unit,
+    private val parked: () -> Boolean = { false },
 ) {
     sealed interface End {
         val everConnected: Boolean
@@ -76,7 +77,9 @@ class ReconnectLoop<L>(
             val limit = if (everConnected) ReconnectPolicy.GIVE_UP_AFTER_MS else ReconnectPolicy.AUTO_START_GIVE_UP_MS
             if (ReconnectPolicy.shouldGiveUp(waitingSince, now(), limit)) return End.GaveUp(everConnected)
             waiting(false)
-            delay(ReconnectPolicy.delayFor(attempt++))
+            // One prompt retry for a transient drop, then space out attempts while parked.
+            delay(if (attempt>0 && parked()) 10_000L else ReconnectPolicy.delayFor(attempt))
+            attempt++
             var next = freshLink()
             while (next == null) {
                 if (ReconnectPolicy.shouldGiveUp(waitingSince, now(), limit)) break

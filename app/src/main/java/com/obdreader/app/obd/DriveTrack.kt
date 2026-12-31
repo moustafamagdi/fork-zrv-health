@@ -105,7 +105,7 @@ class DriveTrack private constructor(
             val route = if (iLat >= 0) Route.parse(lines).takeIf { !it.isEmpty } else null
             return DriveTrack(
                 ok.map { num(it.first, iSec) }.toDoubleArray(), ok.map { num(it.first, iRpm) }.toDoubleArray(), ok.map { num(it.first, iSpeed) }.toDoubleArray(),
-                ok.map { num(it.first, iThr) }.toDoubleArray(), ok.map { num(it.first, iCool) }.toDoubleArray(),
+                ok.map { num(it.first, iThr) }.toDoubleArray(), ok.map { num(it.first, iCool).takeIf(CoolantReading::usable) ?: Double.NaN }.toDoubleArray(),
                 if (route == null) DoubleArray(0) else ok.map { it.second?.first ?: Double.NaN }.toDoubleArray(),
                 if (route == null) DoubleArray(0) else ok.map { it.second?.second ?: Double.NaN }.toDoubleArray(),
                 route,

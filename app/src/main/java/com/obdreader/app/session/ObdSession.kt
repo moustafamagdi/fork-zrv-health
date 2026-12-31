@@ -205,6 +205,7 @@ object ObdSession {
         private set
     private var transport: ObdTransport? = null
     private var job: Job? = null
+    private var autoResumeAt=0L
 
     /** Counts connections, so a cancelled one finishing late can't overwrite the state of the next. */
     private var generation = 0
@@ -286,7 +287,8 @@ object ObdSession {
      * Android Auto starts), which keeps retrying instead of showing an error straight away.
      */
     fun connect(context: Context, t: ObdTransport, onConnected: (() -> Unit)? = null, auto: Boolean = false) {
-        if (isActive) return
+        if (isActive || (auto && SystemClock.elapsedRealtime()<autoResumeAt)) return
+        autoResumeAt=0L
         val app = context.applicationContext
         appContext = app
         CrashCatcher.install(app)
@@ -317,29 +319,39 @@ object ObdSession {
             var end = State()
             val motion=MotionRecovery()
             val owner=coroutineContext[Job]!!
+            fun finishIfParked() {
+                if (isDemo || !isCurrent() || !owner.isActive) return
+                val speed=if(GpsSpeed.permitted(app)) GpsSpeed.reliableSpeed() else null
+                val now=SystemClock.elapsedRealtime()
+                if(!motion.arrival.check(now,speed,GpsSpeed.measuredAtMs,
+                        AppPrefs.batteryWatch(prefs) || hondaProbeActive || addressScanActive)) return
+                autoResumeAt=now+90000
+                LinkJournal.mark(LinkEvent.ARRIVED)
+                val activeLink=transport
+                owner.cancel()
+                activeLink?.close()
+                throw CancellationException("Parked session completed")
+            }
             val arrivalWatch=if(isDemo) null else launch {
                 while (isActive && isCurrent()) {
                     delay(1000)
-                    if (!isCurrent()) break
-                    val moving=GpsSpeed.permitted(app) && (GpsSpeed.reliableSpeed() ?: 0.0)>=8.0
-                    if (motion.arrival.due(SystemClock.elapsedRealtime(),moving,
-                            AppPrefs.batteryWatch(prefs) || hondaProbeActive || addressScanActive)) {
-                        LinkJournal.mark(LinkEvent.ARRIVED)
-                        owner.cancel()
-                        transport?.close()
-                        break
-                    }
+                    finishIfParked()
                 }
             }
             try {
                 val loop = ReconnectLoop<ObdTransport>(
                     now = { SystemClock.elapsedRealtime() },
                     mayRetry = { !isDemo && AppPrefs.autoReconnect(prefs) },
+                    parked = { motion.arrival.pending },
                     startedByApp = auto,
                     neverWorks = { it is NotAnAdapter },
-                    freshLink = { lastAdapter(app) },
+                    freshLink = {
+                        finishIfParked()
+                        lastAdapter(app)
+                    },
                     waiting = { bluetoothOff ->
-                        if (bluetoothOff) motion.arrival.motion() else motion.arrival.lost(SystemClock.elapsedRealtime())
+                        motion.arrival.lost(SystemClock.elapsedRealtime())
+                        finishIfParked()
                         cvtFeed.value=null
                         LinkJournal.mark(if(bluetoothOff) LinkEvent.BLUETOOTH else LinkEvent.LOST)
                         if (bluetoothOff) {
@@ -363,7 +375,7 @@ object ObdSession {
                         kotlinx.coroutines.coroutineScope {
                             var monitor:Job?=null
                             try {
-                                runConnection(app, recorder?.let { RecordingTransport(link, it) } ?: link, isDemo,motion) {
+                                runConnection(app, recorder?.let { RecordingTransport(link, it) } ?: link, isDemo,motion,::finishIfParked) {
                                     connected()
                                     motion.opened(SystemClock.elapsedRealtime())
                                     if(!isDemo) monitor=launch {
@@ -443,7 +455,7 @@ object ObdSession {
     private class NotAnAdapter(message: String) : Exception(message)
 
     /** Opens [t], finds the car's protocol and polls until the link drops. Waits out ignition-off periods. */
-    private suspend fun runConnection(app: Context, t: ObdTransport, isDemo: Boolean, motion:MotionRecovery, onConnected: () -> Unit) {
+    private suspend fun runConnection(app: Context, t: ObdTransport, isDemo: Boolean, motion:MotionRecovery, finishIfParked:()->Unit, onConnected: () -> Unit) {
         val prefs = AppPrefs.of(app)
         transport = t
         val c = ElmClient(t) { line -> appendLog(line) }
@@ -560,7 +572,7 @@ object ObdSession {
                 if (isDemo || !AppPrefs.autoReconnect(prefs)) throw IOException("The car stopped answering. Is the ignition off?")
                 motion.arrival.lost(SystemClock.elapsedRealtime())
                 LinkJournal.mark(LinkEvent.IGNITION)
-                waitIgnitionOff(c, prefs,motion)
+                waitIgnitionOff(c, prefs,motion,finishIfParked)
                 _state.update(connected)
             }
         }
@@ -571,7 +583,7 @@ object ObdSession {
      * from the adapter's own reading, keep an overnight record of it if the user switched that on,
      * and return as soon as the car answers again.
      */
-    private suspend fun waitIgnitionOff(c: ElmClient, prefs: android.content.SharedPreferences,motion:MotionRecovery) {
+    private suspend fun waitIgnitionOff(c: ElmClient, prefs: android.content.SharedPreferences,motion:MotionRecovery, finishIfParked:()->Unit) {
         val offAt = System.currentTimeMillis()
         val watching = AppPrefs.batteryWatch(prefs)
         val limit = if (watching) ReconnectPolicy.WATCH_GIVE_UP_AFTER_MS else ReconnectPolicy.GIVE_UP_AFTER_MS
@@ -584,8 +596,8 @@ object ObdSession {
         IgnitionWait(
             now = { SystemClock.elapsedRealtime() },
             limitMs = limit,
-            readVoltage = { c.readVoltage() },
-            carAwake = { c.probe() },
+            readVoltage = { finishIfParked(); c.readVoltage() },
+            carAwake = { finishIfParked(); c.probe() },
             onVoltage = { v, now ->
                 if(motion.moving) return@IgnitionWait
                 batteryWatch.update(now, v, 0.0) // the engine is off: these are resting readings
@@ -628,7 +640,7 @@ object ObdSession {
      * Used when the app opens and when Android Auto starts.
      */
     fun autoConnect(context: Context) {
-        if (isActive || !AppPrefs.autoReconnect(AppPrefs.of(context))) return
+        if (isActive || SystemClock.elapsedRealtime()<autoResumeAt || !AppPrefs.autoReconnect(AppPrefs.of(context))) return
         val t = lastAdapter(context) ?: return
         connect(context, t, auto = true)
     }

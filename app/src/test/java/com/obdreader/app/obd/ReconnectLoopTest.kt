@@ -44,14 +44,30 @@ class ReconnectLoopTest {
         fun freshLink(): Int? = if (bluetoothOffFor > 0) { bluetoothOffFor--; null } else ++links
     }
 
-    private fun TestScope.loop(s: Script, startedByApp: Boolean = false) = ReconnectLoop(
+    private fun TestScope.loop(s: Script, startedByApp: Boolean = false, parked:()->Boolean={ false }) = ReconnectLoop(
         now = { testScheduler.currentTime },
         mayRetry = { s.retry },
         startedByApp = startedByApp,
         neverWorks = { it is NotAnAdapter },
         freshLink = { s.freshLink() },
         waiting = { s.waits += it },
+        parked = parked,
     )
+
+    @Test fun parkedBackoffStopsWithOwnerAndLeavesMovingRetriesAlone() = runTest {
+        val s = Script(listOf(Step(true)))
+        var stationary=true
+        val owner=launch { loop(s,parked={stationary}).runOn(s) }
+        advanceTimeBy(10_499)
+        assertEquals(listOf(1,2),s.sessions)
+        stationary=false
+        advanceTimeBy(1_002)
+        assertEquals(listOf(1,2,3,4),s.sessions)
+        owner.cancel()
+        advanceTimeBy(100_000)
+        assertEquals(4,s.sessions.size)
+        assertEquals(s.sessions,s.closed)
+    }
 
     private suspend fun ReconnectLoop<Int>.runOn(s: Script) = run(1, { link, connected -> s.session(link, connected) }, { s.closed += it })
 

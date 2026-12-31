@@ -151,7 +151,7 @@ object LogRecorder {
                     keys.joinToString(",") { "Source " + it } + ",Link event" + (if (located) ",Latitude,Longitude,Location accuracy (m)" else ""))
                 out.newLine()
                 out.flush()
-                var offset = file.length()
+                val checkpoints = com.obdreader.app.obd.DriveCheckpoint.Queue(file.length())
                 LinkJournal.attach(marks)
                 val temperature = launch { ObdSession.dashboardCvt.collect { } }
                 val listener = launch {
@@ -234,8 +234,8 @@ object LogRecorder {
                     if (rows % 5 == 0) out.flush()
                     if (rows % 1500 == 0 && shareRecording != null) {
                         val end = file.length()
-                        ArchiveSync.checkpoint(app,file,shareRecording,offset,end,started)
-                        offset = end
+                        checkpoints.offer(end)
+                        ArchiveSync.checkpoint(app,file,shareRecording,checkpoints,started)
                     }
                     _active.value = Recording(file, started, rows, located)
                 }

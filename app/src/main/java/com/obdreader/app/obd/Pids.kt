@@ -36,7 +36,7 @@ object Pids {
         Pid(SPEED, "Speed", "km/h", 0, 1, true, 0.0, 200.0, null) { it[0].toDouble() },
         Pid(0x11, "Throttle body", "%", 0, 1, true, 0.0, 100.0, null) { it[0] * 100.0 / 255.0 },
         Pid(0x04, "Engine load", "%", 0, 1, true, 0.0, 100.0, 90.0) { it[0] * 100.0 / 255.0 },
-        Pid(0x05, "Coolant", "°C", 0, 1, false, 40.0, 120.0, 108.0) { it[0] - 40.0 },
+        Pid(0x05, "Coolant", "°C", 0, 1, false, 40.0, 120.0, 108.0) { CoolantReading.decode(it[0]) },
         Pid(0x0F, "Intake air", "°C", 0, 1, false, -20.0, 80.0, 65.0) { it[0] - 40.0 },
         Pid(0x0B, "Manifold pressure", "kPa", 0, 1, true, 0.0, 250.0, null) { it[0].toDouble() },
         Pid(0x10, "MAF airflow", "g/s", 1, 2, true, 0.0, 100.0, null) { (it[0] * 256 + it[1]) / 100.0 },

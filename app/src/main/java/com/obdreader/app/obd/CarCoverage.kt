@@ -21,8 +21,8 @@ object CarCoverage {
         StandIn("05", Pid(0x67, "Coolant (sensor)", "°C", 0, 3, false, 40.0, 120.0, 108.0) { b ->
             // Byte A says which sensors are fitted; B is sensor 1, C sensor 2.
             when {
-                b[0] and 1 != 0 -> b[1] - 40.0
-                b[0] and 2 != 0 -> b[2] - 40.0
+                b[0] and 1 != 0 -> CoolantReading.decode(b[1])
+                b[0] and 2 != 0 -> CoolantReading.decode(b[2])
                 else -> Double.NaN
             }
         }, "the newer coolant sensor reading, in place of coolant temperature"),

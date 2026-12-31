@@ -2,6 +2,7 @@ package com.obdreader.app.session
 
 import android.content.Context
 import com.obdreader.app.obd.RecordingArchive
+import com.obdreader.app.obd.DriveCheckpoint
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -126,27 +127,32 @@ object ArchiveSync {
         }
     }
 
-    // Best effort only. The final recording has its own durable retry queue and always wins.
+    // One retry of an earlier range alongside the new range, never beyond the daily cap.
     private val checkpointBusy=java.util.concurrent.atomic.AtomicBoolean()
-    internal fun checkpoint(ctx:Context,file:File,grant:Capture,start:Long,end:Long,session:Long) {
-        if (!paired(ctx) || end-start !in 1L..4_000_000L || !checkpointBusy.compareAndSet(false,true)) return
+    internal fun checkpoint(ctx:Context,file:File,grant:Capture,queue:DriveCheckpoint.Queue,session:Long) {
+        if (!paired(ctx) || !checkpointBusy.compareAndSet(false,true)) return
         kotlin.concurrent.thread(name="Drive checkpoint", isDaemon=true) {
             try {
-                synchronized(drainLock) {
-                    val p=prefs(ctx)
-                    val day=System.currentTimeMillis()/86400000
-                    val used=if(p.getLong("archive302.day",0)==day) p.getInt("archive302.used",0) else 0
-                    val key=p.getString(KEY,null) ?: return@synchronized
-                    if(used>=24 || !paired(ctx) || ZrvTelemetry.digest(key)!=grant.generation) return@synchronized
-                    val tmp=File(ctx.cacheDir,"checkpoint.csv")
-                    try {
-                        com.obdreader.app.obd.DriveCheckpoint.write(file,tmp,start,end,session)
-                        if (!p.edit().putLong("archive302.day",day).putInt("archive302.used",used+1).commit()) return@synchronized
-                        send(ctx,key,tmp,grant.location && gps(ctx),stamp(tmp),true)
-                    } finally { tmp.delete() }
+                repeat(2) {
+                    val range=queue.next() ?: return@thread
+                    synchronized(drainLock) {
+                        val p=prefs(ctx)
+                        val day=System.currentTimeMillis()/86400000
+                        val used=if(p.getLong("archive302.day",0)==day) p.getInt("archive302.used",0) else 0
+                        val key=p.getString(KEY,null) ?: return@thread
+                        if(used>=24 || !paired(ctx) || ZrvTelemetry.digest(key)!=grant.generation ||
+                            status(ctx,file) in setOf("sent","pending")) return@thread
+                        val tmp=File(ctx.cacheDir,"checkpoint.csv")
+                        try {
+                            DriveCheckpoint.write(file,tmp,range.first,range.second,session)
+                            if(!p.edit().putLong("archive302.day",day).putInt("archive302.used",used+1).commit()) return@thread
+                            send(ctx,key,tmp,grant.location && gps(ctx),stamp(tmp),true)
+                            queue.confirm(range)
+                        } finally { tmp.delete() }
+                    }
                 }
             } catch (_:Exception) {
-                // Offline or quota exhausted. Never block the recorder.
+                // Leave this exact range first in line. The final file has a durable queue.
             } finally { checkpointBusy.set(false) }
         }
     }
@@ -161,16 +167,21 @@ object ArchiveSync {
                 .put("coolant",m.coolant).put("cvt",m.cvt).put("oil",m.oil)
             var ack=post(ctx,key,"/begin",meta.toString().toByteArray(),m.id,includesLocation=m.gps)
             val next=ack.getInt("next")
-            require(next in 0..m.parts)
+            fun checkReceipt(position:Int) {
+                if(!DriveCheckpoint.validReceipt(m.parts,position,ack.getBoolean("complete"),
+                        ack.optLong("received",0))) throw IOException("Unexpected archive receipt")
+            }
+            checkReceipt(next)
             RandomAccessFile(tmp,"r").use { source ->
                 source.seek(next.toLong()*RecordingArchive.CHUNK)
                 for(i in next until m.parts) {
                     val bytes=ByteArray(minOf(RecordingArchive.CHUNK.toLong(),source.length()-source.filePointer).toInt())
                     source.readFully(bytes)
                     ack=post(ctx,key,"/part",bytes,m.id,i,m.gps)
+                    checkReceipt(i+1)
                 }
             }
-            if(!ack.getBoolean("complete")) throw IOException()
+            if(!ack.getBoolean("complete") || stamp(file)!=expected) throw IOException()
             return ack.getLong("received")*1000L
         } finally { tmp.delete() }
     }
@@ -215,7 +226,8 @@ object ArchiveSync {
                 }
             }
             synchronized(this) {
-                if(key==p.getString(KEY,null) && p.getString(name,null)==value) p.edit().putString(name,status).commit()
+                if(key==p.getString(KEY,null) && p.getString(name,null)==value &&
+                    !p.edit().putString(name,status).commit()) return true
             }
         }
         count(ctx)>0

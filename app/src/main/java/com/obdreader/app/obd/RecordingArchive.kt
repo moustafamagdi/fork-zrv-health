@@ -68,7 +68,7 @@ internal object RecordingArchive {
                                 "Link event" -> require(LinkEvent.parse(v)!=null)
                                 "Seconds" -> duration=maxOf(duration,n)
                                 "Engine RPM","Engine RPM (rpm)" -> {sum+=n;count++}
-                                "Coolant (C)","Coolant (°C)" -> coolant=maxOf(coolant?:n,n)
+                                "Coolant (C)","Coolant (°C)" -> if(CoolantReading.usable(n)) coolant=maxOf(coolant?:n,n)
                                 "CVT temperature (C)" -> cvt=maxOf(cvt?:n,n)
                                 "Oil temp (C)","Oil temp (°C)" -> oil=maxOf(oil?:n,n)
                             }
