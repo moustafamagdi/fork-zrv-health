@@ -1,0 +1,66 @@
+name: Isolated Android fuel lifecycle
+on:
+  push:
+    branches: ['review/fuel-sync-20270101']
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: eb561fc5914426bd0e7456f3a82c9ba8325bd562
+          path: old
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '9.8.2'
+          cache-disabled: true
+      - name: Build baseline and candidate isolated to loopback
+        run: |
+          (cd old && ./gradlew --no-daemon assembleDebug)
+          # Only the disposable test checkout is changed. Never ship these APKs.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app/src/main/java/com/obdreader/app/session/ArchiveSync.kt')
+          s=p.read_text()
+          old='https://zrv-archive-302.moustafa-magdi.workers.dev'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'http://127.0.0.1:18883'))
+          # Disable scheduling only in test build so manual drain is deterministic.
+          p=Path('app/src/main/java/com/obdreader/app/session/TelemetryJob.kt')
+          s=p.read_text()
+          assert s.count('fun schedule(ctx: Context) {')==1
+          p.write_text(s.replace('fun schedule(ctx: Context) {','fun schedule(ctx: Context) { return;'))
+          p=Path('app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          assert s.count('<application\n')==1
+          p.write_text(s.replace('<application\n','<application\n        android:usesCleartextTraffic="true"\n'))
+          PY
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash .github/scripts/fuel-sync-lifecycle.sh
