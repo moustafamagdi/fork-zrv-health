@@ -5,6 +5,12 @@ import java.security.MessageDigest
 /** Explicit owner-paired upload. Only typed receipt/coverage data; never a raw preference or receipt image. */
 object FuelUpload {
     data class Record(val id: String, val revision: Int, val body: String, val digest: String)
+    /** An ACK refers to exact content, not current cloud availability; it survives a pause. */
+    fun status(record: Record, marker: String?): String? {
+        val saved = marker ?: return null
+        val state = saved.substringBefore('|')
+        return state.takeIf { it in setOf("sent","held") && saved.substringAfter('|')==record.digest }
+    }
     private fun sha(value: String) = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     fun record(fill: FillUp, revision: Int, now: Long): Record? {

@@ -81,7 +81,7 @@ internal fun MainActivity.fuelSyncState():String {
     fun t(ar:String,en:String)=AppLanguage.t(ar,en)
     val (pending,sent,held)=ArchiveSync.fuelCounts(this)
     val state=if(!ArchiveSync.fuelEnabled(this)) t("متوقفة","Off")
-    else t("مفعلة","On")+" · "+t("مرفوع ","Uploaded ")+sent+" · "+t("معلق ","Pending ")+pending+" · "+t("محلي فقط ","Held locally ")+held
+    else t("مفعلة","On")+" · "+t("سبق رفعه ","Previously uploaded ")+sent+" · "+t("معلق ","Pending ")+pending+" · "+t("محلي فقط ","Held locally ")+held
     return t("مزامنة سجل التفويل","Fuel journal sync")+" · "+state
 }
 
@@ -99,8 +99,8 @@ internal fun MainActivity.fuelSyncSettings(refresh:()->Unit) {
         "\n"+t("آخر رفع مؤكد: ","Last confirmed upload: ")+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
     }.orEmpty()
     val dialog=MaterialAlertDialogBuilder(this).setTitle(fuelSyncState())
-        .setMessage(t("بموافقتك، يرفع التطبيق التفويلات المحفوظة السابقة والجديدة وتصحيحاتها لحساب المالك على Cloudflare: الوقت، اللترات، حالة امتلاء التانك، عداد السيارة، السعر والمبلغ إن أدخلتهما، وتقديرات/تغطية الوقود للمعايرة. لا صور فواتير أو أرقام بطاقات أو إحداثيات أو VIN. تُحذف نسخ السحابة بعد 180 يومًا؛ الإيقاف يمنع الرفع التالي ولا يحذف ما سبق رفعه فورًا. السجل الأصلي يظل على الهاتف. هذه مزامنة رفع فقط، وليست استعادة.",
-            "With consent, upload existing and future saved fills and corrections to the paired owner's Cloudflare account: time, litres, full/partial, odometer, optional fuel unit price/payment amount and estimate/coverage for calibration. No receipt images, card numbers, coordinates or VIN. Cloud records expire after 180 days; disabling stops future upload, not immediate deletion of already uploaded records. The local journal stays. One-way upload, not restore.")+last)
+        .setMessage(t("بموافقتك، يرفع التطبيق التفويلات المحفوظة السابقة والجديدة وتصحيحاتها لحساب المالك على Cloudflare: الوقت، اللترات، حالة امتلاء التانك، عداد السيارة، السعر والمبلغ إن أدخلتهما، وتقديرات/تغطية الوقود للمعايرة. لا صور فواتير أو أرقام بطاقات أو إحداثيات أو VIN. تُحذف نسخ السحابة بعد 180 يومًا؛ الإيقاف يمنع الرفع التالي ولا يحذف ما سبق رفعه فورًا. عند إعادة التفعيل بنفس الربط لا تُعاد التفويلات المؤكدة غير المعدلة، حتى بعد انتهاء مدة حفظها. السجل الأصلي يظل على الهاتف. هذه مزامنة رفع فقط، وليست استعادة.",
+            "With consent, upload existing and future saved fills and corrections to the paired owner's Cloudflare account: time, litres, full/partial, odometer, optional fuel unit price/payment amount and estimate/coverage for calibration. No receipt images, card numbers, coordinates or VIN. Cloud records expire after 180 days; disabling stops future upload, not immediate deletion of already uploaded records. Re-enabling with the same pairing does not resend unchanged acknowledged fills, even after retention expires. The local journal stays. One-way upload, not restore.")+last)
         .setNegativeButton(android.R.string.cancel,null)
     if(active) dialog.setNeutralButton(t("إيقاف المزامنة","Disable sync")) { _,_ ->
         if(!ArchiveSync.setFuelEnabled(this,false)) toast(t("تعذر حفظ الاختيار","Could not save choice"))

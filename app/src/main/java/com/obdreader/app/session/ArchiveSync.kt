@@ -45,8 +45,7 @@ object ArchiveSync {
             FillUp.parse(snapshot["zrv_fill_revisions"] as? String),System.currentTimeMillis())
     }
     private fun fuelStatus(ctx:Context,record:FuelUpload.Record)=
-        prefs(ctx).getString(FUEL_STATUS+record.id,null)?.takeIf { it.substringAfter('|')==record.digest }
-            ?.substringBefore('|')
+        FuelUpload.status(record,prefs(ctx).getString(FUEL_STATUS+record.id,null))
     fun fuelCounts(ctx:Context):Triple<Int,Int,Int> {
         if(!fuelEnabled(ctx)) return Triple(0,0,0)
         val records=fuelRecords(ctx)
@@ -65,9 +64,10 @@ object ArchiveSync {
             return true
         }
         if(activeFuelGrant!=null) active?.disconnect()
-        val edit=p.edit().remove(FUEL_GRANT).remove(FUEL_LAST)
-        p.all.keys.filter { it.startsWith(FUEL_STATUS) }.forEach { edit.remove(it) }
-        return edit.commit()
+        // Pausing a fuel grant does not erase exact ACKs for this owner pairing.
+        // Otherwise toggling on after the server's 180-day cleanup silently recreates expired copies.
+        // Archive revocation still removes all archive302.* preferences, including ACKs.
+        return p.edit().remove(FUEL_GRANT).commit()
     }
     @Synchronized fun retryFuel(ctx:Context) {
         if(!fuelEnabled(ctx)) return

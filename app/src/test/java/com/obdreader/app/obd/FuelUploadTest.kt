@@ -30,6 +30,20 @@ class FuelUploadTest {
         assertNotEquals(records.first().id,records.last().id)
         assertTrue(FuelUpload.records(listOf(fill,fill),emptyList(),now).isEmpty())
     }
+    @Test fun samePairingPauseKeepsExactAckAfterCloudRetentionExpires() {
+        val initial=FuelUpload.record(fill,0,now)!!
+        val savedMarker="sent|${initial.digest}"
+        val afterRetention=now+181L*86400000L
+        val unchanged=FuelUpload.record(fill,0,afterRetention)!!
+        assertEquals("sent",FuelUpload.status(unchanged,savedMarker))
+        val correction=FuelUpload.record(fill.copy(litres=25.2),1,afterRetention)!!
+        assertNull(FuelUpload.status(correction,savedMarker))
+        val newer=FuelUpload.record(fill.copy(atMs=afterRetention-1000),0,afterRetention)!!
+        assertNotEquals(initial.id,newer.id)
+        assertNull(FuelUpload.status(newer,null))
+        assertEquals("held",FuelUpload.status(initial,"held|${initial.digest}"))
+        assertNull(FuelUpload.status(initial,"unknown|${initial.digest}"))
+    }
     @Test fun invalidOptionalValuesExcludedAndInvalidRequiredValuesRejected() {
         assertNull(FuelUpload.record(fill.copy(litres=Double.NaN),0,now))
         assertNull(FuelUpload.record(fill.copy(atMs=0),0,now))
