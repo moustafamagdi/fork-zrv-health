@@ -216,7 +216,7 @@ jobs:
           # whether or not the shell has pipefail on.
           for try in 1 2 3; do
             rc=0
-            ./gradlew --no-daemon assembleRelease > release-build.log 2>&1 || rc=$?
+            ./gradlew --no-daemon -PzrPersonal=true assembleRelease > release-build.log 2>&1 || rc=$?
             cat release-build.log
             [ "$rc" = 0 ] && exit 0
             grep -qE "status code (429|5[0-9][0-9])|Could not (GET|HEAD|resolve|download)|Read timed out|Connection reset" release-build.log || exit 1
@@ -281,7 +281,7 @@ jobs:
           tag_name: ${{ steps.identity.outputs.tag }}
           target_commitish: ${{ steps.identity.outputs.source }}
           fail_on_unmatched_files: true
-          name: ZR-V Health ${{ env.APP_VERSION }} (build ${{ env.BUILD_NUMBER }})
+          name: ZR-V Health ${{ env.APP_VERSION }} Personal (build ${{ env.BUILD_NUMBER }})
           body_path: release-body.md
           files: |
             ZR-V-Health.apk

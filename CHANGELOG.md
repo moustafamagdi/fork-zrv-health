@@ -1,5 +1,16 @@
 # ZR-V Health changelog
 
+## 3.0.10 (1 January 2027)
+
+### مزامنة سجل الوقود
+- أضف مزامنة اختيارية منفصلة للتفويلات مع الأرشيف السحابي المرتبط بالمالك. لا يبدأ الرفع تلقائيًا: فعّل مزامنة الوقود من إعدادات المشاركة أو سجل الوقود.
+- يشمل الرفع التفويلات المحلية السابقة والتصحيحات، باللترات والعداد والتاريخ وحالة امتلاء الخزان والمبلغ والسعر عند توفرهما. لا يرفع صور الإيصالات أو بيانات الدفع أو الموقع.
+- يحتفظ التطبيق بالتفويلات محليًا ويعيد محاولة المعلقة، ويتحقق من إيصال الخادم قبل تأكيد الرفع. لا يؤدي إعادة الإرسال إلى تكرار التفويلة، والتصحيحات محفوظة كإصدارات.
+- الإيقاف المؤقت لا يعيد إرسال سجلات قديمة مطابقة بعد انتهاء الاحتفاظ السحابي (180 يومًا). المزامنة في اتجاه الرفع فقط، دون استعادة أو تغيير حساب الاستهلاك الحالي.
+
+### English
+- Separately opt in to upload existing and future fuel receipts and corrections via the owner-paired archive. Preserve local history, exact acknowledgement, retry and revision deduplication. No images, payment credentials, location or VIN. Retain acknowledgement markers during pauses; expired unchanged records are not silently reuploaded. One-way upload, not restore.
+
 ## 3.0.9 (31 December 2026)
 
 ### إنهاء الرحلة بعد الوقوف
