@@ -19,7 +19,7 @@ internal fun MainActivity.bindSharing(button: TextView) {
             ZrvTelemetry.hasGrant(this) -> t("متوقفة · راجع الموافقة السابقة","Paused · Review previous consent")
             else -> t("متوقفة · تفعيل","Off · Enable")
         }
-        val label = archiveState()+"\n"+t("مزامنة ملخصات الرحلات","Cloud trip summaries") + " · " + state +
+        val label = archiveState()+"\n"+fuelSyncState()+"\n"+t("مزامنة ملخصات الرحلات","Cloud trip summaries") + " · " + state +
             (if (ZrvTelemetry.hasGrant(this)) "\n" + t("معلّق","Pending") + " " + ZrvTelemetry.pendingCount(this) +
                 " · " + t("محفوظ محليًا فقط","Held locally") + " " + ZrvTelemetry.rejectedCount(this) else "") +
             ZrvTelemetry.lastSent(this).takeIf { it > 0 }?.let {
@@ -28,7 +28,7 @@ internal fun MainActivity.bindSharing(button: TextView) {
         button.text = label
         findViewById<TextView>(R.id.telemetryToggleStrip)?.text = label
     }
-    if (ZrvTelemetry.enabled(this) && ZrvTelemetry.pendingCount(this)>0) TelemetryJob.schedule(this)
+    if ((ZrvTelemetry.enabled(this) && ZrvTelemetry.pendingCount(this)>0) || com.obdreader.app.session.ArchiveSync.fuelCounts(this).first>0) TelemetryJob.schedule(this)
     refresh()
     button.minimumHeight = dp(48f).toInt()
     button.isFocusable = true
@@ -54,8 +54,8 @@ internal fun MainActivity.bindSharing(button: TextView) {
     button.setOnClickListener {
         refresh()
         MaterialAlertDialogBuilder(this).setTitle(t("المزامنة السحابية","Cloud sync"))
-            .setItems(arrayOf(archiveState(),t("إدارة ملخصات الرحلات","Manage trip summaries"))) { _,i ->
-                if (i==0) archiveSettings(::refresh) else summaries()
+            .setItems(arrayOf(archiveState(),t("إدارة ملخصات الرحلات","Manage trip summaries"),fuelSyncState())) { _,i ->
+                when(i) { 0 -> archiveSettings(::refresh); 1 -> summaries(); 2 -> fuelSyncSettings(::refresh) }
             }.show()
     }
 }

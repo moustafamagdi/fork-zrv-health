@@ -188,6 +188,7 @@ private fun MainActivity.fuelJournal() {
     val stats = VehicleJournal.stats(rows)
     choiceSheet(t("سجل الوقود", "Fuel journal")) { body, sheet ->
         sheetButtons(body, t("إضافة تفويلة", "Record fill-up") to { sheet.dismiss(); zrvFillUpDialog() })
+        sheetButtons(body, fuelSyncState() to { sheet.dismiss(); fuelSyncSettings { fuelJournal() } })
         sheetNote(body, t("وسيط الخطأ المطلق", "Median absolute error") + " · " +
             number(stats.medianError) + " L (n=" + stats.samples + ")\n" + number(stats.cost100) + " SAR/100 km")
         if (stats.cost100 == null) sheetNote(body, t("يلزم تفويلتان كاملتان مع العداد وأسعار كل التفويلات بينهما.",

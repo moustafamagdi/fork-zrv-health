@@ -283,6 +283,7 @@ internal fun MainActivity.zrvFillUpDialog() {
                 toast(zt("تعذر حفظ التفويلة؛ تحقق من مساحة الهاتف", "Could not save the refuel; check phone storage"))
                 return@saveForm
             }
+            com.obdreader.app.session.ArchiveSync.fuelChanged(this)
             val cal = ZrvStore.calibration(prefs)
             val receipts=ZrvStore.fillUps(prefs)
             val check = com.obdreader.app.obd.FuelPrediction.history(receipts).lastOrNull()
@@ -303,7 +304,10 @@ internal fun MainActivity.correctReceipt(row: FillUp) {
         .setView(zrvForm(litres))
     saveForm(builder, { litres.validNumber(199.99, true, true) },
         { com.obdreader.app.obd.VehicleInput.needsReview(litres.num(), null, null) }) {
-        if (ZrvStore.correctLastFill(prefs, row, requireNotNull(litres.num()))) showZrvV2Cards()
+        if (ZrvStore.correctLastFill(prefs, row, requireNotNull(litres.num()))) {
+            com.obdreader.app.session.ArchiveSync.fuelChanged(this)
+            showZrvV2Cards()
+        }
     }
 }
 

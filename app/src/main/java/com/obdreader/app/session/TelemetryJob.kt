@@ -21,7 +21,8 @@ class TelemetryJob : JobService() {
                     summaries + if (ArchiveSync.drain(applicationContext)) 1 else 0
                 }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { 1 }
-            jobFinished(params, pending > 0 && (ZrvTelemetry.enabled(applicationContext) || ArchiveSync.enabled(applicationContext)))
+            jobFinished(params, (pending > 0 || ArchiveSync.fuelCounts(applicationContext).first>0) &&
+                (ZrvTelemetry.enabled(applicationContext) || ArchiveSync.enabled(applicationContext)))
         }
         return true
     }

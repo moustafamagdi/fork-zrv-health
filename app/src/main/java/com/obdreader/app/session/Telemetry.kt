@@ -593,7 +593,7 @@ object DriveScorer {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch(Dispatchers.IO) {
             val ctx = appContext ?: return@launch
-            if ((ZrvTelemetry.enabled(ctx) && ZrvTelemetry.pendingCount(ctx)>0) || ArchiveSync.pairing(ctx) || ArchiveSync.count(ctx)>0) TelemetryJob.schedule(ctx)
+            if ((ZrvTelemetry.enabled(ctx) && ZrvTelemetry.pendingCount(ctx)>0) || ArchiveSync.pairing(ctx) || ArchiveSync.count(ctx)>0 || ArchiveSync.fuelCounts(ctx).first>0) TelemetryJob.schedule(ctx)
         }
         scope.launch {
             var last: ObdSession.Phase? = null

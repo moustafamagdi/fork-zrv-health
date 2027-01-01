@@ -3,6 +3,8 @@ package com.obdreader.app.session
 import android.content.Context
 import com.obdreader.app.obd.RecordingArchive
 import com.obdreader.app.obd.DriveCheckpoint
+import com.obdreader.app.obd.FillUp
+import com.obdreader.app.obd.FuelUpload
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -19,6 +21,10 @@ object ArchiveSync {
     private const val GPS="archive302.location"
     private const val PAIR="archive302.invite"
     private const val PREFIX="archive302.file."
+    private const val FUEL_GRANT="archive302.fuel.grant"
+    private const val FUEL_STATUS="archive302.fuel.status."
+    private const val FUEL_LAST="archive302.fuel.last"
+    private var activeFuelGrant:String?=null
     private val drainLock=Any()
     private var active:HttpURLConnection?=null
     private fun prefs(ctx:Context)=AppPrefs.route(ctx)
@@ -31,6 +37,50 @@ object ArchiveSync {
     fun gps(ctx:Context)=enabled(ctx) && prefs(ctx).getBoolean(GPS,false)
     fun pairing(ctx:Context)=prefs(ctx).contains(PAIR)
     fun count(ctx:Context)=prefs(ctx).all.count { it.key.startsWith(PREFIX) && it.value.toString().startsWith("pending|") }
+    /** Fuel is a new, separate consent. Existing owners never opt in implicitly. */
+    fun fuelEnabled(ctx:Context)=paired(ctx) && prefs(ctx).contains(FUEL_GRANT)
+    private fun fuelRecords(ctx:Context):List<FuelUpload.Record> {
+        val snapshot=AppPrefs.of(ctx).all
+        return FuelUpload.records(FillUp.parse(snapshot[AppPrefs.ZRV_FILLUPS] as? String),
+            FillUp.parse(snapshot["zrv_fill_revisions"] as? String),System.currentTimeMillis())
+    }
+    private fun fuelStatus(ctx:Context,record:FuelUpload.Record)=
+        prefs(ctx).getString(FUEL_STATUS+record.id,null)?.takeIf { it.substringAfter('|')==record.digest }
+            ?.substringBefore('|')
+    fun fuelCounts(ctx:Context):Triple<Int,Int,Int> {
+        if(!fuelEnabled(ctx)) return Triple(0,0,0)
+        val records=fuelRecords(ctx)
+        val statuses=records.map { fuelStatus(ctx,it) }
+        val localCount=ZrvStore.fillUps(AppPrefs.of(ctx)).size
+        return Triple(statuses.count { it==null },statuses.count { it=="sent" },
+            statuses.count { it=="held" }+(localCount-records.size).coerceAtLeast(0))
+    }
+    fun fuelLast(ctx:Context)=prefs(ctx).getLong(FUEL_LAST,0)
+    @Synchronized fun setFuelEnabled(ctx:Context,on:Boolean):Boolean {
+        val p=prefs(ctx)
+        if(on) {
+            if(!paired(ctx)) return false
+            if(!fuelEnabled(ctx) && !p.edit().putString(FUEL_GRANT,java.util.UUID.randomUUID().toString()).commit()) return false
+            TelemetryJob.schedule(ctx)
+            return true
+        }
+        if(activeFuelGrant!=null) active?.disconnect()
+        val edit=p.edit().remove(FUEL_GRANT).remove(FUEL_LAST)
+        p.all.keys.filter { it.startsWith(FUEL_STATUS) }.forEach { edit.remove(it) }
+        return edit.commit()
+    }
+    @Synchronized fun retryFuel(ctx:Context) {
+        if(!fuelEnabled(ctx)) return
+        val p=prefs(ctx)
+        val edit=p.edit()
+        p.all.filter { it.key.startsWith(FUEL_STATUS) && it.value.toString().startsWith("held|") }
+            .keys.forEach { edit.remove(it) }
+        if(edit.commit()) TelemetryJob.schedule(ctx)
+    }
+    fun fuelChanged(ctx:Context) {
+        if(fuelEnabled(ctx)) TelemetryJob.schedule(ctx)
+    }
+    private fun fuelGrantValid(ctx:Context,grant:String)=fuelEnabled(ctx) && prefs(ctx).getString(FUEL_GRANT,null)==grant
     private fun item(file:File)=PREFIX+file.name
     private fun stamp(file:File)="${file.length()}:${file.lastModified()}"
     fun status(ctx:Context,file:File):String {
@@ -92,11 +142,13 @@ object ArchiveSync {
 
     private class Refused(val code:Int):IOException()
     private fun post(ctx:Context,key:String,path:String,data:ByteArray,id:String?=null,seq:Int?=null,
-                     includesLocation:Boolean=false):JSONObject {
+                     includesLocation:Boolean=false,fuelGrant:String?=null):JSONObject {
         val conn=URL(URL_ROOT+path).openConnection() as HttpURLConnection
         synchronized(this) {
-            if (key!=prefs(ctx).getString(KEY,null) || (includesLocation && !gps(ctx))) throw IOException()
+            if (key!=prefs(ctx).getString(KEY,null) || (includesLocation && !gps(ctx)) ||
+                (fuelGrant!=null && !fuelGrantValid(ctx,fuelGrant))) throw IOException()
             active=conn
+            activeFuelGrant=fuelGrant
         }
         try {
             conn.instanceFollowRedirects=false
@@ -105,7 +157,7 @@ object ArchiveSync {
             conn.requestMethod="POST"
             conn.doOutput=true
             conn.setRequestProperty("Authorization","Bearer $key")
-            conn.setRequestProperty("Content-Type",if(path=="/begin") "application/json" else "application/octet-stream")
+            conn.setRequestProperty("Content-Type",if(path=="/begin" || path=="/fuel") "application/json" else "application/octet-stream")
             if (id!=null) conn.setRequestProperty("X-Drive",id)
             val digest=RecordingArchive.hex(MessageDigest.getInstance("SHA-256").digest(data))
             if (seq!=null) {
@@ -113,7 +165,8 @@ object ArchiveSync {
                 conn.setRequestProperty("X-Digest",digest)
             }
             conn.setFixedLengthStreamingMode(data.size)
-            if (key!=prefs(ctx).getString(KEY,null) || (includesLocation && !gps(ctx))) throw IOException()
+            if (key!=prefs(ctx).getString(KEY,null) || (includesLocation && !gps(ctx)) ||
+                (fuelGrant!=null && !fuelGrantValid(ctx,fuelGrant))) throw IOException()
             conn.outputStream.use { it.write(data) }
             val code=conn.responseCode
             if(code!=200) throw Refused(code)
@@ -122,7 +175,7 @@ object ArchiveSync {
             if(seq!=null && (result.getInt("seq")!=seq || result.getString("digest")!=digest)) throw IOException()
             return result
         } finally {
-            synchronized(this) { if(active===conn) active=null }
+            synchronized(this) { if(active===conn) { active=null; activeFuelGrant=null } }
             conn.disconnect()
         }
     }
@@ -186,6 +239,34 @@ object ArchiveSync {
         } finally { tmp.delete() }
     }
 
+    private fun drainFuel(ctx:Context,key:String):Boolean {
+        val p=prefs(ctx)
+        val grant=p.getString(FUEL_GRANT,null) ?: return false
+        if(!fuelGrantValid(ctx,grant)) return false
+        for(record in fuelRecords(ctx).filter { fuelStatus(ctx,it)==null }.take(5)) {
+            if(!fuelGrantValid(ctx,grant)) return false
+            val status=try {
+                val ack=post(ctx,key,"/fuel",record.body.toByteArray(Charsets.UTF_8),fuelGrant=grant)
+                if(ack.getString("id")!=record.id || ack.getInt("revision")!=record.revision ||
+                    ack.getString("digest")!=record.digest) return true
+                "sent"
+            } catch(e:Refused) {
+                when(e.code) {
+                    400,409,413,415,422 -> "held"
+                    else -> return true
+                }
+            } catch(_:Exception) { return true }
+            synchronized(this) {
+                if(!fuelGrantValid(ctx,grant) || key!=p.getString(KEY,null)) return false
+                // A correction during upload has a different digest and remains pending.
+                val edit=p.edit().putString(FUEL_STATUS+record.id,status+"|"+record.digest)
+                if(status=="sent") edit.putLong(FUEL_LAST,System.currentTimeMillis())
+                if(!edit.commit()) return true
+            }
+        }
+        return fuelCounts(ctx).first>0
+    }
+
     fun drain(ctx:Context):Boolean=synchronized(drainLock) {
         val p=prefs(ctx)
         if(!enabled(ctx)) return false
@@ -209,6 +290,7 @@ object ArchiveSync {
                 return true
             }
         }
+        val fuelPending=drainFuel(ctx,key)
         for ((name,value) in p.all.filter { it.key.startsWith(PREFIX) && it.value.toString().startsWith("pending|") }.entries.take(5)) {
             val file=File(LogRecorder.folder(ctx),name.removePrefix(PREFIX))
             val fields=value.toString().split('|')
@@ -230,7 +312,7 @@ object ArchiveSync {
                     !p.edit().putString(name,status).commit()) return true
             }
         }
-        count(ctx)>0
+        count(ctx)>0 || fuelPending || fuelCounts(ctx).first>0
     }
     fun denied(ctx:Context)=prefs(ctx).getBoolean("archive302.denied",false)
 }

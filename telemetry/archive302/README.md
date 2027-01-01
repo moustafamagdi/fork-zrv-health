@@ -56,3 +56,17 @@ Test with node --test telemetry/archive302/worker.test.mjs and an isolated Andro
 Issue a random 12-byte single-use invitation via a secure local channel. Insert only the SHA-256 hex digest of its 24 lowercase hex characters in links.invitation with a short expiry in Unix seconds. The device creates its own separate 256-bit random bearer. The database binds the invitation to that device digest once. Revocation in the app forgets the local credential and queue. Administrators can revoke an affected device in links. Existing uploads expire separately. Do not log request headers or bodies. App secrets live in phone-only prefs, excluded from backups.
 
 Limit each compressed upload to 128 chunks of 96 KiB, 128 newly reserved chunks per UTC day and 2500 active reserved chunks total (about 234 MiB payload). Each reattempt must present valid credentials. The server stores compressed bytes and verifies each part. The reader checks the overall digest. Free limits are shared across the account. Daily cleanup removes samples after 90 days from completion, incomplete parts after 90 days from creation, and metadata after 180 days. Platform backup retention is separate. A summary keeps the local start time, duration, sample count, average RPM and maximum recorded temperatures. Archive and 3.0.1 summary grants are independent.
+
+## Candidate: separately consented fuel journal upload
+
+The fuel journal remains local and independent of recording/summary consent. A paired owner must explicitly enable fuel sync, including existing records and their corrections. The app sends only typed receipt data (timestamp, pump litres, full/partial, actual odometer, optional fuel-only price and payment amount, estimated/paired distance and opaque coverage continuity), never a receipt image, card details, GPS, VIN, identity or arbitrary preference contents. Optional missing values remain absent. The owner can disable this choice independently and retain all phone receipts. A receipt is acknowledged by exact id, revision and content digest. A changed receipt is a new revision, not a new logical fill. The server rejects a stale revision or conflicting content with the same revision. It caps new revisions globally at 300 per UTC day and 15,000 retained rows, plus the archive's existing request limits. Each revision expires 180 days after receipt; old records are not silently re-uploaded after expiry. No public read route or new billable resource is required. Cloud sync is one-way, not a restore mechanism.
+
+For an existing archive database, apply only `migrations/001_fuel_receipts.sql` after a read-only backup/verification and in staging first. Verify existing links and drives unchanged, then deploy the matching worker before enabling the feature on phones. Do not deploy to the legacy or trip-summary database. The additional scheduled cleanup must be deployed only after the table exists.
+
+Owner read-only query (filter to the intended paired installation and time window):
+```sql
+SELECT revision,received,receipt FROM latest_fuel_receipts
+WHERE device=? ORDER BY json_extract(receipt,'$.at_ms');
+```
+
+Local test: `node --test telemetry/archive302/worker.test.mjs`. Android unit tests and a paired fake/staging endpoint test are required before release. Verify default-off after an in-place upgrade, explicit backfill, offline retry, duplicate receipt ACK, correction while uploading, same-revision conflict, consent revocation during a request, and unchanged local receipt history.

@@ -1,0 +1,36 @@
+name: Fuel sync candidate checks
+on:
+  push:
+    branches: ['review/fuel-sync-20270101']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '9.8.2'
+          cache-disabled: true
+      - name: Test server using synthetic fixtures
+        run: node --test telemetry/archive302/worker.test.mjs telemetry/sync301/worker.test.mjs telemetry/worker.test.mjs
+      - name: Compile Android and run unit tests, lint
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintRelease
+      - name: Unit test count
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          files=list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          suites=[ET.parse(f).getroot() for f in files]
+          if suites: print('tests:',sum(int(s.get('tests',0)) for s in suites),'failures:',sum(int(s.get('failures',0))+int(s.get('errors',0)) for s in suites))
+          PY

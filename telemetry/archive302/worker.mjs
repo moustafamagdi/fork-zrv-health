@@ -9,13 +9,14 @@ export async function expire(db){
  await db.prepare('DELETE FROM pieces WHERE (device,id) IN (SELECT device,id FROM drives WHERE coalesce(complete,created)<unixepoch()-7776000)').run()
  await db.prepare('DELETE FROM drives WHERE coalesce(complete,created)<unixepoch()-15552000').run()
  await db.prepare('DELETE FROM links WHERE device IS NULL AND expires<unixepoch()').run()
+ await db.prepare('DELETE FROM fuel_receipts WHERE received<unixepoch()-15552000').run()
 }
 export default {
  async scheduled(_,env){await expire(env.DB)},
  async fetch(req,env){
   try {
    const db=env.DB, path=new URL(req.url).pathname
-   if(req.method!=='POST'||!['/pair','/begin','/part'].includes(path))return reply(404)
+   if(req.method!=='POST'||!['/pair','/begin','/part','/fuel'].includes(path))return reply(404)
    const key=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'')?.[1]
    if(!key)return reply(401)
    const device=await sha(key)
@@ -31,6 +32,7 @@ export default {
     return linked?reply(200,{device}):reply(403)
    }
    if(!await db.prepare('SELECT 1 ok FROM links WHERE device=?').bind(device).first())return reply(403)
+   if(path==='/fuel')return await saveFuel(req,db,device)
    const id=req.headers.get('X-Drive')||''
    if(!hashPattern.test(id))return reply(400)
    if(path==='/begin'){
@@ -70,4 +72,47 @@ export default {
    return reply(200,{id,seq,digest,complete:!!row.complete,received:row.complete})
   }catch{return reply(503)}
  }
+}
+
+const fuelBounds={odometer_km:[0,9999999],price_sar_l:[.01,9999],paid_sar:[.01,99999],
+ estimated_total_l:[0,1e8],predicted_l:[0,200],paired_km:[0,1e8]}
+async function saveFuel(req,db,device){
+ if(req.headers.get('Content-Type')!=='application/json')return reply(415)
+ const raw=await req.text()
+ if(new TextEncoder().encode(raw).byteLength>1024)return reply(413)
+ const m=await Promise.resolve().then(()=>JSON.parse(raw)).catch(()=>null)
+ if(!m||typeof m!=='object'||Array.isArray(m)||typeof m.id!=='string'||!hashPattern.test(m.id)||
+   !Number.isInteger(m.at_ms)||m.at_ms<1382400000000||m.at_ms>Date.now()+86400000||
+   m.id!==await sha('fuel-receipt-v1/'+m.at_ms)||
+   !Number.isInteger(m.revision)||m.revision<0||m.revision>1000||
+   !Number.isFinite(m.litres)||m.litres<=0||m.litres>=200||typeof m.full!=='boolean')return reply(400)
+ const required=['id','revision','at_ms','litres','full'],clean={}
+ for(const k of Object.keys(m).sort()){
+  const v=m[k]
+  if(!required.includes(k)){
+   if(Object.hasOwn(fuelBounds,k)){
+    if(!Number.isFinite(v)||v<fuelBounds[k][0]||v>fuelBounds[k][1])return reply(400)
+   }else if(k==='coverage'){
+    if(typeof v!=='string'||!hashPattern.test(v))return reply(400)
+   }else if(k==='source'){
+    if(!['pump','amount'].includes(v))return reply(400)
+   }else return reply(400)
+  }
+  clean[k]=v
+ }
+ const receipt=JSON.stringify(clean)
+ // Single statement bounds all newly stored revisions and prevents rollback by stale clients.
+ await db.prepare(`INSERT OR IGNORE INTO fuel_receipts(device,id,revision,received,receipt)
+ SELECT ?,?,?,unixepoch(),? WHERE
+ (SELECT count(*) FROM fuel_receipts WHERE received>=unixepoch('now','start of day'))<300
+ AND (SELECT count(*) FROM fuel_receipts)<15000
+ AND NOT EXISTS(SELECT 1 FROM fuel_receipts WHERE device=? AND id=? AND revision>?)`)
+ .bind(device,m.id,m.revision,receipt,device,m.id,m.revision).run()
+ const current=await db.prepare('SELECT revision,receipt FROM fuel_receipts WHERE device=? AND id=? ORDER BY revision DESC LIMIT 1')
+ .bind(device,m.id).first()
+ if(!current)return reply(429)
+ if(current.revision>m.revision)return reply(409)
+ if(current.revision<m.revision)return reply(429)
+ if(current.receipt!==receipt)return reply(409)
+ return reply(200,{id:m.id,revision:m.revision,digest:await sha(raw)})
 }
